@@ -246,15 +246,19 @@ export async function generateExpedienteZip(input: ExpedienteZipInput): Promise<
       activity: pipcConfig.giro
     };
 
-    // Crear las 6 carpetas principales (garantizando que existan aunque alguna no tenga archivos extra)
-    const folderConstancias = zip.folder('CONSTANCIAS DE CAPACITACIÓN')!;
-    const folderLegal = zip.folder('DOCUMENTACIÓN LEGAL')!;
-    const folderMarco = zip.folder('MARCO JURIDICO')!;
-    const folderPoliza = zip.folder('POLIZA DE SEGURO')!;
-    const folderExtintores = zip.folder('RECARGA DE EXTINTORES')!;
-    const folderRegistro = zip.folder(`REGISTRO ${anio}`)!;
+    // Carpeta raíz contenedora para que al descomprimir no queden sueltas las subcarpetas
+    const rootFolderName = `P.I.P.C. ${anio} ${cleanCommercial}`;
+    const rootFolder = zip.folder(rootFolderName)!;
 
-    // 1. Generar P.I.P.C. completo (en la raíz)
+    // Crear las 6 carpetas principales dentro de la carpeta raíz
+    const folderConstancias = rootFolder.folder('CONSTANCIAS DE CAPACITACIÓN')!;
+    const folderLegal = rootFolder.folder('DOCUMENTACIÓN LEGAL')!;
+    const folderMarco = rootFolder.folder('MARCO JURIDICO')!;
+    const folderPoliza = rootFolder.folder('POLIZA DE SEGURO')!;
+    const folderExtintores = rootFolder.folder('RECARGA DE EXTINTORES')!;
+    const folderRegistro = rootFolder.folder(`REGISTRO ${anio}`)!;
+
+    // 1. Generar P.I.P.C. completo (dentro de la carpeta raíz)
     report('Generando P.I.P.C. 2026 completo...', 8);
     const pipcBlobUrl = (await generatePIPCPDF(
       {
@@ -269,16 +273,16 @@ export async function generateExpedienteZip(input: ExpedienteZipInput): Promise<
 
     if (pipcBlobUrl) {
       const pipcBlob = await fetchBlobUrlAsBlob(pipcBlobUrl);
-      zip.file(`P.I.P.C. ${anio} ${cleanCommercial}.pdf`, pipcBlob);
+      rootFolder.file(`P.I.P.C. ${anio} ${cleanCommercial}.pdf`, pipcBlob);
     }
 
-    // 2. Generar Plan de Contingencias y Recuperación personalizado (en la raíz)
+    // 2. Generar Plan de Contingencias y Recuperación personalizado (dentro de la carpeta raíz)
     report('Personalizando Plan de Contingencias y Recuperación...', 62);
     const planBytes = await buildCustomPlanContingenciasPdf(
       pipcConfig.nombreComercial || pipcConfig.razonSocial,
       anio
     );
-    zip.file(`PLAN DE CONTINGENCIAS Y RECUPERACION ${cleanCommercial}.pdf`, planBytes);
+    rootFolder.file(`PLAN DE CONTINGENCIAS Y RECUPERACION ${cleanCommercial}.pdf`, planBytes);
 
     // 3. Documentación Legal automática (Acta Constitutiva + Cédula de Simulacro)
     report('Generando Acta Constitutiva y Cédula de Simulacro...', 68);
@@ -341,7 +345,7 @@ export async function generateExpedienteZip(input: ExpedienteZipInput): Promise<
 
     // 6b. Dictamen Eléctrico (solo si la palomita de incluir carpeta está activa)
     if (includeDictamenElectrico) {
-      const folderDictamen = zip.folder('DICTAMEN ELÉCTRICO')!;
+      const folderDictamen = rootFolder.folder('DICTAMEN ELÉCTRICO')!;
       addAutoRenamedFiles(folderDictamen, dictamenFiles, 'DICTAMEN ELECTRICO', cleanCommercial);
     }
 
