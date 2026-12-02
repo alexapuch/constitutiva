@@ -163,8 +163,10 @@ export default function PIPCModal({
   const inventorySignalSummary = React.useMemo(() => {
     const map = new Map<string, { signalType: string; label: string; targetCount: number }>();
     for (const it of evidenciaItems) {
+      const parsedQty = parseInt(String(it.cantidad ?? '').trim(), 10);
+      if (!isNaN(parsedQty) && parsedQty <= 0) continue; // Omitir las que están en 0
       const st = it.signalType || 'extintor';
-      const qty = Math.max(1, parseInt(it.cantidad) || 1);
+      const qty = !isNaN(parsedQty) && parsedQty > 0 ? parsedQty : 1;
       const existing = map.get(st);
       if (existing) {
         existing.targetCount += qty;
@@ -694,15 +696,15 @@ export default function PIPCModal({
     await syncRisksWithCoords(lat, lng, true);
   };
 
-  // Inicializar 6 señales básicas para subir fotos desde el Carrete del iPhone
+  // Inicializar 6 señales básicas en 0 para que solo aparezcan en el PDF las que el usuario suba de cantidad
   const handlePreloadDefaultEvidenciaSignals = () => {
     const preset: EvidenciaFotograficaItem[] = [
-      { id: `ev-${Date.now()}-1`, signalType: 'extintor', label: 'EXTINTOR', cantidad: '1', photoDataUrl: '' },
-      { id: `ev-${Date.now()}-2`, signalType: 'botiquin', label: 'BOTIQUÍN DE PRIMEROS AUXILIOS', cantidad: '1', photoDataUrl: '' },
-      { id: `ev-${Date.now()}-3`, signalType: 'ruta_evacuacion', label: 'RUTA DE EVACUACIÓN', cantidad: '2', photoDataUrl: '' },
-      { id: `ev-${Date.now()}-4`, signalType: 'salida_emergencia', label: 'SALIDA DE EMERGENCIA', cantidad: '1', photoDataUrl: '' },
-      { id: `ev-${Date.now()}-5`, signalType: 'riesgo_electrico', label: 'RIESGO ELÉCTRICO', cantidad: '1', photoDataUrl: '' },
-      { id: `ev-${Date.now()}-6`, signalType: 'detector_humo', label: 'DETECTOR DE HUMO', cantidad: '1', photoDataUrl: '' }
+      { id: `ev-${Date.now()}-1`, signalType: 'extintor', label: 'EXTINTOR', cantidad: '0', ubicacion: '', photoDataUrl: '' },
+      { id: `ev-${Date.now()}-2`, signalType: 'botiquin', label: 'BOTIQUÍN DE PRIMEROS AUXILIOS', cantidad: '0', ubicacion: '', photoDataUrl: '' },
+      { id: `ev-${Date.now()}-3`, signalType: 'ruta_evacuacion', label: 'RUTA DE EVACUACIÓN', cantidad: '0', ubicacion: '', photoDataUrl: '' },
+      { id: `ev-${Date.now()}-4`, signalType: 'salida_emergencia', label: 'SALIDA DE EMERGENCIA', cantidad: '0', ubicacion: '', photoDataUrl: '' },
+      { id: `ev-${Date.now()}-5`, signalType: 'riesgo_electrico', label: 'RIESGO ELÉCTRICO', cantidad: '0', ubicacion: '', photoDataUrl: '' },
+      { id: `ev-${Date.now()}-6`, signalType: 'detector_humo', label: 'DETECTOR DE HUMO', cantidad: '0', ubicacion: '', photoDataUrl: '' }
     ];
     setEvidenciaItems(preset);
   };
@@ -1847,7 +1849,7 @@ export default function PIPCModal({
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                               <input
                                 type="text"
                                 value={item.label}
@@ -1858,29 +1860,73 @@ export default function PIPCModal({
                                   );
                                 }}
                                 placeholder="Nombre de señal..."
-                                className="flex-1 min-w-0 px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-base sm:text-xs bg-white dark:bg-gray-900"
+                                className="flex-1 min-w-[140px] px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-base sm:text-xs bg-white dark:bg-gray-900"
                               />
-                              <div className="w-20 shrink-0 flex items-center gap-1">
-                                <span className="text-[10px] font-bold uppercase text-gray-500">Cant:</span>
-                                <input
-                                  type="number"
-                                  inputMode="numeric"
-                                  min="1"
-                                  value={item.cantidad}
-                                  onChange={(e) => {
-                                    const val = e.target.value;
+                              <div className="shrink-0 flex items-center gap-1">
+                                <span className="text-[10px] font-bold uppercase text-gray-500 mr-0.5">Cant:</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const cur = Math.max(0, (parseInt(item.cantidad) || 0) - 1);
                                     setEvidenciaItems((prev) =>
-                                      prev.map((it, i) => (i === idx ? { ...it, cantidad: val } : it))
+                                      prev.map((it, i) => (i === idx ? { ...it, cantidad: String(cur) } : it))
                                     );
                                   }}
-                                  className="w-12 px-1.5 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-base sm:text-xs font-bold text-center bg-white dark:bg-gray-900"
+                                  className="w-8 h-8 sm:w-6 sm:h-7 rounded-lg bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 border border-gray-300 dark:border-gray-600 font-extrabold text-sm flex items-center justify-center touch-manipulation"
+                                  title="Disminuir cantidad"
+                                  aria-label="Disminuir cantidad"
+                                >
+                                  -
+                                </button>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  pattern="[0-9]*"
+                                  value={item.cantidad}
+                                  onChange={(e) => {
+                                    const digitsOnly = e.target.value.replace(/[^0-9]/g, '');
+                                    setEvidenciaItems((prev) =>
+                                      prev.map((it, i) => (i === idx ? { ...it, cantidad: digitsOnly } : it))
+                                    );
+                                  }}
+                                  onBlur={() => {
+                                    if (item.cantidad === '') {
+                                      setEvidenciaItems((prev) =>
+                                        prev.map((it, i) => (i === idx ? { ...it, cantidad: '0' } : it))
+                                      );
+                                    }
+                                  }}
+                                  className="w-11 px-1 py-1 border border-gray-300 dark:border-gray-600 rounded-lg text-base sm:text-xs font-bold text-center bg-white dark:bg-gray-900"
                                 />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const cur = Math.min(99, (parseInt(item.cantidad) || 0) + 1);
+                                    setEvidenciaItems((prev) =>
+                                      prev.map((it, i) => (i === idx ? { ...it, cantidad: String(cur) } : it))
+                                    );
+                                  }}
+                                  className="w-8 h-8 sm:w-6 sm:h-7 rounded-lg bg-emerald-100 dark:bg-emerald-900/50 hover:bg-emerald-200 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 font-extrabold text-sm flex items-center justify-center touch-manipulation"
+                                  title="Aumentar cantidad"
+                                  aria-label="Aumentar cantidad"
+                                >
+                                  +
+                                </button>
                               </div>
                             </div>
 
                             {/* Casillas de ubicación y foto individual por cada unidad según la Cantidad */}
                             {(() => {
-                              const qty = Math.min(12, Math.max(1, parseInt(item.cantidad) || 1));
+                              const rawParsed = parseInt(String(item.cantidad ?? '').trim(), 10);
+                              const isZero = !isNaN(rawParsed) && rawParsed <= 0;
+                              if (isZero) {
+                                return (
+                                  <div className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-900/60 px-2.5 py-1.5 rounded-lg border border-dashed border-gray-300 dark:border-gray-700">
+                                    Cantidad en <strong>0</strong> — No se incluirá en el PDF (toca <strong>+</strong> para agregarla).
+                                  </div>
+                                );
+                              }
+                              const qty = Math.min(12, Math.max(1, rawParsed || 1));
                               const slots = (item.ubicacion || '').split('\n');
                               const updateSlot = (slotIdx: number, val: string) => {
                                 const nextSlots = Array.from({ length: qty }, (_, k) =>

@@ -1592,7 +1592,9 @@ export async function generatePIPCPDF(
     // =========================================================================
     const expandedEvidenciaItems: EvidenciaFotograficaItem[] = [];
     for (const rawItem of config.evidenciaItems || []) {
-      const qty = Math.max(1, parseInt(rawItem.cantidad) || 1);
+      const parsedQty = parseInt(String(rawItem.cantidad ?? '').trim(), 10);
+      if (!isNaN(parsedQty) && parsedQty <= 0) continue; // Si la cantidad es 0, omitir del PDF
+      const qty = !isNaN(parsedQty) && parsedQty > 0 ? parsedQty : 1;
       const slotPhotos = (rawItem.photoDataUrls || []).map((p) => p || '');
       const slotUbics = (rawItem.ubicacion || '').split('\n').map((s) => s.trim());
       const hasPerUnitPhotos = qty > 1 && slotPhotos.some((p) => !!p);
