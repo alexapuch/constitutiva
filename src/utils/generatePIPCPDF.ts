@@ -1467,8 +1467,8 @@ export async function generatePIPCPDF(
       head: [['BRIGADA', 'NOMBRE', 'DIRECCIÓN', 'TELEFONO']],
       body: brigadaRows,
       theme: 'grid',
-      margin: { left: 13, right: 13, top: 24, bottom: 28 },
-      didDrawPage: (data) => {
+      margin: { left: 13, right: 13, top: 24, bottom: 32 },
+      willDrawPage: (data) => {
         if (data.pageNumber > 1) {
           currentPageNum = doc.getNumberOfPages();
           applyBlankFrameToCurrentPage();
@@ -1542,7 +1542,13 @@ export async function generatePIPCPDF(
         ]
       ],
       theme: 'plain',
-      margin: { left: 13, right: 13 },
+      margin: { left: 13, right: 13, top: 24, bottom: 30 },
+      willDrawPage: (data) => {
+        if (data.pageNumber > 1) {
+          currentPageNum = doc.getNumberOfPages();
+          applyBlankFrameToCurrentPage();
+        }
+      },
       headStyles: {
         fillColor: [155, 194, 230],
         textColor: [0, 0, 0],
