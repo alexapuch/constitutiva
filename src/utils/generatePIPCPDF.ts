@@ -5,7 +5,10 @@ import Swal from 'sweetalert2';
 import { DocumentInfo, Employee, RiskData } from '../types';
 import {
   PIPCDesignId,
+  PIPCInstitutionalSectionId,
   PIPC_DESIGN_THEMES,
+  PIPC_INSTITUCIONAL_SECTIONS_PDF_URL,
+  PIPC_INSTITUCIONAL_SECTION_PAGE_MAP,
   drawInstitutionalChrome,
   drawInstitutionalCover
 } from './pipcDesignThemes';
@@ -321,11 +324,15 @@ export async function generatePIPCPDF(
 
   let baseFrameCanvas: HTMLCanvasElement | null = null;
   let templatePdf: any = null;
+  let institutionalSectionsPdf: any = null;
 
   try {
     report('Cargando plantilla base del PIPC...', 5);
 
     templatePdf = await loadPdfDocument('/pipc-2026-template.pdf');
+    if (isInstitutional) {
+      institutionalSectionsPdf = await loadPdfDocument(PIPC_INSTITUCIONAL_SECTIONS_PDF_URL);
+    }
 
     let blankFrameDataUrl = '';
     let seprisaLogoDataUrl: string | null = null;
@@ -468,6 +475,52 @@ export async function generatePIPCPDF(
         doc.rect(destX - 0.5, destY - 0.5, destW + 1, destH + 1, 'F');
         doc.addImage(imgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
       }
+      return currentPageNum;
+    };
+
+    // Helper para insertar una de las 22 secciones técnicas actualizadas del diseño institucional
+    const addInstitutionalSectionPage = async (
+      sectionId: PIPCInstitutionalSectionId,
+      sectionKicker: string
+    ): Promise<number> => {
+      if (!isInstitutional || !institutionalSectionsPdf) {
+        return currentPageNum;
+      }
+      doc.addPage();
+      currentPageNum++;
+      applyBlankFrameToCurrentPage(sectionKicker);
+
+      const secPage = PIPC_INSTITUCIONAL_SECTION_PAGE_MAP[sectionId];
+      const canvas = await renderPdfPageToCanvas(institutionalSectionsPdf, secPage, 2.0);
+      // Recortar únicamente el contenido central (excluyendo encabezados/pies originales)
+      const sx = Math.round(canvas.width * 0.04);
+      const sy = Math.round(canvas.height * 0.115);
+      const sw = Math.round(canvas.width * 0.92);
+      const sh = Math.round(canvas.height * 0.785);
+      const crop = document.createElement('canvas');
+      crop.width = sw;
+      crop.height = sh;
+      const cctx = crop.getContext('2d')!;
+      cctx.fillStyle = '#ffffff';
+      cctx.fillRect(0, 0, sw, sh);
+      cctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+      const imgData = crop.toDataURL('image/jpeg', 0.91);
+      releaseCanvas(crop);
+      releaseCanvas(canvas);
+
+      const maxW = pageW - 22;
+      const maxH = pageH - 38;
+      let destW = maxW;
+      let destH = destW * (sh / sw);
+      if (destH > maxH) {
+        destH = maxH;
+        destW = destH * (sw / sh);
+      }
+      const destX = (pageW - destW) / 2;
+      const destY = 22;
+      doc.setFillColor(255, 255, 255);
+      doc.rect(destX - 0.5, destY - 0.5, destW + 1, destH + 1, 'F');
+      doc.addImage(imgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
       return currentPageNum;
     };
 
@@ -1606,9 +1659,16 @@ export async function generatePIPCPDF(
     }
 
     // =========================================================================
-    // PÁGINA 44 (ref): GRADO DE RIESGO DE INCENDIO (Teoría NOM-002 fija)
+    // PÁGINA 44 (ref): GRADO DE RIESGO DE INCENDIO (Bloque A)
     // =========================================================================
-    await addStaticTemplatePage(44, 'SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES');
+    if (isInstitutional) {
+      await addInstitutionalSectionPage(
+        'criterios_riesgo_incendio',
+        'SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES'
+      );
+    } else {
+      await addStaticTemplatePage(44, 'SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES');
+    }
 
     // =========================================================================
     // PÁGINA 45 (ref): ACTIVIDAD ECONÓMICA + PUNTOS CRÍTICOS POR CUMPLIR
@@ -2037,14 +2097,33 @@ export async function generatePIPCPDF(
     });
 
     // =========================================================================
-    // PÁGINAS 48 a 53 (ref): DIRECTORIO, SEÑALIZACIÓN Y PORTADA DE INVENTARIO
+    // PÁGINAS 48 a 53 (ref): DIRECTORIO, SEÑALIZACIÓN Y PORTADA DE INVENTARIO (Bloque B)
     // =========================================================================
     report('Copiando Directorio de Emergencias y Señalización NOM-003...', 80);
     sectionPages.directorioEmergencias = await addStaticTemplatePage(48, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
-    sectionPages.senalizacion = await addStaticTemplatePage(49, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
-    sectionPages.tablaColoresContrastantes = await addStaticTemplatePage(50, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
-    sectionPages.formasGeometricas = await addStaticTemplatePage(51, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
-    sectionPages.rutasEvacuacion = await addStaticTemplatePage(52, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
+    if (isInstitutional) {
+      sectionPages.senalizacion = await addInstitutionalSectionPage(
+        'senalizacion_colores',
+        'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD'
+      );
+      sectionPages.tablaColoresContrastantes = await addInstitutionalSectionPage(
+        'senalizacion_contrastes',
+        'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD'
+      );
+      sectionPages.formasGeometricas = await addInstitutionalSectionPage(
+        'senalizacion_formas',
+        'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD'
+      );
+      sectionPages.rutasEvacuacion = await addInstitutionalSectionPage(
+        'senalizacion_rutas',
+        'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD'
+      );
+    } else {
+      sectionPages.senalizacion = await addStaticTemplatePage(49, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
+      sectionPages.tablaColoresContrastantes = await addStaticTemplatePage(50, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
+      sectionPages.formasGeometricas = await addStaticTemplatePage(51, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
+      sectionPages.rutasEvacuacion = await addStaticTemplatePage(52, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
+    }
 
     // =========================================================================
     // PÁGINAS 53+ (ref): INVENTARIO SEÑALÉTICAS Y EQUIPOS DE EMERGENCIA
@@ -2589,28 +2668,57 @@ export async function generatePIPCPDF(
     }
 
     // =========================================================================
-    // PÁGINAS 66 a 84 (ref): SUBPROGRAMA DE AUXILIO, CÓDIGOS DE EMERGENCIA, RECUPERACIÓN Y ANEXOS
+    // PÁGINAS 66 a 84 (ref): SUBPROGRAMA DE AUXILIO, CÓDIGOS DE EMERGENCIA, RECUPERACIÓN Y ANEXOS (Bloques C-F)
     // =========================================================================
     report('Integrando Subprograma de Auxilio, Códigos de Emergencia y Anexos...', 93);
-    await addStaticTemplatePage(66, 'PROCEDIMIENTOS DE EMERGENCIA');
-    sectionPages.incendioCodigoRojo = await addStaticTemplatePage(67, 'PROCEDIMIENTOS DE EMERGENCIA');
-    await addStaticTemplatePage(68, 'PROCEDIMIENTOS DE EMERGENCIA');
-    sectionPages.queHacerIncendio = await addStaticTemplatePage(69, 'PROCEDIMIENTOS DE EMERGENCIA');
-    sectionPages.duranteDespuesIncendio = await addStaticTemplatePage(70, 'PROCEDIMIENTOS DE EMERGENCIA');
-    await addStaticTemplatePage(71, 'PROCEDIMIENTOS DE EMERGENCIA');
-    sectionPages.evacuacionCodigoVerde = await addStaticTemplatePage(72, 'PROCEDIMIENTOS DE EMERGENCIA');
-    await addStaticTemplatePage(73, 'PROCEDIMIENTOS DE EMERGENCIA');
-    await addStaticTemplatePage(74, 'PROCEDIMIENTOS DE EMERGENCIA');
-    sectionPages.primerosAuxilios = await addStaticTemplatePage(75, 'PROCEDIMIENTOS DE EMERGENCIA');
-    await addStaticTemplatePage(76, 'PROCEDIMIENTOS DE EMERGENCIA');
-    await addStaticTemplatePage(77, 'PROCEDIMIENTOS DE EMERGENCIA');
-    await addStaticTemplatePage(78, 'PROCEDIMIENTOS DE EMERGENCIA');
-    sectionPages.amenazaBomba = await addStaticTemplatePage(79, 'PROCEDIMIENTOS DE EMERGENCIA');
-    await addStaticTemplatePage(80, 'PROCEDIMIENTOS DE EMERGENCIA');
-    await addStaticTemplatePage(81, 'PROCEDIMIENTOS DE EMERGENCIA');
-    await addStaticTemplatePage(82, 'PROCEDIMIENTOS DE EMERGENCIA');
-    await addStaticTemplatePage(83, 'PROCEDIMIENTOS DE EMERGENCIA');
-    sectionPages.anexos = await addStaticTemplatePage(84, 'ANEXOS');
+    if (isInstitutional) {
+      // Bloque C: Subprograma de Auxilio e Incendio (65-70)
+      sectionPages.subprogramaAuxilio = await addInstitutionalSectionPage('subprograma_auxilio', 'PROCEDIMIENTOS DE EMERGENCIA');
+      sectionPages.incendioCodigoRojo = await addInstitutionalSectionPage('incendio_extintores', 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addInstitutionalSectionPage('incendio_clases_fuego', 'PROCEDIMIENTOS DE EMERGENCIA');
+      sectionPages.queHacerIncendio = await addInstitutionalSectionPage('incendio_prevencion', 'PROCEDIMIENTOS DE EMERGENCIA');
+      sectionPages.duranteDespuesIncendio = await addInstitutionalSectionPage('incendio_respuesta', 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addInstitutionalSectionPage('incendio_infografia', 'PROCEDIMIENTOS DE EMERGENCIA');
+
+      // Bloque D: Evacuación (71-73)
+      sectionPages.evacuacionCodigoVerde = await addInstitutionalSectionPage('evacuacion_procedimiento', 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addInstitutionalSectionPage('evacuacion_recomendaciones', 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addInstitutionalSectionPage('evacuacion_infografia', 'PROCEDIMIENTOS DE EMERGENCIA');
+
+      // Bloque E: Primeros Auxilios (74-78)
+      sectionPages.primerosAuxilios = await addInstitutionalSectionPage('auxilios_pas', 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addInstitutionalSectionPage('auxilios_evaluacion', 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addInstitutionalSectionPage('auxilios_soporte_vital', 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addInstitutionalSectionPage('auxilios_atragantamiento', 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addInstitutionalSectionPage('auxilios_rcp', 'PROCEDIMIENTOS DE EMERGENCIA');
+
+      // Bloque F: Amenaza de bomba, Recuperación y Conclusiones (79-81)
+      sectionPages.amenazaBomba = await addInstitutionalSectionPage('amenaza_bomba', 'PROCEDIMIENTOS DE EMERGENCIA');
+      sectionPages.subprogramaRecuperacion = await addInstitutionalSectionPage('subprograma_recuperacion', 'PROCEDIMIENTOS DE EMERGENCIA');
+      sectionPages.conclusionesRecomendaciones = await addInstitutionalSectionPage('conclusiones_recomendaciones', 'PROCEDIMIENTOS DE EMERGENCIA');
+
+      sectionPages.anexos = await addStaticTemplatePage(84, 'ANEXOS');
+    } else {
+      await addStaticTemplatePage(66, 'PROCEDIMIENTOS DE EMERGENCIA');
+      sectionPages.incendioCodigoRojo = await addStaticTemplatePage(67, 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addStaticTemplatePage(68, 'PROCEDIMIENTOS DE EMERGENCIA');
+      sectionPages.queHacerIncendio = await addStaticTemplatePage(69, 'PROCEDIMIENTOS DE EMERGENCIA');
+      sectionPages.duranteDespuesIncendio = await addStaticTemplatePage(70, 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addStaticTemplatePage(71, 'PROCEDIMIENTOS DE EMERGENCIA');
+      sectionPages.evacuacionCodigoVerde = await addStaticTemplatePage(72, 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addStaticTemplatePage(73, 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addStaticTemplatePage(74, 'PROCEDIMIENTOS DE EMERGENCIA');
+      sectionPages.primerosAuxilios = await addStaticTemplatePage(75, 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addStaticTemplatePage(76, 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addStaticTemplatePage(77, 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addStaticTemplatePage(78, 'PROCEDIMIENTOS DE EMERGENCIA');
+      sectionPages.amenazaBomba = await addStaticTemplatePage(79, 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addStaticTemplatePage(80, 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addStaticTemplatePage(81, 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addStaticTemplatePage(82, 'PROCEDIMIENTOS DE EMERGENCIA');
+      await addStaticTemplatePage(83, 'PROCEDIMIENTOS DE EMERGENCIA');
+      sectionPages.anexos = await addStaticTemplatePage(84, 'ANEXOS');
+    }
 
     // =========================================================================
     // AHORA REGRESAMOS A LA PÁGINA 2 PARA DIBUJAR EL ÍNDICE CON LOS NÚMEROS REALES
@@ -2672,6 +2780,9 @@ export async function generatePIPCPDF(
       { label: 'DIFUSIÓN Y CONCIENTIZACIÓN', page: sectionPages.capacitacion, indent: 4 },
       { label: 'GUÍA DE SIMULACRO', page: sectionPages.capacitacion },
       { label: 'CEDULA DE SIMULACRO', page: sectionPages.cedulaSimulacro },
+      ...(isInstitutional
+        ? [{ label: 'SUBPROGRAMA DE AUXILIO', page: sectionPages.subprogramaAuxilio }]
+        : []),
       { label: 'INCENDIO (CÓDIGO ROJO)', page: sectionPages.incendioCodigoRojo },
       { label: 'QUE HACER ANTES, DURANTE Y DESPUÉS DE UN INCENDIO.', page: sectionPages.queHacerIncendio, indent: 4 },
       { label: 'ANTES', page: sectionPages.queHacerIncendio, indent: 4 },
@@ -2682,6 +2793,12 @@ export async function generatePIPCPDF(
       { label: 'PROCEDIMIENTO GENERAL DE EVACUACIÓN', page: sectionPages.evacuacionCodigoVerde, indent: 4 },
       { label: 'PRIMEROS AUXILIOS (CÓDIGO AMARILLO)', page: sectionPages.primerosAuxilios, indent: 4 },
       { label: 'AMENAZA DE BOMBA (CÓDIGO PURPURA)', page: sectionPages.amenazaBomba, indent: 4 },
+      ...(isInstitutional
+        ? [
+            { label: 'SUBPROGRAMA DE RECUPERACIÓN', page: sectionPages.subprogramaRecuperacion },
+            { label: 'CONCLUSIONES Y RECOMENDACIONES', page: sectionPages.conclusionesRecomendaciones }
+          ]
+        : []),
       { label: 'ANEXOS', page: sectionPages.anexos },
       { label: 'DATOS DEL ASESOR', page: sectionPages.anexos, indent: 4 }
     ];
@@ -2721,7 +2838,7 @@ export async function generatePIPCPDF(
         doc.setTextColor(0, 0, 0);
       }
 
-      idxY += isInstitutional ? 4.65 : 4.78;
+      idxY += isInstitutional ? 4.45 : 4.78;
     });
 
     // =========================================================================
@@ -2755,6 +2872,11 @@ export async function generatePIPCPDF(
     try {
       await templatePdf.destroy();
     } catch {}
+    if (institutionalSectionsPdf) {
+      try {
+        await institutionalSectionsPdf.destroy();
+      } catch {}
+    }
 
     report('¡PIPC 2026 generado con éxito!', 100);
 

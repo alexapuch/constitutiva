@@ -2,6 +2,61 @@ import { jsPDF } from 'jspdf';
 
 export type PIPCDesignId = 'clasico' | 'institucional';
 
+export type PIPCInstitutionalSectionId =
+  | 'criterios_riesgo_incendio'
+  | 'senalizacion_colores'
+  | 'senalizacion_contrastes'
+  | 'senalizacion_formas'
+  | 'senalizacion_rutas'
+  | 'subprograma_auxilio'
+  | 'incendio_extintores'
+  | 'incendio_clases_fuego'
+  | 'incendio_prevencion'
+  | 'incendio_respuesta'
+  | 'incendio_infografia'
+  | 'evacuacion_procedimiento'
+  | 'evacuacion_recomendaciones'
+  | 'evacuacion_infografia'
+  | 'auxilios_pas'
+  | 'auxilios_evaluacion'
+  | 'auxilios_soporte_vital'
+  | 'auxilios_atragantamiento'
+  | 'auxilios_rcp'
+  | 'amenaza_bomba'
+  | 'subprograma_recuperacion'
+  | 'conclusiones_recomendaciones';
+
+export const PIPC_INSTITUCIONAL_SECTIONS_PDF_URL = '/pipc-institucional-secciones.pdf';
+
+/**
+ * Mapa 1-based de las 22 secciones técnicas actualizadas dentro de
+ * /pipc-institucional-secciones.pdf (independiente de la paginación dinámica).
+ */
+export const PIPC_INSTITUCIONAL_SECTION_PAGE_MAP: Record<PIPCInstitutionalSectionId, number> = {
+  criterios_riesgo_incendio: 1,
+  senalizacion_colores: 2,
+  senalizacion_contrastes: 3,
+  senalizacion_formas: 4,
+  senalizacion_rutas: 5,
+  subprograma_auxilio: 6,
+  incendio_extintores: 7,
+  incendio_clases_fuego: 8,
+  incendio_prevencion: 9,
+  incendio_respuesta: 10,
+  incendio_infografia: 11,
+  evacuacion_procedimiento: 12,
+  evacuacion_recomendaciones: 13,
+  evacuacion_infografia: 14,
+  auxilios_pas: 15,
+  auxilios_evaluacion: 16,
+  auxilios_soporte_vital: 17,
+  auxilios_atragantamiento: 18,
+  auxilios_rcp: 19,
+  amenaza_bomba: 20,
+  subprograma_recuperacion: 21,
+  conclusiones_recomendaciones: 22
+};
+
 export interface PIPCDesignTheme {
   id: PIPCDesignId;
   name: string;
