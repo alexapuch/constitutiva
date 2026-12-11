@@ -365,9 +365,13 @@ export async function generatePIPCPDF(
           lctx.drawImage(logoImg, 0, 0);
           seprisaLogoDataUrl = lc.toDataURL('image/png');
           releaseCanvas(lc);
+        }
 
+        const wmImg =
+          (await loadCrossOriginImage('/seprisa-watermark.png')) || logoImg;
+        if (wmImg) {
           const wc = document.createElement('canvas');
-          const wmPx = Math.min(1000, Math.max(800, logoImg.naturalWidth || 900));
+          const wmPx = Math.min(1100, Math.max(850, wmImg.naturalWidth || 960));
           wc.width = wmPx;
           wc.height = wmPx;
           const wctx = wc.getContext('2d')!;
@@ -375,9 +379,9 @@ export async function generatePIPCPDF(
           wctx.fillRect(0, 0, wmPx, wmPx);
           wctx.imageSmoothingEnabled = true;
           wctx.imageSmoothingQuality = 'high';
-          wctx.globalAlpha = 0.055;
+          wctx.globalAlpha = 0.065;
           const wmPad = Math.round(wmPx * 0.04);
-          wctx.drawImage(logoImg, wmPad, wmPad, wmPx - wmPad * 2, wmPx - wmPad * 2);
+          wctx.drawImage(wmImg, wmPad, wmPad, wmPx - wmPad * 2, wmPx - wmPad * 2);
           seprisaWatermarkDataUrl = wc.toDataURL('image/jpeg', 0.92);
           releaseCanvas(wc);
         }
