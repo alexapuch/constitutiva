@@ -782,85 +782,104 @@ export async function generatePIPCPDF(
       const marginX = 16;
       const contentW = pageW - marginX * 2;
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(14);
-      doc.setTextColor(19, 41, 73);
-      doc.text('DATOS DE LA EMPRESA', marginX, 29);
-      doc.setFillColor(168, 31, 43);
-      doc.rect(marginX, 31, 18, 0.8, 'F');
+      doc.setFontSize(7.5);
+      doc.setTextColor(168, 31, 43);
+      doc.text('FICHA TÉCNICA DEL ESTABLECIMIENTO', marginX, 25);
 
-      // Hero Card #132949
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(19);
+      doc.setTextColor(19, 41, 73);
+      doc.text('Datos de la empresa', marginX, 33);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.28);
+      doc.line(marginX, 36.5, pageW - marginX, 36.5);
+
+      // Hero Card #132949 (solo NOMBRE COMERCIAL, igual al machote)
       doc.setFillColor(19, 41, 73);
-      doc.rect(marginX, 36, contentW, 22, 'F');
+      doc.rect(marginX, 41, contentW, 21, 'F');
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7.2);
-      doc.setTextColor(147, 197, 253);
-      doc.text('NOMBRE COMERCIAL DEL ESTABLECIMIENTO', marginX + 5, 42);
-      doc.setFontSize(13.5);
+      doc.setTextColor(203, 213, 225);
+      doc.text('NOMBRE COMERCIAL', marginX + 5.5, 47);
+      doc.setFontSize(16.5);
       doc.setTextColor(255, 255, 255);
-      doc.text((config.nombreComercial || '').toUpperCase() || '—', marginX + 5, 49.5);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(226, 232, 240);
-      doc.text((config.razonSocial || '').toUpperCase(), marginX + 5, 55);
+      doc.text((config.nombreComercial || '').toUpperCase() || '—', marginX + 5.5, 56.5);
 
-      // KPI Cards #EFF4F8
+      // KPI Cards #EFF4F8 (número grande arriba + etiqueta abajo, sin franja lateral)
       const kpiW = (contentW - 4) / 2;
       doc.setFillColor(239, 244, 248);
-      doc.rect(marginX, 61, kpiW, 17, 'F');
-      doc.rect(marginX + kpiW + 4, 61, kpiW, 17, 'F');
-      doc.setFillColor(19, 41, 73);
-      doc.rect(marginX, 61, 1.5, 17, 'F');
-      doc.setFillColor(168, 31, 43);
-      doc.rect(marginX + kpiW + 4, 61, 1.5, 17, 'F');
+      doc.rect(marginX, 66, kpiW, 21, 'F');
+      doc.rect(marginX + kpiW + 4, 66, kpiW, 21, 'F');
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7);
-      doc.setTextColor(71, 85, 105);
-      doc.text('NÚMERO DE TRABAJADORES', marginX + 5, 66.5);
-      doc.text('AFLUENCIA MÁXIMA (100% CAPACIDAD)', marginX + kpiW + 9, 66.5);
-      doc.setFontSize(13);
+      doc.setFontSize(19);
       doc.setTextColor(19, 41, 73);
-      doc.text(String(config.numTrabajadores || '1'), marginX + 5, 74);
-      doc.text(String(config.afluenciaClientes || '10'), marginX + kpiW + 9, 74);
+      doc.text(String(config.numTrabajadores || '1'), marginX + 5.5, 75.5);
+      doc.text(String(config.afluenciaClientes || '10'), marginX + kpiW + 9.5, 75.5);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text('Número de trabajadores', marginX + 5.5, 82.5);
+      doc.text('Afluencia de clientes al 100% de capacidad', marginX + kpiW + 9.5, 82.5);
 
       const datosRowsInst = [
         ['RAZÓN SOCIAL', (config.razonSocial || '').toUpperCase()],
-        ['NOMBRE COMERCIAL', (config.nombreComercial || '').toUpperCase()],
         ['DIRECCIÓN', (config.direccion || '').toUpperCase()],
         ['MUNICIPIO', (config.municipio || 'PLAYA DEL CARMEN').toUpperCase()],
         ['ESTADO', (config.estado || 'QUINTANA ROO').toUpperCase()],
         ['RFC', (config.rfc || '').toUpperCase()],
         ['HORARIO DE FUNCIONAMIENTO', (config.horario || '').toUpperCase()],
-        ['NÚMERO DE TRABAJADORES', String(config.numTrabajadores || '1')],
-        ['AFLUENCIA DE CLIENTES AL 100% DE CAPACIDAD', String(config.afluenciaClientes || '10')],
-        ['REPRESENTANTE LEGAL', (config.representanteLegal || config.razonSocial || '').toUpperCase()],
-        [
-          'DATOS DEL ASESOR',
-          'JORGE HUMBERTO MEZA CONTRERAS\nCENAPRED/ENAPROC-ENA-17011209\nMPDC/SPCPRyB/AUT-DT/RPS/028/2026'
-        ]
+        ['NOMBRE DEL REPRESENTANTE LEGAL', (config.representanteLegal || config.razonSocial || '').toUpperCase()]
       ];
 
       autoTable(doc, {
-        startY: 82,
+        startY: 92,
         body: datosRowsInst,
-        theme: 'grid',
+        theme: 'plain',
         margin: { left: marginX, right: marginX },
         styles: {
           font: 'helvetica',
-          fontSize: 9,
-          textColor: [30, 41, 59],
+          fontSize: 8.8,
+          textColor: [19, 41, 73],
           fillColor: [255, 255, 255],
           halign: 'left',
           valign: 'middle',
-          cellPadding: { top: 3.5, bottom: 3.5, left: 4.5, right: 4.5 },
-          lineColor: [203, 213, 225],
-          lineWidth: 0.25
+          cellPadding: { top: 4, bottom: 4, left: 4.5, right: 4.5 }
         },
         columnStyles: {
-          0: { cellWidth: 64, fillColor: [239, 244, 248], fontStyle: 'bold', textColor: [19, 41, 73] },
-          1: { cellWidth: contentW - 64, fillColor: [255, 255, 255] }
+          0: { cellWidth: 64, fontStyle: 'normal', textColor: [71, 85, 105], fontSize: 7.8 },
+          1: { cellWidth: contentW - 64, fontStyle: 'bold', textColor: [19, 41, 73] }
+        },
+        didParseCell: (data) => {
+          if (data.section === 'body') {
+            data.cell.styles.fillColor = data.row.index % 2 === 0 ? [239, 244, 248] : [255, 255, 255];
+          }
         }
       });
+
+      // Tarjeta inferior DATOS DEL ASESOR con franja lateral #132949
+      const asesorY = Math.min(222, ((doc as any).lastAutoTable?.finalY || 200) + 8);
+      doc.setFillColor(239, 244, 248);
+      doc.rect(marginX, asesorY, contentW, 28, 'F');
+      doc.setFillColor(19, 41, 73);
+      doc.rect(marginX, asesorY, 1.5, 28, 'F');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.2);
+      doc.setTextColor(71, 85, 105);
+      doc.text('DATOS DEL ASESOR', marginX + 5.5, asesorY + 6);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(19, 41, 73);
+      doc.text('JORGE HUMBERTO MEZA CONTRERAS', marginX + 5.5, asesorY + 13);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(51, 65, 85);
+      doc.text('CENAPRED/ENAPROC-ENA-17011209', marginX + 5.5, asesorY + 19);
+      doc.text('MPDC/SPCPRyB/AUT-DT/RPS/028/2026', marginX + 5.5, asesorY + 24);
     } else {
       // Fondo blanco sólido para el título y la tabla completa
       doc.setFillColor(255, 255, 255);
@@ -922,11 +941,16 @@ export async function generatePIPCPDF(
 
     if (isInstitutional) {
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(14);
+      doc.setFontSize(7.5);
+      doc.setTextColor(168, 31, 43);
+      doc.text('LOCALIZACIÓN DEL INMUEBLE', 16, 25);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(19);
       doc.setTextColor(19, 41, 73);
-      doc.text('CROQUIS DE UBICACIÓN', 19, 30);
-      doc.setFillColor(168, 31, 43);
-      doc.rect(19, 32, 18, 0.8, 'F');
+      doc.text('Croquis de ubicación', 16, 33);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.28);
+      doc.line(16, 36.5, pageW - 16, 36.5);
     } else {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(13.5);
@@ -987,20 +1011,51 @@ export async function generatePIPCPDF(
       doc.setTextColor(0, 0, 0);
     }
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.text('COORDENADAS', pageW / 2, 205, { align: 'center' });
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(11);
-    doc.text(config.coordenadas || `${centerLat}, ${centerLng}`, pageW / 2, 210.5, { align: 'center' });
+    if (isInstitutional) {
+      const mX = 16;
+      const cW = pageW - mX * 2;
+      doc.setFillColor(239, 244, 248);
+      doc.rect(mX, 200, cW, 18, 'F');
+      doc.setFillColor(19, 41, 73);
+      doc.rect(mX, 200, 1.5, 18, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.2);
+      doc.setTextColor(168, 31, 43);
+      doc.text('COORDENADAS', mX + 5, 206);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(19, 41, 73);
+      doc.text(config.coordenadas || `${centerLat}, ${centerLng}`, mX + 5, 213.5);
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.text('DESCRIPCIÓN DE ACTIVIDADES', pageW / 2, 218.5, { align: 'center' });
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10.5);
-    const actLines = doc.splitTextToSize((config.giro || '').toUpperCase(), pageW - 36);
-    doc.text(actLines, pageW / 2, 224, { align: 'center' });
+      doc.setFillColor(239, 244, 248);
+      doc.rect(mX, 222, cW, 24, 'F');
+      doc.setFillColor(19, 41, 73);
+      doc.rect(mX, 222, 1.5, 24, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.2);
+      doc.setTextColor(168, 31, 43);
+      doc.text('DESCRIPCIÓN DE ACTIVIDADES', mX + 5, 228);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(19, 41, 73);
+      const actLines = doc.splitTextToSize((config.giro || '').toUpperCase(), cW - 10);
+      doc.text(actLines.slice(0, 2), mX + 5, 235);
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.text('COORDENADAS', pageW / 2, 205, { align: 'center' });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(11);
+      doc.text(config.coordenadas || `${centerLat}, ${centerLng}`, pageW / 2, 210.5, { align: 'center' });
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.text('DESCRIPCIÓN DE ACTIVIDADES', pageW / 2, 218.5, { align: 'center' });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10.5);
+      const actLines = doc.splitTextToSize((config.giro || '').toUpperCase(), pageW - 36);
+      doc.text(actLines, pageW / 2, 224, { align: 'center' });
+    }
 
     // =========================================================================
     // PÁGINA 7+: RIESGOS CIRCUNDANTES
@@ -1039,11 +1094,16 @@ export async function generatePIPCPDF(
         addFramedPage('INFORMACIÓN GENERAL');
         if (isInstitutional) {
           doc.setFont('helvetica', 'bold');
-          doc.setFontSize(14);
+          doc.setFontSize(7.5);
+          doc.setTextColor(168, 31, 43);
+          doc.text('IDENTIFICACIÓN DEL ENTORNO', 16, 25);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(19);
           doc.setTextColor(19, 41, 73);
-          doc.text('RIESGOS CIRCUNDANTES', 16, 28);
-          doc.setFillColor(168, 31, 43);
-          doc.rect(16, 30, 18, 0.8, 'F');
+          doc.text('Riesgos circundantes', 16, 33);
+          doc.setDrawColor(203, 213, 225);
+          doc.setLineWidth(0.28);
+          doc.line(16, 36.5, pageW - 16, 36.5);
         } else {
           doc.setFont('helvetica', 'bold');
           doc.setFontSize(13.5);
@@ -1084,11 +1144,16 @@ export async function generatePIPCPDF(
         addFramedPage('INFORMACIÓN GENERAL');
         if (isInstitutional) {
           doc.setFont('helvetica', 'bold');
-          doc.setFontSize(14);
+          doc.setFontSize(7.5);
+          doc.setTextColor(168, 31, 43);
+          doc.text('IDENTIFICACIÓN DEL ENTORNO', 16, 25);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(19);
           doc.setTextColor(19, 41, 73);
-          doc.text('RIESGOS CIRCUNDANTES', 16, 28);
-          doc.setFillColor(168, 31, 43);
-          doc.rect(16, 30, 18, 0.8, 'F');
+          doc.text('Riesgos circundantes', 16, 33);
+          doc.setDrawColor(203, 213, 225);
+          doc.setLineWidth(0.28);
+          doc.line(16, 36.5, pageW - 16, 36.5);
         } else {
           doc.setFont('helvetica', 'bold');
           doc.setFontSize(13.5);
@@ -1098,7 +1163,7 @@ export async function generatePIPCPDF(
 
         const isFiveRows = chunk.length === 5;
         const tableX = 16;
-        const tableY = isFiveRows ? 36 : 48;
+        const tableY = isFiveRows ? (isInstitutional ? 40 : 36) : 48;
         const tableW = pageW - 32; // 183.9 mm
         const col1W = 38;
         const col2W = 26;
@@ -1239,11 +1304,16 @@ export async function generatePIPCPDF(
 
     if (isInstitutional) {
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(14);
+      doc.setFontSize(7.5);
+      doc.setTextColor(168, 31, 43);
+      doc.text('ENTORNO A 250 METROS', 16, 25);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(19);
       doc.setTextColor(19, 41, 73);
-      doc.text('CROQUIS RIESGOS CIRCUNDANTES', 16, 28);
-      doc.setFillColor(168, 31, 43);
-      doc.rect(16, 30, 18, 0.8, 'F');
+      doc.text('Croquis riesgos circundantes', 16, 33);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.28);
+      doc.line(16, 36.5, pageW - 16, 36.5);
     } else {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(13);
@@ -1265,7 +1335,7 @@ export async function generatePIPCPDF(
     }
 
     const croqBoxX = 14;
-    const croqBoxY = 36;
+    const croqBoxY = isInstitutional ? 41 : 36;
     const croqBoxW = pageW - 28; // 187.9 mm
     const croqImgH = (croqBoxW * 740) / 980; // ~141.9 mm manteniendo proporción exacta 980x740
 
@@ -1280,10 +1350,17 @@ export async function generatePIPCPDF(
     // Recuadro inferior con Nombre Comercial y Dirección del establecimiento evaluado
     const infoBoxY = croqBoxY + croqImgH + 4;
     const infoBoxH = 22;
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(30, 58, 138);
-    doc.setLineWidth(0.35);
-    doc.rect(croqBoxX, infoBoxY, croqBoxW, infoBoxH, 'FD');
+    if (isInstitutional) {
+      doc.setFillColor(239, 244, 248);
+      doc.rect(croqBoxX, infoBoxY, croqBoxW, infoBoxH, 'F');
+      doc.setFillColor(19, 41, 73);
+      doc.rect(croqBoxX, infoBoxY, 1.5, infoBoxH, 'F');
+    } else {
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(30, 58, 138);
+      doc.setLineWidth(0.35);
+      doc.rect(croqBoxX, infoBoxY, croqBoxW, infoBoxH, 'FD');
+    }
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);

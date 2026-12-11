@@ -139,45 +139,49 @@ export function drawInstitutionalChrome(
     }
   }
 
-  // 2. Encabezado superior institucional
+  // 2. Barra superior corporativa (rojo #A81F2B + azul #132949)
+  doc.setFillColor(aR, aG, aB);
+  doc.rect(0, 0, 34, 2.2, 'F');
+  doc.setFillColor(pR, pG, pB);
+  doc.rect(34, 0, pageW - 34, 2.2, 'F');
+
+  // 3. Encabezado superior institucional
   const leftX = 13;
   const rightX = pageW - 13;
 
-  // Pequeña barra de acento corporativo izquierda
-  doc.setFillColor(aR, aG, aB);
-  doc.rect(leftX, 8.2, 2.2, 5.2, 'F');
-
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11.5);
+  doc.setFontSize(12);
   doc.setTextColor(pR, pG, pB);
-  doc.text('SEPRISA', leftX + 4, 12.2);
+  doc.text('SEPRISA', leftX, 10.5);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
+  doc.setFontSize(7.8);
   doc.setTextColor(mR, mG, mB);
-  doc.text('PROGRAMA INTERNO DE PROTECCIÓN CIVIL', leftX + 26, 12.1);
+  doc.text('PROGRAMA INTERNO DE PROTECCIÓN CIVIL', leftX + 23, 10.4);
 
   const topRightLabel = `${opts.anio || '2026'} / ${(opts.commercialName || 'ESTABLECIMIENTO').toUpperCase()}`;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.setTextColor(pR, pG, pB);
-  doc.text(topRightLabel.slice(0, 48), rightX, 12.1, { align: 'right' });
+  doc.text(topRightLabel.slice(0, 48), rightX, 10.4, { align: 'right' });
 
   // Línea recta discreta debajo del encabezado
   doc.setDrawColor(bR, bG, bB);
   doc.setLineWidth(0.25);
-  doc.line(leftX, 14.8, rightX, 14.8);
+  doc.line(leftX, 13.2, rightX, 13.2);
 
-  // Kicker de sección en rojo corporativo
+  // Kicker de sección debajo de la línea
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6.8);
-  doc.setTextColor(aR, aG, aB);
-  doc.text((opts.sectionKicker || 'INFORMACIÓN GENERAL').toUpperCase(), leftX, 18.6);
+  doc.setFontSize(6.6);
+  doc.setTextColor(mR, mG, mB);
+  doc.text((opts.sectionKicker || 'INFORMACIÓN GENERAL').toUpperCase(), leftX, 17.2);
 
-  // 3. Pie de página institucional
+  // 4. Pie de página institucional con acento rojo izquierdo
   doc.setDrawColor(bR, bG, bB);
   doc.setLineWidth(0.25);
-  doc.line(leftX, pageH - 13.5, rightX, pageH - 13.5);
+  doc.line(leftX, pageH - 14.5, rightX, pageH - 14.5);
+  doc.setFillColor(aR, aG, aB);
+  doc.rect(leftX, pageH - 14.8, 18, 0.7, 'F');
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
@@ -222,118 +226,118 @@ export function drawInstitutionalCover(
   doc.setFillColor(255, 255, 255);
   doc.rect(0, 0, pageW, pageH, 'F');
 
-  // Franja vertical institucional izquierda
-  doc.setFillColor(pR, pG, pB);
-  doc.rect(0, 0, 7, pageH, 'F');
+  // Franja superior horizontal bicolor (rojo #A81F2B + azul #132949)
   doc.setFillColor(aR, aG, aB);
-  doc.rect(0, 0, 7, 68, 'F');
+  doc.rect(0, 0, 44, 3.6, 'F');
+  doc.setFillColor(pR, pG, pB);
+  doc.rect(44, 0, pageW - 44, 3.6, 'F');
 
-  const leftX = 18;
-  const rightX = pageW - 16;
+  const leftX = 15;
+  const rightX = pageW - 15;
 
   // Encabezado con logotipo SEPRISA
   if (opts.logoDataUrl) {
     try {
-      doc.addImage(opts.logoDataUrl, 'JPEG', leftX, 16, 16, 16, 'pipc_inst_logo', 'FAST');
+      doc.addImage(opts.logoDataUrl, 'JPEG', leftX, 13, 13, 13, 'pipc_inst_logo', 'FAST');
     } catch {
       // ignore
     }
   }
-  const brandTextX = opts.logoDataUrl ? leftX + 20 : leftX;
+  const brandTextX = opts.logoDataUrl ? leftX + 17 : leftX;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(19);
+  doc.setFontSize(17);
   doc.setTextColor(pR, pG, pB);
-  doc.text('SEPRISA', brandTextX, 24);
+  doc.text('SEPRISA', brandTextX, 19.5);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(7.8);
   doc.setTextColor(mR, mG, mB);
-  doc.text('SEGURIDAD Y PROTECCIÓN CIVIL', brandTextX, 29.5);
+  doc.text('SEGURIDAD Y PROTECCIÓN CIVIL', brandTextX, 24.8);
 
   doc.setDrawColor(bR, bG, bB);
-  doc.setLineWidth(0.3);
-  doc.line(leftX, 38, rightX, 38);
+  doc.setLineWidth(0.28);
+  doc.line(leftX, 34, rightX, 34);
 
   // Kicker del ejercicio
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
+  doc.setFontSize(8.5);
   doc.setTextColor(aR, aG, aB);
-  doc.text(`DOCUMENTO TÉCNICO / EJERCICIO ${opts.anio || '2026'}`, leftX, 53);
+  doc.text(`DOCUMENTO TÉCNICO / EJERCICIO ${opts.anio || '2026'}`, leftX, 49);
 
   // Título apilado grande
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(38);
+  doc.setFontSize(32);
   doc.setTextColor(pR, pG, pB);
   const titleLines = ['PROGRAMA', 'INTERNO DE', 'PROTECCIÓN', 'CIVIL'];
-  let ty = 74;
+  let ty = 67;
   titleLines.forEach((line) => {
     doc.text(line, leftX, ty);
-    ty += 16.5;
+    ty += 13.5;
   });
 
-  // Línea roja corporativa separadora
+  // Barra divisora bicolor ancho completo (rojo izquierda + azul derecha)
+  const divY = ty - 3;
   doc.setFillColor(aR, aG, aB);
-  doc.rect(leftX, ty - 6, 36, 1.8, 'F');
+  doc.rect(leftX, divY, 38, 1.4, 'F');
+  doc.setFillColor(pR, pG, pB);
+  doc.rect(leftX + 38, divY, rightX - leftX - 38, 1.4, 'F');
 
   // Nombre comercial y razón social
-  let cy = ty + 14;
+  let cy = divY + 14;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(23);
+  doc.setFontSize(21);
   doc.setTextColor(pR, pG, pB);
   const comLines = doc.splitTextToSize((opts.nombreComercial || 'ESTABLECIMIENTO').toUpperCase(), rightX - leftX);
   doc.text(comLines.slice(0, 2), leftX, cy, { lineHeightFactor: 1.18 });
-  cy += comLines.slice(0, 2).length * 10 + 3;
+  cy += comLines.slice(0, 2).length * 9 + 2;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(12);
+  doc.setFontSize(11.5);
   doc.setTextColor(mR, mG, mB);
   const razLines = doc.splitTextToSize((opts.razonSocial || '').toUpperCase(), rightX - leftX);
   doc.text(razLines.slice(0, 2), leftX, cy, { lineHeightFactor: 1.25 });
 
-  // Caja gris azulado (#EFF4F8) de Ubicación del Establecimiento
-  const boxY = 192;
-  const boxH = 34;
+  // Caja gris azulado (#EFF4F8) limpia de Ubicación del Establecimiento (sin borde ni franja lateral)
+  const boxY = 178;
+  const boxH = 32;
   doc.setFillColor(sR, sG, sB);
-  doc.setDrawColor(bR, bG, bB);
-  doc.setLineWidth(0.3);
-  doc.rect(leftX, boxY, rightX - leftX, boxH, 'FD');
-
-  // Acento lateral azul en la caja
-  doc.setFillColor(pR, pG, pB);
-  doc.rect(leftX, boxY, 2.5, boxH, 'F');
+  doc.rect(leftX, boxY, rightX - leftX, boxH, 'F');
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  doc.setTextColor(aR, aG, aB);
-  doc.text('UBICACIÓN DEL ESTABLECIMIENTO', leftX + 8, boxY + 9);
+  doc.setFontSize(7.5);
+  doc.setTextColor(mR, mG, mB);
+  doc.text('UBICACIÓN DEL ESTABLECIMIENTO', leftX + 6, boxY + 8.5);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13.5);
+  doc.setFontSize(13);
   doc.setTextColor(pR, pG, pB);
   const locStr = `${opts.municipio || 'Playa del Carmen'}, ${opts.estado || 'Quintana Roo'}`;
-  doc.text(locStr, leftX + 8, boxY + 18.5);
+  doc.text(locStr, leftX + 6, boxY + 17.5);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
+  doc.setFontSize(9.5);
   doc.setTextColor(mR, mG, mB);
-  doc.text(`Ejercicio ${opts.anio || '2026'}`, leftX + 8, boxY + 27);
+  doc.text(`Ejercicio ${opts.anio || '2026'}`, leftX + 6, boxY + 25.5);
 
-  // Pie de portada
-  doc.setDrawColor(bR, bG, bB);
-  doc.line(leftX, pageH - 22, rightX, pageH - 22);
+  // Franja inferior sólida azul oscuro (#132949) con acento superior rojo (#A81F2B)
+  const footerTop = pageH - 22;
+  doc.setFillColor(pR, pG, pB);
+  doc.rect(0, footerTop, pageW, 22, 'F');
+  doc.setFillColor(aR, aG, aB);
+  doc.rect(0, footerTop, 40, 1.5, 'F');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
-  doc.setTextColor(pR, pG, pB);
-  doc.text('PROGRAMA INTERNO DE PROTECCIÓN CIVIL', leftX, pageH - 14.5);
+  doc.setTextColor(255, 255, 255);
+  doc.text('PROGRAMA INTERNO DE PROTECCIÓN CIVIL', leftX, pageH - 12);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(mR, mG, mB);
-  doc.text(`${(opts.nombreComercial || 'ESTABLECIMIENTO').toUpperCase()} / ${opts.anio || '2026'}`, leftX, pageH - 9.5);
+  doc.setFontSize(7.5);
+  doc.setTextColor(203, 213, 225);
+  doc.text(`${(opts.nombreComercial || 'ESTABLECIMIENTO').toUpperCase()}  /  ${opts.anio || '2026'}`, leftX, pageH - 6.8);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
-  doc.setTextColor(pR, pG, pB);
-  doc.text('01', rightX, pageH - 10, { align: 'right' });
+  doc.setTextColor(255, 255, 255);
+  doc.text('01', rightX, pageH - 8.5, { align: 'right' });
 }
