@@ -10,7 +10,8 @@ import {
   PIPC_INSTITUCIONAL_SECTIONS_PDF_URL,
   PIPC_INSTITUCIONAL_SECTION_PAGE_MAP,
   drawInstitutionalChrome,
-  drawInstitutionalCover
+  drawInstitutionalCover,
+  drawInstitutionalWatermark
 } from './pipcDesignThemes';
 import { FIRMA_JORGE_BASE64 } from './firmaJorge';
 import { sortEmployees } from './employees';
@@ -375,14 +376,13 @@ export async function generatePIPCPDF(
           wc.width = wmPx;
           wc.height = wmPx;
           const wctx = wc.getContext('2d')!;
-          wctx.fillStyle = '#ffffff';
-          wctx.fillRect(0, 0, wmPx, wmPx);
+          wctx.clearRect(0, 0, wmPx, wmPx);
           wctx.imageSmoothingEnabled = true;
           wctx.imageSmoothingQuality = 'high';
-          wctx.globalAlpha = 0.065;
+          wctx.globalAlpha = 0.075;
           const wmPad = Math.round(wmPx * 0.04);
           wctx.drawImage(wmImg, wmPad, wmPad, wmPx - wmPad * 2, wmPx - wmPad * 2);
-          seprisaWatermarkDataUrl = wc.toDataURL('image/jpeg', 0.92);
+          seprisaWatermarkDataUrl = wc.toDataURL('image/png');
           releaseCanvas(wc);
         }
       } catch {
@@ -470,6 +470,17 @@ export async function generatePIPCPDF(
         cctx.fillStyle = '#ffffff';
         cctx.fillRect(0, 0, sw, sh);
         cctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        // Limpiar marca de agua anterior muy tenue del machote clásico para dejar solo texto/tablas limpios
+        const imgPixels = cctx.getImageData(0, 0, sw, sh);
+        const pxData = imgPixels.data;
+        for (let i = 0; i < pxData.length; i += 4) {
+          if (pxData[i] > 222 && pxData[i + 1] > 212 && pxData[i + 2] > 202) {
+            pxData[i] = 255;
+            pxData[i + 1] = 255;
+            pxData[i + 2] = 255;
+          }
+        }
+        cctx.putImageData(imgPixels, 0, 0);
         const imgData = crop.toDataURL('image/jpeg', 0.90);
         releaseCanvas(crop);
         releaseCanvas(canvas);
@@ -487,6 +498,7 @@ export async function generatePIPCPDF(
         doc.setFillColor(255, 255, 255);
         doc.rect(destX - 0.5, destY - 0.5, destW + 1, destH + 1, 'F');
         doc.addImage(imgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
+        drawInstitutionalWatermark(doc, seprisaWatermarkDataUrl);
       }
       return currentPageNum;
     };
@@ -534,6 +546,7 @@ export async function generatePIPCPDF(
       doc.setFillColor(255, 255, 255);
       doc.rect(destX - 0.5, destY - 0.5, destW + 1, destH + 1, 'F');
       doc.addImage(imgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
+      drawInstitutionalWatermark(doc, seprisaWatermarkDataUrl);
       return currentPageNum;
     };
 
@@ -579,6 +592,9 @@ export async function generatePIPCPDF(
         releaseCanvas(subPageCanvas);
 
         doc.addImage(subImgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
+        if (isInstitutional) {
+          drawInstitutionalWatermark(doc, seprisaWatermarkDataUrl);
+        }
 
         if (hasTopTitle && firstPageTitle) {
           if (isInstitutional) {

@@ -151,6 +151,32 @@ export function saveDefaultPIPCDesign(id: PIPCDesignId): void {
   }
 }
 
+export function drawInstitutionalWatermark(
+  doc: jsPDF,
+  watermarkDataUrl?: string | null
+): void {
+  if (!watermarkDataUrl) return;
+  const pageW = doc.internal.pageSize.getWidth(); // 215.9
+  const pageH = doc.internal.pageSize.getHeight(); // 279.4
+  try {
+    const wmW = 158;
+    const wmH = 158;
+    const fmt = watermarkDataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+    doc.addImage(
+      watermarkDataUrl,
+      fmt,
+      (pageW - wmW) / 2,
+      (pageH - wmH) / 2 + 4,
+      wmW,
+      wmH,
+      'pipc_inst_wm',
+      'FAST'
+    );
+  } catch {
+    // ignore
+  }
+}
+
 /**
  * Dibuja el encabezado y pie de página institucional limpio (para Diseño Institucional SEPRISA).
  */
@@ -175,24 +201,7 @@ export function drawInstitutionalChrome(
   const [bR, bG, bB] = theme.colors.border;
 
   // 1. Marca de agua sutil centrada (si está disponible)
-  if (opts.watermarkDataUrl) {
-    try {
-      const wmW = 105;
-      const wmH = 105;
-      doc.addImage(
-        opts.watermarkDataUrl,
-        'JPEG',
-        (pageW - wmW) / 2,
-        (pageH - wmH) / 2 + 4,
-        wmW,
-        wmH,
-        'pipc_inst_wm',
-        'FAST'
-      );
-    } catch {
-      // ignore
-    }
-  }
+  drawInstitutionalWatermark(doc, opts.watermarkDataUrl);
 
   // 2. Barra superior corporativa (rojo #A81F2B + azul #132949)
   doc.setFillColor(aR, aG, aB);
