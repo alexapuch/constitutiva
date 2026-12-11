@@ -367,14 +367,18 @@ export async function generatePIPCPDF(
           releaseCanvas(lc);
 
           const wc = document.createElement('canvas');
-          wc.width = 280;
-          wc.height = 280;
+          const wmPx = Math.min(1000, Math.max(800, logoImg.naturalWidth || 900));
+          wc.width = wmPx;
+          wc.height = wmPx;
           const wctx = wc.getContext('2d')!;
           wctx.fillStyle = '#ffffff';
-          wctx.fillRect(0, 0, 280, 280);
-          wctx.globalAlpha = 0.065;
-          wctx.drawImage(logoImg, 10, 10, 260, 260);
-          seprisaWatermarkDataUrl = wc.toDataURL('image/jpeg', 0.85);
+          wctx.fillRect(0, 0, wmPx, wmPx);
+          wctx.imageSmoothingEnabled = true;
+          wctx.imageSmoothingQuality = 'high';
+          wctx.globalAlpha = 0.055;
+          const wmPad = Math.round(wmPx * 0.04);
+          wctx.drawImage(logoImg, wmPad, wmPad, wmPx - wmPad * 2, wmPx - wmPad * 2);
+          seprisaWatermarkDataUrl = wc.toDataURL('image/jpeg', 0.92);
           releaseCanvas(wc);
         }
       } catch {
@@ -445,11 +449,16 @@ export async function generatePIPCPDF(
         doc.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
       } else {
         applyBlankFrameToCurrentPage(sectionKicker);
+        // Tapar el número de página original en esquina inferior derecha por seguridad
+        const origCtx = canvas.getContext('2d')!;
+        origCtx.fillStyle = '#ffffff';
+        origCtx.fillRect(canvas.width * 0.86, canvas.height * 0.885, canvas.width * 0.11, canvas.height * 0.045);
+
         // Recortar únicamente el contenido interno (sin marco café ni número de página viejo)
         const sx = Math.round(canvas.width * 0.055);
-        const sy = Math.round(canvas.height * 0.048);
+        const sy = Math.round(canvas.height * 0.046);
         const sw = Math.round(canvas.width * 0.89);
-        const sh = Math.round(canvas.height * 0.832);
+        const sh = Math.round(canvas.height * 0.852);
         const crop = document.createElement('canvas');
         crop.width = sw;
         crop.height = sh;
@@ -457,12 +466,12 @@ export async function generatePIPCPDF(
         cctx.fillStyle = '#ffffff';
         cctx.fillRect(0, 0, sw, sh);
         cctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-        const imgData = crop.toDataURL('image/jpeg', 0.89);
+        const imgData = crop.toDataURL('image/jpeg', 0.90);
         releaseCanvas(crop);
         releaseCanvas(canvas);
 
-        const maxW = pageW - 26;
-        const maxH = pageH - 42;
+        const maxW = pageW - 24;
+        const maxH = pageH - 38;
         let destW = maxW;
         let destH = destW * (sh / sw);
         if (destH > maxH) {
@@ -470,7 +479,7 @@ export async function generatePIPCPDF(
           destW = destH * (sw / sh);
         }
         const destX = (pageW - destW) / 2;
-        const destY = 26;
+        const destY = 22;
         doc.setFillColor(255, 255, 255);
         doc.rect(destX - 0.5, destY - 0.5, destW + 1, destH + 1, 'F');
         doc.addImage(imgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
