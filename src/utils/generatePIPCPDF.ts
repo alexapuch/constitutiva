@@ -3,6 +3,12 @@ import autoTable from 'jspdf-autotable';
 import { pdfjs } from 'react-pdf';
 import Swal from 'sweetalert2';
 import { DocumentInfo, Employee, RiskData } from '../types';
+import {
+  PIPCDesignId,
+  PIPC_DESIGN_THEMES,
+  drawInstitutionalChrome,
+  drawInstitutionalCover
+} from './pipcDesignThemes';
 import { FIRMA_JORGE_BASE64 } from './firmaJorge';
 import { sortEmployees } from './employees';
 import { generateConstitutivaPDF } from './generateConstitutivaPDF';
@@ -60,6 +66,7 @@ export interface PuntosCriticosData {
 }
 
 export interface PIPCPDFConfig {
+  designId?: PIPCDesignId;
   docInfo: DocumentInfo;
   employees: Employee[];
 
@@ -309,25 +316,64 @@ export async function generatePIPCPDF(
     if (config.onProgress) config.onProgress(text, Math.min(99, Math.max(1, Math.round(pct))));
   };
 
+  const designId: PIPCDesignId = config.designId || 'clasico';
+  const isInstitutional = designId === 'institucional';
+
+  let baseFrameCanvas: HTMLCanvasElement | null = null;
+  let templatePdf: any = null;
+
   try {
     report('Cargando plantilla base del PIPC...', 5);
 
-    const templatePdf = await loadPdfDocument('/pipc-2026-template.pdf');
+    templatePdf = await loadPdfDocument('/pipc-2026-template.pdf');
 
-    // 1. Extraer el marco base limpio (borde café + marca de agua SEPRISA + ícono inferior derecho) desde la pág. 10
-    report('Preparando marco institucional y marca de agua...', 10);
-    const baseFrameCanvas = await renderPdfPageToCanvas(templatePdf, 10, 1.9);
-    const frameCtx = baseFrameCanvas.getContext('2d')!;
-    const fw = baseFrameCanvas.width;
-    const fh = baseFrameCanvas.height;
+    let blankFrameDataUrl = '';
+    let seprisaLogoDataUrl: string | null = null;
+    let seprisaWatermarkDataUrl: string | null = null;
 
-    // Borrar el título "ACTA CONSTITUTIVA" de la pág. 10 para dejar solo el marco + marca de agua
-    frameCtx.fillStyle = '#ffffff';
-    frameCtx.fillRect(fw * 0.15, fh * 0.04, fw * 0.70, fh * 0.10);
-    // Borrar el número "10" arriba del loguito inferior derecho
-    frameCtx.fillRect(fw * 0.86, fh * 0.885, fw * 0.10, fh * 0.036);
+    if (!isInstitutional) {
+      // 1. Extraer el marco base limpio (borde café + marca de agua SEPRISA + ícono inferior derecho) desde la pág. 10
+      report('Preparando marco institucional y marca de agua...', 10);
+      baseFrameCanvas = await renderPdfPageToCanvas(templatePdf, 10, 1.9);
+      const frameCtx = baseFrameCanvas.getContext('2d')!;
+      const fw = baseFrameCanvas.width;
+      const fh = baseFrameCanvas.height;
 
-    const blankFrameDataUrl = baseFrameCanvas.toDataURL('image/jpeg', 0.86);
+      // Borrar el título "ACTA CONSTITUTIVA" de la pág. 10 para dejar solo el marco + marca de agua
+      frameCtx.fillStyle = '#ffffff';
+      frameCtx.fillRect(fw * 0.15, fh * 0.04, fw * 0.70, fh * 0.10);
+      // Borrar el número "10" arriba del loguito inferior derecho
+      frameCtx.fillRect(fw * 0.86, fh * 0.885, fw * 0.10, fh * 0.036);
+
+      blankFrameDataUrl = baseFrameCanvas.toDataURL('image/jpeg', 0.86);
+    } else {
+      report('Preparando diseño institucional SEPRISA...', 10);
+      try {
+        const logoImg = await loadCrossOriginImage('/seprisa-logo.png');
+        if (logoImg) {
+          const lc = document.createElement('canvas');
+          lc.width = logoImg.naturalWidth || 200;
+          lc.height = logoImg.naturalHeight || 200;
+          const lctx = lc.getContext('2d')!;
+          lctx.drawImage(logoImg, 0, 0);
+          seprisaLogoDataUrl = lc.toDataURL('image/png');
+          releaseCanvas(lc);
+
+          const wc = document.createElement('canvas');
+          wc.width = 280;
+          wc.height = 280;
+          const wctx = wc.getContext('2d')!;
+          wctx.fillStyle = '#ffffff';
+          wctx.fillRect(0, 0, 280, 280);
+          wctx.globalAlpha = 0.065;
+          wctx.drawImage(logoImg, 10, 10, 260, 260);
+          seprisaWatermarkDataUrl = wc.toDataURL('image/jpeg', 0.85);
+          releaseCanvas(wc);
+        }
+      } catch {
+        // continuar sin logo/watermark si falla
+      }
+    }
 
     // Crear documento maestro jsPDF (Tamaño Carta vertical: 215.9 x 279.4 mm)
     // Protegido contra edición en Adobe PDF / editores (solo permite ver e imprimir)
@@ -346,39 +392,90 @@ export async function generatePIPCPDF(
     const pageH = doc.internal.pageSize.getHeight(); // 279.4
 
     let currentPageNum = 1;
+    let lastSectionKicker = 'INFORMACIÓN GENERAL';
 
     // Helper para agregar el fondo institucional a la página actual
-    const applyBlankFrameToCurrentPage = () => {
-      doc.addImage(blankFrameDataUrl, 'JPEG', 0, 0, pageW, pageH, 'pipc_blank_frame', 'FAST');
+    const applyBlankFrameToCurrentPage = (sectionKicker?: string) => {
+      if (!isInstitutional) {
+        doc.addImage(blankFrameDataUrl, 'JPEG', 0, 0, pageW, pageH, 'pipc_blank_frame', 'FAST');
+      } else {
+        const kicker = sectionKicker || lastSectionKicker;
+        lastSectionKicker = kicker;
+        drawInstitutionalChrome(doc, {
+          commercialName: config.nombreComercial || config.razonSocial || 'ESTABLECIMIENTO',
+          anio: config.anio || '2026',
+          sectionKicker: kicker,
+          pageNum: currentPageNum,
+          watermarkDataUrl: seprisaWatermarkDataUrl,
+          logoDataUrl: seprisaLogoDataUrl
+        });
+      }
     };
 
     // Helper para abrir una nueva página con el fondo institucional
-    const addFramedPage = (): number => {
+    const addFramedPage = (sectionKicker?: string): number => {
       doc.addPage();
       currentPageNum++;
-      applyBlankFrameToCurrentPage();
+      applyBlankFrameToCurrentPage(sectionKicker);
       return currentPageNum;
     };
 
     // Helper para copiar una página estática del PDF machote (limpiando su número de página viejo)
-    const addStaticTemplatePage = async (templatePageIndex: number): Promise<number> => {
+    const addStaticTemplatePage = async (
+      templatePageIndex: number,
+      sectionKicker?: string
+    ): Promise<number> => {
       doc.addPage();
       currentPageNum++;
       const canvas = await renderPdfPageToCanvas(templatePdf, templatePageIndex, 2.2);
-      const ctx = canvas.getContext('2d')!;
-      // Tapar el número de página original arriba del loguito en la esquina inferior derecha
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(canvas.width * 0.87, canvas.height * 0.885, canvas.width * 0.09, canvas.height * 0.037);
-      const imgData = canvas.toDataURL('image/jpeg', 0.88);
-      releaseCanvas(canvas);
-      doc.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+      if (!isInstitutional) {
+        const ctx = canvas.getContext('2d')!;
+        // Tapar el número de página original arriba del loguito en la esquina inferior derecha
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(canvas.width * 0.87, canvas.height * 0.885, canvas.width * 0.09, canvas.height * 0.037);
+        const imgData = canvas.toDataURL('image/jpeg', 0.88);
+        releaseCanvas(canvas);
+        doc.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+      } else {
+        applyBlankFrameToCurrentPage(sectionKicker);
+        // Recortar únicamente el contenido interno (sin marco café ni número de página viejo)
+        const sx = Math.round(canvas.width * 0.055);
+        const sy = Math.round(canvas.height * 0.048);
+        const sw = Math.round(canvas.width * 0.89);
+        const sh = Math.round(canvas.height * 0.832);
+        const crop = document.createElement('canvas');
+        crop.width = sw;
+        crop.height = sh;
+        const cctx = crop.getContext('2d')!;
+        cctx.fillStyle = '#ffffff';
+        cctx.fillRect(0, 0, sw, sh);
+        cctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        const imgData = crop.toDataURL('image/jpeg', 0.89);
+        releaseCanvas(crop);
+        releaseCanvas(canvas);
+
+        const maxW = pageW - 26;
+        const maxH = pageH - 42;
+        let destW = maxW;
+        let destH = destW * (sh / sw);
+        if (destH > maxH) {
+          destH = maxH;
+          destW = destH * (sw / sh);
+        }
+        const destX = (pageW - destW) / 2;
+        const destY = 26;
+        doc.setFillColor(255, 255, 255);
+        doc.rect(destX - 0.5, destY - 0.5, destW + 1, destH + 1, 'F');
+        doc.addImage(imgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
+      }
       return currentPageNum;
     };
 
     // Helper para incrustar todas las páginas de un sub-PDF (Acta, Riesgos, Incendio, Simulacro) dentro del marco PIPC
     const appendSubPdfWithFrame = async (
       subPdfBlobUrl: string,
-      firstPageTitle?: string
+      firstPageTitle?: string,
+      sectionKicker?: string
     ): Promise<number> => {
       const subPdf = await loadPdfDocument(subPdfBlobUrl);
       const numSubPages = subPdf.numPages;
@@ -389,7 +486,7 @@ export async function generatePIPCPDF(
         currentPageNum++;
 
         // 1. Aplicar marco institucional limpio
-        applyBlankFrameToCurrentPage();
+        applyBlankFrameToCurrentPage(sectionKicker);
 
         // 2. Renderizar la página del sub-PDF a alta definición (escala 2.6 = ~200 DPI, texto y números nítidos)
         const subPageCanvas = await renderPdfPageToCanvas(subPdf, p, 2.6);
@@ -400,8 +497,8 @@ export async function generatePIPCPDF(
         const destW = pageW - marginX * 2; // 185.9 mm
         const subAspect = subPageCanvas.height / subPageCanvas.width;
         let destH = destW * subAspect;
-        const maxH = hasTopTitle ? pageH - 42 : pageH - 26;
-        let destY = hasTopTitle ? 28 : 13;
+        const maxH = hasTopTitle ? pageH - (isInstitutional ? 48 : 42) : pageH - (isInstitutional ? 40 : 26);
+        let destY = hasTopTitle ? (isInstitutional ? 32 : 28) : (isInstitutional ? 26 : 13);
         if (destH > maxH) {
           destH = maxH;
         }
@@ -418,10 +515,19 @@ export async function generatePIPCPDF(
         doc.addImage(subImgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
 
         if (hasTopTitle && firstPageTitle) {
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(13.5);
-          doc.setTextColor(0, 0, 0);
-          doc.text(firstPageTitle.toUpperCase(), pageW / 2, 23, { align: 'center' });
+          if (isInstitutional) {
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(13.5);
+            doc.setTextColor(19, 41, 73);
+            doc.text(firstPageTitle.toUpperCase(), marginX, 26);
+            doc.setFillColor(168, 31, 43);
+            doc.rect(marginX, 27.8, 18, 0.8, 'F');
+          } else {
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(13.5);
+            doc.setTextColor(0, 0, 0);
+            doc.text(firstPageTitle.toUpperCase(), pageW / 2, 23, { align: 'center' });
+          }
         }
       }
 
@@ -442,41 +548,62 @@ export async function generatePIPCPDF(
     // PÁGINA 1: PORTADA
     // =========================================================================
     report('Generando Portada e Índice...', 14);
-    applyBlankFrameToCurrentPage();
+    if (isInstitutional) {
+      drawInstitutionalCover(doc, {
+        anio: config.anio || '2026',
+        nombreComercial: config.nombreComercial || '',
+        razonSocial: config.razonSocial || '',
+        municipio: config.municipio || 'PLAYA DEL CARMEN',
+        estado: config.estado || 'QUINTANA ROO',
+        logoDataUrl: seprisaLogoDataUrl
+      });
+    } else {
+      applyBlankFrameToCurrentPage();
 
-    doc.setTextColor(0, 0, 0);
-    doc.setFont('times', 'bold');
-    doc.setFontSize(22);
-    doc.text('PROGRAMA INTERNO DE PROTECCIÓN', pageW / 2, 32, { align: 'center' });
-    doc.text(`CIVIL ${config.anio || '2026'}`, pageW / 2, 43, { align: 'center' });
+      doc.setTextColor(0, 0, 0);
+      doc.setFont('times', 'bold');
+      doc.setFontSize(22);
+      doc.text('PROGRAMA INTERNO DE PROTECCIÓN', pageW / 2, 32, { align: 'center' });
+      doc.text(`CIVIL ${config.anio || '2026'}`, pageW / 2, 43, { align: 'center' });
 
-    // Razón Social
-    doc.setFont('times', 'normal');
-    doc.setFontSize(16.5);
-    const razonLines = doc.splitTextToSize((config.razonSocial || '').toUpperCase(), pageW - 44);
-    let portadaY = 119;
-    doc.text(razonLines, pageW / 2, portadaY, { align: 'center', lineHeightFactor: 1.3 });
-    portadaY += razonLines.length * 10 + 8;
+      // Razón Social
+      doc.setFont('times', 'normal');
+      doc.setFontSize(16.5);
+      const razonLines = doc.splitTextToSize((config.razonSocial || '').toUpperCase(), pageW - 44);
+      let portadaY = 119;
+      doc.text(razonLines, pageW / 2, portadaY, { align: 'center', lineHeightFactor: 1.3 });
+      portadaY += razonLines.length * 10 + 8;
 
-    // Nombre Comercial entre comillas
-    doc.setFont('times', 'bold');
-    doc.setFontSize(21);
-    const comercialLines = doc.splitTextToSize(`“${(config.nombreComercial || '').toUpperCase()}”`, pageW - 40);
-    doc.text(comercialLines, pageW / 2, portadaY, { align: 'center', lineHeightFactor: 1.3 });
+      // Nombre Comercial entre comillas
+      doc.setFont('times', 'bold');
+      doc.setFontSize(21);
+      const comercialLines = doc.splitTextToSize(`“${(config.nombreComercial || '').toUpperCase()}”`, pageW - 40);
+      doc.text(comercialLines, pageW / 2, portadaY, { align: 'center', lineHeightFactor: 1.3 });
+    }
 
     // =========================================================================
     // PÁGINA 2: ÍNDICE (Reservamos la hoja 2; se llena al final con los folios exactos)
     // =========================================================================
-    addFramedPage(); // Página 2
+    addFramedPage('INFORMACIÓN GENERAL'); // Página 2
 
     // =========================================================================
     // PÁGINA 3: PRESENTACIÓN (Parte 1 - Dinámica con Nombre Comercial y Dirección)
     // =========================================================================
-    sectionPages.presentacion = addFramedPage();
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13.5);
-    doc.setTextColor(0, 0, 0);
-    doc.text('PRESENTACIÓN', pageW / 2, 30, { align: 'center' });
+    sectionPages.presentacion = addFramedPage('INFORMACIÓN GENERAL');
+    if (isInstitutional) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.setTextColor(19, 41, 73);
+      doc.text('PRESENTACIÓN', 19, 30);
+      doc.setFillColor(168, 31, 43);
+      doc.rect(19, 32, 18, 0.8, 'F');
+      doc.setTextColor(30, 41, 59);
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13.5);
+      doc.setTextColor(0, 0, 0);
+      doc.text('PRESENTACIÓN', pageW / 2, 30, { align: 'center' });
+    }
 
     const presMargin = 19;
     const presWidth = pageW - presMargin * 2;
@@ -643,75 +770,169 @@ export async function generatePIPCPDF(
     // =========================================================================
     // PÁGINA 4: PRESENTACIÓN (Parte 2 - Estática de pág. 4)
     // =========================================================================
-    await addStaticTemplatePage(4);
+    await addStaticTemplatePage(4, 'INFORMACIÓN GENERAL');
 
     // =========================================================================
     // PÁGINA 5: DATOS DE LA EMPRESA
     // =========================================================================
     report('Generando Datos de la Empresa y Croquis...', 20);
-    sectionPages.datosEmpresa = addFramedPage();
+    sectionPages.datosEmpresa = addFramedPage('INFORMACIÓN GENERAL');
 
-    // Fondo blanco sólido para el título y la tabla completa
-    doc.setFillColor(255, 255, 255);
-    doc.rect(pageW / 2 - 55, 19, 110, 10, 'F');
+    if (isInstitutional) {
+      const marginX = 16;
+      const contentW = pageW - marginX * 2;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.setTextColor(19, 41, 73);
+      doc.text('DATOS DE LA EMPRESA', marginX, 29);
+      doc.setFillColor(168, 31, 43);
+      doc.rect(marginX, 31, 18, 0.8, 'F');
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13.5);
-    doc.setTextColor(0, 0, 0);
-    doc.text('DATOS DE LA EMPRESA', pageW / 2, 26, { align: 'center' });
+      // Hero Card #132949
+      doc.setFillColor(19, 41, 73);
+      doc.rect(marginX, 36, contentW, 22, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.2);
+      doc.setTextColor(147, 197, 253);
+      doc.text('NOMBRE COMERCIAL DEL ESTABLECIMIENTO', marginX + 5, 42);
+      doc.setFontSize(13.5);
+      doc.setTextColor(255, 255, 255);
+      doc.text((config.nombreComercial || '').toUpperCase() || '—', marginX + 5, 49.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(226, 232, 240);
+      doc.text((config.razonSocial || '').toUpperCase(), marginX + 5, 55);
 
-    const datosRows = [
-      ['RAZÓN SOCIAL', (config.razonSocial || '').toUpperCase()],
-      ['NOMBRE COMERCIAL', (config.nombreComercial || '').toUpperCase()],
-      ['DIRECCIÓN', (config.direccion || '').toUpperCase()],
-      ['MUNICIPIO', (config.municipio || 'PLAYA DEL CARMEN').toUpperCase()],
-      ['ESTADO', (config.estado || 'QUINTANA ROO').toUpperCase()],
-      ['RFC', (config.rfc || '').toUpperCase()],
-      ['HORARIO DE FUNCIONAMIENTO', (config.horario || '').toUpperCase()],
-      ['NUMERO DE TRABAJADORES', String(config.numTrabajadores || '1')],
-      ['AFLUENCIA DE CLIENTES AL 100% DE\nCAPACIDAD', String(config.afluenciaClientes || '10')],
-      ['NOMBRE DEL REPRESENTANTE LEGAL:', (config.representanteLegal || config.razonSocial || '').toUpperCase()],
-      [
-        'DATOS DEL ASESOR',
-        'JORGE HUMBERTO MEZA CONTRERAS\nCENAPRED/ENAPROC-ENA-17011209\n\nMPDC/SPCPRyB/AUT-DT/RPS/028/2026'
-      ]
-    ];
+      // KPI Cards #EFF4F8
+      const kpiW = (contentW - 4) / 2;
+      doc.setFillColor(239, 244, 248);
+      doc.rect(marginX, 61, kpiW, 17, 'F');
+      doc.rect(marginX + kpiW + 4, 61, kpiW, 17, 'F');
+      doc.setFillColor(19, 41, 73);
+      doc.rect(marginX, 61, 1.5, 17, 'F');
+      doc.setFillColor(168, 31, 43);
+      doc.rect(marginX + kpiW + 4, 61, 1.5, 17, 'F');
 
-    // Fondo blanco sólido para todo el contenedor de la tabla de Datos de la Empresa
-    doc.setFillColor(255, 255, 255);
-    doc.rect(28, 38, pageW - 56, 185, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      doc.setTextColor(71, 85, 105);
+      doc.text('NÚMERO DE TRABAJADORES', marginX + 5, 66.5);
+      doc.text('AFLUENCIA MÁXIMA (100% CAPACIDAD)', marginX + kpiW + 9, 66.5);
+      doc.setFontSize(13);
+      doc.setTextColor(19, 41, 73);
+      doc.text(String(config.numTrabajadores || '1'), marginX + 5, 74);
+      doc.text(String(config.afluenciaClientes || '10'), marginX + kpiW + 9, 74);
 
-    autoTable(doc, {
-      startY: 40,
-      body: datosRows,
-      theme: 'plain',
-      margin: { left: 30, right: 30 },
-      styles: {
-        font: 'helvetica',
-        fontSize: 9.5,
-        textColor: [0, 0, 0],
-        fillColor: [255, 255, 255],
-        halign: 'center',
-        valign: 'middle',
-        cellPadding: { top: 4, bottom: 4, left: 4, right: 4 },
-        lineColor: [0, 0, 0],
-        lineWidth: 0.25
-      },
-      columnStyles: {
-        0: { cellWidth: 68, fillColor: [255, 255, 255] },
-        1: { cellWidth: pageW - 60 - 68, fillColor: [255, 255, 255] }
-      }
-    });
+      const datosRowsInst = [
+        ['RAZÓN SOCIAL', (config.razonSocial || '').toUpperCase()],
+        ['NOMBRE COMERCIAL', (config.nombreComercial || '').toUpperCase()],
+        ['DIRECCIÓN', (config.direccion || '').toUpperCase()],
+        ['MUNICIPIO', (config.municipio || 'PLAYA DEL CARMEN').toUpperCase()],
+        ['ESTADO', (config.estado || 'QUINTANA ROO').toUpperCase()],
+        ['RFC', (config.rfc || '').toUpperCase()],
+        ['HORARIO DE FUNCIONAMIENTO', (config.horario || '').toUpperCase()],
+        ['NÚMERO DE TRABAJADORES', String(config.numTrabajadores || '1')],
+        ['AFLUENCIA DE CLIENTES AL 100% DE CAPACIDAD', String(config.afluenciaClientes || '10')],
+        ['REPRESENTANTE LEGAL', (config.representanteLegal || config.razonSocial || '').toUpperCase()],
+        [
+          'DATOS DEL ASESOR',
+          'JORGE HUMBERTO MEZA CONTRERAS\nCENAPRED/ENAPROC-ENA-17011209\nMPDC/SPCPRyB/AUT-DT/RPS/028/2026'
+        ]
+      ];
+
+      autoTable(doc, {
+        startY: 82,
+        body: datosRowsInst,
+        theme: 'grid',
+        margin: { left: marginX, right: marginX },
+        styles: {
+          font: 'helvetica',
+          fontSize: 9,
+          textColor: [30, 41, 59],
+          fillColor: [255, 255, 255],
+          halign: 'left',
+          valign: 'middle',
+          cellPadding: { top: 3.5, bottom: 3.5, left: 4.5, right: 4.5 },
+          lineColor: [203, 213, 225],
+          lineWidth: 0.25
+        },
+        columnStyles: {
+          0: { cellWidth: 64, fillColor: [239, 244, 248], fontStyle: 'bold', textColor: [19, 41, 73] },
+          1: { cellWidth: contentW - 64, fillColor: [255, 255, 255] }
+        }
+      });
+    } else {
+      // Fondo blanco sólido para el título y la tabla completa
+      doc.setFillColor(255, 255, 255);
+      doc.rect(pageW / 2 - 55, 19, 110, 10, 'F');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13.5);
+      doc.setTextColor(0, 0, 0);
+      doc.text('DATOS DE LA EMPRESA', pageW / 2, 26, { align: 'center' });
+
+      const datosRows = [
+        ['RAZÓN SOCIAL', (config.razonSocial || '').toUpperCase()],
+        ['NOMBRE COMERCIAL', (config.nombreComercial || '').toUpperCase()],
+        ['DIRECCIÓN', (config.direccion || '').toUpperCase()],
+        ['MUNICIPIO', (config.municipio || 'PLAYA DEL CARMEN').toUpperCase()],
+        ['ESTADO', (config.estado || 'QUINTANA ROO').toUpperCase()],
+        ['RFC', (config.rfc || '').toUpperCase()],
+        ['HORARIO DE FUNCIONAMIENTO', (config.horario || '').toUpperCase()],
+        ['NUMERO DE TRABAJADORES', String(config.numTrabajadores || '1')],
+        ['AFLUENCIA DE CLIENTES AL 100% DE\nCAPACIDAD', String(config.afluenciaClientes || '10')],
+        ['NOMBRE DEL REPRESENTANTE LEGAL:', (config.representanteLegal || config.razonSocial || '').toUpperCase()],
+        [
+          'DATOS DEL ASESOR',
+          'JORGE HUMBERTO MEZA CONTRERAS\nCENAPRED/ENAPROC-ENA-17011209\n\nMPDC/SPCPRyB/AUT-DT/RPS/028/2026'
+        ]
+      ];
+
+      // Fondo blanco sólido para todo el contenedor de la tabla de Datos de la Empresa
+      doc.setFillColor(255, 255, 255);
+      doc.rect(28, 38, pageW - 56, 185, 'F');
+
+      autoTable(doc, {
+        startY: 40,
+        body: datosRows,
+        theme: 'plain',
+        margin: { left: 30, right: 30 },
+        styles: {
+          font: 'helvetica',
+          fontSize: 9.5,
+          textColor: [0, 0, 0],
+          fillColor: [255, 255, 255],
+          halign: 'center',
+          valign: 'middle',
+          cellPadding: { top: 4, bottom: 4, left: 4, right: 4 },
+          lineColor: [0, 0, 0],
+          lineWidth: 0.25
+        },
+        columnStyles: {
+          0: { cellWidth: 68, fillColor: [255, 255, 255] },
+          1: { cellWidth: pageW - 60 - 68, fillColor: [255, 255, 255] }
+        }
+      });
+    }
 
     // =========================================================================
     // PÁGINA 6: CROQUIS DE UBICACIÓN
     // =========================================================================
-    sectionPages.croquisUbicacion = addFramedPage();
+    sectionPages.croquisUbicacion = addFramedPage('INFORMACIÓN GENERAL');
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13.5);
-    doc.setTextColor(0, 0, 0);
-    doc.text('CROQUIS DE UBICACIÓN', pageW / 2, 34, { align: 'center' });
+    if (isInstitutional) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.setTextColor(19, 41, 73);
+      doc.text('CROQUIS DE UBICACIÓN', 19, 30);
+      doc.setFillColor(168, 31, 43);
+      doc.rect(19, 32, 18, 0.8, 'F');
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13.5);
+      doc.setTextColor(0, 0, 0);
+      doc.text('CROQUIS DE UBICACIÓN', pageW / 2, 34, { align: 'center' });
+    }
 
     // Obtener API Key de Google Maps y coordenadas numéricas para fotos y croquis
     let mapsApiKey = '';
@@ -815,11 +1036,20 @@ export async function generatePIPCPDF(
 
     if (config.riesgosCircundantesMode === 'images' && config.riesgosCircundantesImgs.length > 0) {
       for (let i = 0; i < config.riesgosCircundantesImgs.length; i++) {
-        addFramedPage();
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(13.5);
-        doc.setTextColor(0, 0, 0);
-        doc.text('RIESGOS CIRCUNDANTES', pageW / 2, 26, { align: 'center' });
+        addFramedPage('INFORMACIÓN GENERAL');
+        if (isInstitutional) {
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(14);
+          doc.setTextColor(19, 41, 73);
+          doc.text('RIESGOS CIRCUNDANTES', 16, 28);
+          doc.setFillColor(168, 31, 43);
+          doc.rect(16, 30, 18, 0.8, 'F');
+        } else {
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(13.5);
+          doc.setTextColor(0, 0, 0);
+          doc.text('RIESGOS CIRCUNDANTES', pageW / 2, 26, { align: 'center' });
+        }
 
         const imgData = config.riesgosCircundantesImgs[i];
         const dims = await getImageDimensions(imgData);
@@ -851,11 +1081,20 @@ export async function generatePIPCPDF(
         const chunk = activeRiesgosList.slice(c, c + chunkSize);
         const chunkPhotos = loadedPhotos.slice(c, c + chunkSize);
 
-        addFramedPage();
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(13.5);
-        doc.setTextColor(0, 0, 0);
-        doc.text('RIESGOS CIRCUNDANTES', pageW / 2, 26, { align: 'center' });
+        addFramedPage('INFORMACIÓN GENERAL');
+        if (isInstitutional) {
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(14);
+          doc.setTextColor(19, 41, 73);
+          doc.text('RIESGOS CIRCUNDANTES', 16, 28);
+          doc.setFillColor(168, 31, 43);
+          doc.rect(16, 30, 18, 0.8, 'F');
+        } else {
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(13.5);
+          doc.setTextColor(0, 0, 0);
+          doc.text('RIESGOS CIRCUNDANTES', pageW / 2, 26, { align: 'center' });
+        }
 
         const isFiveRows = chunk.length === 5;
         const tableX = 16;
@@ -872,8 +1111,12 @@ export async function generatePIPCPDF(
         doc.setFillColor(255, 255, 255);
         doc.rect(tableX, tableY, tableW, totalTableH, 'F');
 
-        // Encabezado Guinda (#7b1f1c)
-        doc.setFillColor(123, 31, 28);
+        // Encabezado Institucional (#132949) o Clásico Guinda (#7b1f1c)
+        if (isInstitutional) {
+          doc.setFillColor(19, 41, 73);
+        } else {
+          doc.setFillColor(123, 31, 28);
+        }
         doc.rect(tableX, tableY, tableW, headerH, 'F');
         doc.setDrawColor(100, 100, 100);
         doc.setLineWidth(0.25);
@@ -985,19 +1228,28 @@ export async function generatePIPCPDF(
       }
     } else {
       // Fallback: página 7 del machote si no se cargaron riesgos
-      await addStaticTemplatePage(7);
+      await addStaticTemplatePage(7, 'INFORMACIÓN GENERAL');
     }
 
     // =========================================================================
     // PÁGINA 8 (ref): CROQUIS RIESGOS CIRCUNDANTES (250 M A LA REDONDA)
     // =========================================================================
     report('Generando Croquis de Riesgos Circundantes (250 m a la redonda)...', 31);
-    sectionPages.croquisRiesgosCircundantes = addFramedPage();
+    sectionPages.croquisRiesgosCircundantes = addFramedPage('INFORMACIÓN GENERAL');
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
-    doc.setTextColor(0, 0, 0);
-    doc.text('CROQUIS RIESGOS CIRCUNDANTES', pageW / 2, 28, { align: 'center' });
+    if (isInstitutional) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.setTextColor(19, 41, 73);
+      doc.text('CROQUIS RIESGOS CIRCUNDANTES', 16, 28);
+      doc.setFillColor(168, 31, 43);
+      doc.rect(16, 30, 18, 0.8, 'F');
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.setTextColor(0, 0, 0);
+      doc.text('CROQUIS RIESGOS CIRCUNDANTES', pageW / 2, 28, { align: 'center' });
+    }
 
     let croquis250Img = config.croquisCircundantesImg || '';
     if (!croquis250Img && mapsApiKey) {
@@ -1057,7 +1309,62 @@ export async function generatePIPCPDF(
     // =========================================================================
     // PÁGINA 9 (ref): SUBPROGRAMA DE PREVENCIÓN
     // =========================================================================
-    sectionPages.subprogramaPrevencion = await addStaticTemplatePage(9);
+    if (isInstitutional) {
+      sectionPages.subprogramaPrevencion = addFramedPage('SUBPROGRAMA DE PREVENCIÓN / ORGANIZACIÓN');
+      const spMargin = 16;
+      const spW = pageW - spMargin * 2;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(15);
+      doc.setTextColor(19, 41, 73);
+      doc.text('SUBPROGRAMA DE PREVENCIÓN', spMargin, 30);
+      doc.setFillColor(168, 31, 43);
+      doc.rect(spMargin, 32, 22, 0.9, 'F');
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.setTextColor(51, 65, 85);
+      doc.text(
+        'Conjunto de acciones, procedimientos y recursos destinados a reducir los riesgos identificados en el inmueble, organizar la Unidad Interna de Protección Civil y garantizar la seguridad de trabajadores, clientes y visitantes.',
+        spMargin,
+        40,
+        { maxWidth: spW, lineHeightFactor: 1.4 }
+      );
+
+      const spCards = [
+        { num: '01', title: 'Unidad Interna y Acta Constitutiva', desc: 'Formalización de la UIPC, brigadas multifuncionales y organigrama operativo del establecimiento.' },
+        { num: '02', title: 'Análisis de Riesgos y Agentes Perturbadores', desc: 'Evaluación de fenómenos naturales y antropogénicos, método Mosler y grado de riesgo de incendio.' },
+        { num: '03', title: 'Directorio de Emergencias y Señalización', desc: 'Números de respuesta inmediata y señalética normativa conforme a la NOM-003-SEGOB-2011.' },
+        { num: '04', title: 'Inventarios y Croquis de Seguridad', desc: 'Registro fotográfico, ubicación y distribución de extintores, botiquines, rutas de evacuación y alarmas.' },
+        { num: '05', title: 'Programa de Mantenimiento Preventivo', desc: 'Calendarización anual de recarga de extintores, instalaciones eléctricas, gas y equipo de seguridad.' },
+        { num: '06', title: 'Capacitación y Simulacros', desc: 'Programa de formación de brigadistas, difusión preventiva y cédula oficial de evaluación de simulacros.' }
+      ];
+
+      let cardY = 60;
+      spCards.forEach((c) => {
+        doc.setFillColor(239, 244, 248);
+        doc.rect(spMargin, cardY, spW, 24, 'F');
+        doc.setFillColor(19, 41, 73);
+        doc.rect(spMargin, cardY, 16, 24, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(12);
+        doc.setTextColor(255, 255, 255);
+        doc.text(c.num, spMargin + 8, cardY + 13.5, { align: 'center' });
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10.5);
+        doc.setTextColor(19, 41, 73);
+        doc.text(c.title, spMargin + 21, cardY + 9);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        doc.setTextColor(51, 65, 85);
+        doc.text(c.desc, spMargin + 21, cardY + 15.5, { maxWidth: spW - 26, lineHeightFactor: 1.3 });
+
+        cardY += 28;
+      });
+    } else {
+      sectionPages.subprogramaPrevencion = await addStaticTemplatePage(9);
+    }
 
     // =========================================================================
     // PÁGINAS 10+ (ref): ACTA CONSTITUTIVA (Justo debajo del título en la pág. 10)
@@ -1072,7 +1379,11 @@ export async function generatePIPCPDF(
     };
     const actaBlobUrl = (await generateConstitutivaPDF(actaDocInfo, config.employees, true)) as string;
     if (actaBlobUrl) {
-      sectionPages.actaConstitutiva = await appendSubPdfWithFrame(actaBlobUrl, 'ACTA CONSTITUTIVA');
+      sectionPages.actaConstitutiva = await appendSubPdfWithFrame(
+        actaBlobUrl,
+        'ACTA CONSTITUTIVA',
+        'SUBPROGRAMA DE PREVENCIÓN / ORGANIZACIÓN'
+      );
     } else {
       sectionPages.actaConstitutiva = currentPageNum + 1;
     }
@@ -1086,41 +1397,87 @@ export async function generatePIPCPDF(
       doc.addPage();
       currentPageNum++;
       const p14Canvas = await renderPdfPageToCanvas(templatePdf, 14, 2.0);
-      const p14Ctx = p14Canvas.getContext('2d')!;
-      // Reemplazar la franja inferior donde aparece "ZONA DE OFERTAS" con el fondo limpio del frame
-      const sy = p14Canvas.height * 0.695;
-      const sh = p14Canvas.height * 0.24;
-      p14Ctx.drawImage(
-        baseFrameCanvas,
-        0,
-        baseFrameCanvas.height * 0.695,
-        baseFrameCanvas.width,
-        baseFrameCanvas.height * 0.24,
-        0,
-        sy,
-        p14Canvas.width,
-        sh
-      );
-      // Limpiar número de página viejo
-      p14Ctx.fillStyle = '#ffffff';
-      p14Ctx.fillRect(p14Canvas.width * 0.87, p14Canvas.height * 0.885, p14Canvas.width * 0.09, p14Canvas.height * 0.037);
+      if (!isInstitutional) {
+        const p14Ctx = p14Canvas.getContext('2d')!;
+        // Reemplazar la franja inferior donde aparece "ZONA DE OFERTAS" con el fondo limpio del frame
+        const sy = p14Canvas.height * 0.695;
+        const sh = p14Canvas.height * 0.24;
+        p14Ctx.drawImage(
+          baseFrameCanvas!,
+          0,
+          baseFrameCanvas!.height * 0.695,
+          baseFrameCanvas!.width,
+          baseFrameCanvas!.height * 0.24,
+          0,
+          sy,
+          p14Canvas.width,
+          sh
+        );
+        // Limpiar número de página viejo
+        p14Ctx.fillStyle = '#ffffff';
+        p14Ctx.fillRect(p14Canvas.width * 0.87, p14Canvas.height * 0.885, p14Canvas.width * 0.09, p14Canvas.height * 0.037);
 
-      doc.addImage(p14Canvas.toDataURL('image/jpeg', 0.88), 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+        doc.addImage(p14Canvas.toDataURL('image/jpeg', 0.88), 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+        releaseCanvas(p14Canvas);
 
-      const p14Margin = 13;
-      const p14Width = pageW - p14Margin * 2;
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.5);
-      doc.setTextColor(0, 0, 0);
-      const comentarioText = `COMENTARIO: Los agentes perturbadores antes mencionados se refieren a las condiciones generales de la zona en que se encuentra ubicado el inmueble y es importante tomarlos en cuenta para los planes y programas de prevención y respuesta a emergencias del inmueble así como para entrar en comunicación con la Dirección Municipal de Protección Civil del Municipio de Solidaridad a efecto de contar con la información necesaria para disminuir los efectos dañinos de los agentes antes mencionados y para contar con los datos estadísticos de ocurrencia de los mismos en la zona. Importante considerar el caso de ${(config.nombreComercial || '').toUpperCase()} Los siguientes:`;
-      doc.setFont('helvetica', 'normal');
-      doc.text(comentarioText, p14Margin, 200, { align: 'justify', maxWidth: p14Width, lineHeightFactor: 1.28 });
+        const p14Margin = 13;
+        const p14Width = pageW - p14Margin * 2;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9.5);
+        doc.setTextColor(0, 0, 0);
+        const comentarioText = `COMENTARIO: Los agentes perturbadores antes mencionados se refieren a las condiciones generales de la zona en que se encuentra ubicado el inmueble y es importante tomarlos en cuenta para los planes y programas de prevención y respuesta a emergencias del inmueble así como para entrar en comunicación con la Dirección Municipal de Protección Civil del Municipio de Solidaridad a efecto de contar con la información necesaria para disminuir los efectos dañinos de los agentes antes mencionados y para contar con los datos estadísticos de ocurrencia de los mismos en la zona. Importante considerar el caso de ${(config.nombreComercial || '').toUpperCase()} Los siguientes:`;
+        doc.setFont('helvetica', 'normal');
+        doc.text(comentarioText, p14Margin, 200, { align: 'justify', maxWidth: p14Width, lineHeightFactor: 1.28 });
 
-      doc.setTextColor(180, 20, 20);
-      const agText =
-        'AGENTES PERTURBADORES: Colapso de suelo, Huracanes, Trombas, Inundaciones, Incendios, Explosiones, Concentraciones masivas, Interrupción de servicios, Accidentes aéreos, terrestres, fluviales, Terrorismo y sabotaje.';
-      doc.text(agText, p14Margin, 236, { maxWidth: p14Width, lineHeightFactor: 1.28 });
-      doc.setTextColor(0, 0, 0);
+        doc.setTextColor(180, 20, 20);
+        const agText =
+          'AGENTES PERTURBADORES: Colapso de suelo, Huracanes, Trombas, Inundaciones, Incendios, Explosiones, Concentraciones masivas, Interrupción de servicios, Accidentes aéreos, terrestres, fluviales, Terrorismo y sabotaje.';
+        doc.text(agText, p14Margin, 236, { maxWidth: p14Width, lineHeightFactor: 1.28 });
+        doc.setTextColor(0, 0, 0);
+      } else {
+        applyBlankFrameToCurrentPage('SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES');
+        const sx = Math.round(p14Canvas.width * 0.055);
+        const sy = Math.round(p14Canvas.height * 0.048);
+        const sw = Math.round(p14Canvas.width * 0.89);
+        const sh = Math.round(p14Canvas.height * 0.635);
+        const crop14 = document.createElement('canvas');
+        crop14.width = sw;
+        crop14.height = sh;
+        const c14ctx = crop14.getContext('2d')!;
+        c14ctx.fillStyle = '#ffffff';
+        c14ctx.fillRect(0, 0, sw, sh);
+        c14ctx.drawImage(p14Canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        const img14 = crop14.toDataURL('image/jpeg', 0.89);
+        releaseCanvas(crop14);
+        releaseCanvas(p14Canvas);
+
+        const p14Margin = 15;
+        const p14Width = pageW - p14Margin * 2;
+        const destH = Math.min(162, p14Width * (sh / sw));
+        doc.setFillColor(255, 255, 255);
+        doc.rect(p14Margin - 0.5, 25.5, p14Width + 1, destH + 1, 'F');
+        doc.addImage(img14, 'JPEG', p14Margin, 26, p14Width, destH, undefined, 'FAST');
+
+        const boxY = 26 + destH + 5;
+        doc.setFillColor(239, 244, 248);
+        doc.rect(p14Margin, boxY, p14Width, 56, 'F');
+        doc.setFillColor(19, 41, 73);
+        doc.rect(p14Margin, boxY, 1.8, 56, 'F');
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.8);
+        doc.setTextColor(30, 41, 59);
+        const comentarioText = `COMENTARIO: Los agentes perturbadores antes mencionados se refieren a las condiciones generales de la zona en que se encuentra ubicado el inmueble y es importante tomarlos en cuenta para los planes y programas de prevención y respuesta a emergencias del inmueble así como para entrar en comunicación con la Dirección Municipal de Protección Civil del Municipio de Solidaridad a efecto de contar con la información necesaria para disminuir los efectos dañinos de los agentes antes mencionados y para contar con los datos estadísticos de ocurrencia de los mismos en la zona. Importante considerar el caso de ${(config.nombreComercial || '').toUpperCase()} los siguientes:`;
+        doc.text(comentarioText, p14Margin + 5, boxY + 6, { align: 'justify', maxWidth: p14Width - 9, lineHeightFactor: 1.28 });
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.8);
+        doc.setTextColor(168, 31, 43);
+        const agText =
+          'AGENTES PERTURBADORES: Colapso de suelo, Huracanes, Trombas, Inundaciones, Incendios, Explosiones, Concentraciones masivas, Interrupción de servicios, Accidentes aéreos, terrestres, fluviales, Terrorismo y sabotaje.';
+        doc.text(agText, p14Margin + 5, boxY + 38, { maxWidth: p14Width - 9, lineHeightFactor: 1.28 });
+        doc.setTextColor(0, 0, 0);
+      }
     }
 
     // =========================================================================
@@ -1131,7 +1488,7 @@ export async function generatePIPCPDF(
       if (p % 5 === 0) {
         report(`Copiando Agentes Perturbadores Externos (pág. ${p - 14} de 23)...`, 45 + ((p - 15) / 23) * 15);
       }
-      await addStaticTemplatePage(p);
+      await addStaticTemplatePage(p, 'SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES');
     }
 
     // =========================================================================
@@ -1145,7 +1502,11 @@ export async function generatePIPCPDF(
       config.riesgosData || buildDefaultRiesgosData(actaDocInfo, m2Num, empTotal, floatTotal);
     const riesgosBlobUrl = (await generateRiesgosPDF(finalRiesgosData, true)) as string;
     if (riesgosBlobUrl) {
-      sectionPages.analisisRiesgo = await appendSubPdfWithFrame(riesgosBlobUrl, 'ANÁLISIS DE RIESGO');
+      sectionPages.analisisRiesgo = await appendSubPdfWithFrame(
+        riesgosBlobUrl,
+        'ANÁLISIS DE RIESGO',
+        'SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES'
+      );
     } else {
       sectionPages.analisisRiesgo = currentPageNum + 1;
     }
@@ -1158,7 +1519,11 @@ export async function generatePIPCPDF(
       config.incendioData || buildDefaultIncendioData(actaDocInfo, m2Num, empTotal, floatTotal);
     const incendioBlobUrl = (await generateIncendioPDF(finalIncendioData, true)) as string;
     if (incendioBlobUrl) {
-      sectionPages.analisisIncendio = await appendSubPdfWithFrame(incendioBlobUrl, 'ANÁLISIS DE INCENDIO');
+      sectionPages.analisisIncendio = await appendSubPdfWithFrame(
+        incendioBlobUrl,
+        'ANÁLISIS DE INCENDIO',
+        'SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES'
+      );
     } else {
       sectionPages.analisisIncendio = currentPageNum + 1;
     }
@@ -1166,17 +1531,17 @@ export async function generatePIPCPDF(
     // =========================================================================
     // PÁGINA 44 (ref): GRADO DE RIESGO DE INCENDIO (Teoría NOM-002 fija)
     // =========================================================================
-    await addStaticTemplatePage(44);
+    await addStaticTemplatePage(44, 'SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES');
 
     // =========================================================================
     // PÁGINA 45 (ref): ACTIVIDAD ECONÓMICA + PUNTOS CRÍTICOS POR CUMPLIR
     // =========================================================================
     report('Generando Actividad Económica y Riesgos Internos...', 72);
-    addFramedPage();
+    addFramedPage('SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
 
     const p45Margin = 15;
     const p45Width = pageW - p45Margin * 2;
-    let p45Y = 24;
+    let p45Y = isInstitutional ? 28 : 24;
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9.8);
@@ -1259,12 +1624,21 @@ export async function generatePIPCPDF(
     // =========================================================================
     // PÁGINA 46 (ref): RIESGOS INTERNOS
     // =========================================================================
-    sectionPages.riesgosInternos = addFramedPage();
+    sectionPages.riesgosInternos = addFramedPage('SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
-    doc.setTextColor(0, 0, 0);
-    doc.text('RIESGOS INTERNOS', pageW / 2, 25, { align: 'center' });
+    if (isInstitutional) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.setTextColor(19, 41, 73);
+      doc.text('RIESGOS INTERNOS', 13, 28);
+      doc.setFillColor(168, 31, 43);
+      doc.rect(13, 30, 18, 0.8, 'F');
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.setTextColor(0, 0, 0);
+      doc.text('RIESGOS INTERNOS', pageW / 2, 25, { align: 'center' });
+    }
 
     const riMargin = 13;
     const riWidth = pageW - riMargin * 2;
@@ -1326,12 +1700,21 @@ export async function generatePIPCPDF(
     // PÁGINA 47 (ref): ORGANIGRAMA + TABLA DE BRIGADA + FUNCIONES
     // =========================================================================
     report('Generando Organigrama y Tabla de Brigadas...', 76);
-    sectionPages.organigrama = addFramedPage();
+    sectionPages.organigrama = addFramedPage('SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
-    doc.setTextColor(0, 0, 0);
-    doc.text('ORGANIGRAMA', pageW / 2, 24, { align: 'center' });
+    if (isInstitutional) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.setTextColor(19, 41, 73);
+      doc.text('ORGANIGRAMA', 13, 27);
+      doc.setFillColor(168, 31, 43);
+      doc.rect(13, 29, 18, 0.8, 'F');
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.setTextColor(0, 0, 0);
+      doc.text('ORGANIGRAMA', pageW / 2, 24, { align: 'center' });
+    }
 
     const sortedEmps = sortEmployees(config.employees);
     const jefeName =
@@ -1340,7 +1723,7 @@ export async function generatePIPCPDF(
         : (config.representanteLegal || config.razonSocial || '').toUpperCase();
 
     // Dibujar el árbol de Organigrama igual a generateOrganigrama.ts (Jefe arriba + ramas de Multibrigada abajo)
-    const ORG_DARK: [number, number, number] = [31, 73, 125];
+    const ORG_DARK: [number, number, number] = isInstitutional ? [19, 41, 73] : [31, 73, 125];
     const ORG_TITLE_H = 12;
     const ORG_NAME_H = 11;
     const ORG_NODE_H = ORG_TITLE_H + ORG_NAME_H;
@@ -1435,7 +1818,7 @@ export async function generatePIPCPDF(
     // Tabla de BRIGADA | NOMBRE | DIRECCIÓN | TELEFONO
     let orgTableY = spineY + 6;
     if (orgTableY > 210) {
-      addFramedPage();
+      addFramedPage('SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
       orgTableY = 26;
     }
 
@@ -1471,17 +1854,17 @@ export async function generatePIPCPDF(
       willDrawPage: (data) => {
         if (data.pageNumber > 1) {
           currentPageNum = doc.getNumberOfPages();
-          applyBlankFrameToCurrentPage();
+          applyBlankFrameToCurrentPage('SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
         }
       },
       headStyles: {
-        fillColor: [155, 194, 230],
-        textColor: [0, 0, 0],
+        fillColor: isInstitutional ? [19, 41, 73] : [155, 194, 230],
+        textColor: isInstitutional ? [255, 255, 255] : [0, 0, 0],
         fontStyle: 'bold',
         halign: 'center',
         fontSize: 9,
         cellPadding: 1.2,
-        lineColor: [0, 0, 0],
+        lineColor: isInstitutional ? [203, 213, 225] : [0, 0, 0],
         lineWidth: 0.25
       },
       bodyStyles: {
@@ -1503,7 +1886,7 @@ export async function generatePIPCPDF(
 
     let afterBrigadaY = (doc as any).lastAutoTable.finalY + 3.5;
     if (afterBrigadaY + 55 > 246) {
-      addFramedPage();
+      addFramedPage('SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
       afterBrigadaY = 26;
     }
 
@@ -1546,18 +1929,18 @@ export async function generatePIPCPDF(
       willDrawPage: (data) => {
         if (data.pageNumber > 1) {
           currentPageNum = doc.getNumberOfPages();
-          applyBlankFrameToCurrentPage();
+          applyBlankFrameToCurrentPage('SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
         }
       },
       headStyles: {
-        fillColor: [155, 194, 230],
-        textColor: [0, 0, 0],
+        fillColor: isInstitutional ? [19, 41, 73] : [155, 194, 230],
+        textColor: isInstitutional ? [255, 255, 255] : [0, 0, 0],
         fontStyle: 'bold',
         halign: 'center',
         valign: 'middle',
         minCellHeight: 11,
         fontSize: 8.5,
-        lineColor: [0, 0, 0],
+        lineColor: isInstitutional ? [203, 213, 225] : [0, 0, 0],
         lineWidth: 0.3
       },
       bodyStyles: {
@@ -1580,11 +1963,11 @@ export async function generatePIPCPDF(
     // PÁGINAS 48 a 53 (ref): DIRECTORIO, SEÑALIZACIÓN Y PORTADA DE INVENTARIO
     // =========================================================================
     report('Copiando Directorio de Emergencias y Señalización NOM-003...', 80);
-    sectionPages.directorioEmergencias = await addStaticTemplatePage(48);
-    sectionPages.senalizacion = await addStaticTemplatePage(49);
-    sectionPages.tablaColoresContrastantes = await addStaticTemplatePage(50);
-    sectionPages.formasGeometricas = await addStaticTemplatePage(51);
-    sectionPages.rutasEvacuacion = await addStaticTemplatePage(52);
+    sectionPages.directorioEmergencias = await addStaticTemplatePage(48, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
+    sectionPages.senalizacion = await addStaticTemplatePage(49, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
+    sectionPages.tablaColoresContrastantes = await addStaticTemplatePage(50, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
+    sectionPages.formasGeometricas = await addStaticTemplatePage(51, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
+    sectionPages.rutasEvacuacion = await addStaticTemplatePage(52, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
 
     // =========================================================================
     // PÁGINAS 53+ (ref): INVENTARIO SEÑALÉTICAS Y EQUIPOS DE EMERGENCIA
@@ -1648,17 +2031,26 @@ export async function generatePIPCPDF(
       const itemsPerPage = 4;
       for (let pIdx = 0; pIdx < validEvidenciaItems.length; pIdx += itemsPerPage) {
         const chunk = validEvidenciaItems.slice(pIdx, pIdx + itemsPerPage);
-        const pageNo = addFramedPage();
+        const pageNo = addFramedPage('SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
         if (pIdx === 0) {
           sectionPages.inventarioSenaleticas = pageNo;
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(13.5);
-          doc.setTextColor(0, 0, 0);
-          doc.text('INVENTARIO SEÑALÉTICAS Y EQUIPOS DE EMERGENCIA', pageW / 2, 25, { align: 'center' });
+          if (isInstitutional) {
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(13.5);
+            doc.setTextColor(19, 41, 73);
+            doc.text('INVENTARIO SEÑALÉTICAS Y EQUIPOS DE EMERGENCIA', 16, 27);
+            doc.setFillColor(168, 31, 43);
+            doc.rect(16, 28.8, 18, 0.8, 'F');
+          } else {
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(13.5);
+            doc.setTextColor(0, 0, 0);
+            doc.text('INVENTARIO SEÑALÉTICAS Y EQUIPOS DE EMERGENCIA', pageW / 2, 25, { align: 'center' });
+          }
         }
 
         const tableX = 16;
-        const tableY = pIdx === 0 ? 31 : 24;
+        const tableY = pIdx === 0 ? (isInstitutional ? 32 : 31) : 26;
         const tableW = pageW - 32; // 183.9 mm
         const col1W = 72; // EVIDENCIA FOTOGRÁFICA (si hay fotos) o SEÑAL (si no hay fotos)
         const col2W = hasAnyPhoto ? 72 : 74; // SEÑAL (con fotos) o UBICACIÓN (sin fotos)
@@ -1671,8 +2063,12 @@ export async function generatePIPCPDF(
         doc.setFillColor(255, 255, 255);
         doc.rect(tableX, tableY, tableW, totalTableH, 'F');
 
-        // Encabezado Azul Marino (#1f3a60) igual al machote oficial
-        doc.setFillColor(31, 58, 96);
+        // Encabezado Institucional (#132949) o Clásico (#1f3a60)
+        if (isInstitutional) {
+          doc.setFillColor(19, 41, 73);
+        } else {
+          doc.setFillColor(31, 58, 96);
+        }
         doc.rect(tableX, tableY, tableW, headerH, 'F');
         doc.setDrawColor(100, 100, 100);
         doc.setLineWidth(0.25);
@@ -1972,12 +2368,22 @@ export async function generatePIPCPDF(
     // PÁGINA 56 (ref): CALENDARIO DE ACTIVIDADES
     // =========================================================================
     report('Generando Calendario de Actividades...', 85);
-    sectionPages.calendarioActividades = addFramedPage();
+    sectionPages.calendarioActividades = addFramedPage('SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13.5);
-    doc.setTextColor(0, 0, 0);
-    doc.text('CALENDARIO DE ACTIVIDADES', pageW / 2, 25, { align: 'center' });
+    if (isInstitutional) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.setTextColor(19, 41, 73);
+      doc.text('CALENDARIO DE ACTIVIDADES', 13, 27);
+      doc.setFillColor(168, 31, 43);
+      doc.rect(13, 29, 18, 0.8, 'F');
+      doc.setTextColor(51, 65, 85);
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13.5);
+      doc.setTextColor(0, 0, 0);
+      doc.text('CALENDARIO DE ACTIVIDADES', pageW / 2, 25, { align: 'center' });
+    }
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10.5);
@@ -2011,7 +2417,7 @@ export async function generatePIPCPDF(
       theme: 'grid',
       margin: { left: 12.5, right: 12.5 },
       headStyles: {
-        fillColor: [11, 44, 94],
+        fillColor: isInstitutional ? [19, 41, 73] : [11, 44, 94],
         textColor: [255, 255, 255],
         fontStyle: 'bold',
         halign: 'center',
@@ -2019,7 +2425,7 @@ export async function generatePIPCPDF(
         minCellHeight: 16,
         fontSize: 6.2,
         cellPadding: 0.6,
-        lineColor: [0, 0, 0],
+        lineColor: isInstitutional ? [203, 213, 225] : [0, 0, 0],
         lineWidth: 0.25
       },
       bodyStyles: {
@@ -2056,9 +2462,9 @@ export async function generatePIPCPDF(
         if (data.section === 'body' && data.column.index >= 1 && data.column.index <= 12) {
           const isChecked = calGrid[data.row.index]?.[data.column.index - 1];
           if (isChecked) {
-            data.cell.styles.fillColor = [155, 194, 230]; // Azul claro igual a la pág. 56 del machote
+            data.cell.styles.fillColor = isInstitutional ? [19, 41, 73] : [155, 194, 230];
           } else {
-            data.cell.styles.fillColor = [255, 255, 255];
+            data.cell.styles.fillColor = isInstitutional ? [239, 244, 248] : [255, 255, 255];
           }
         }
       },
@@ -2078,12 +2484,12 @@ export async function generatePIPCPDF(
     // =========================================================================
     // PÁGINAS 57 a 62 (ref): MANTENIMIENTO, EQUIPO DE SEGURIDAD, CAPACITACIÓN Y GUÍA DE SIMULACRO
     // =========================================================================
-    sectionPages.mantenimientoPreventivo = await addStaticTemplatePage(57);
-    sectionPages.medidasEquipoSeguridad = await addStaticTemplatePage(58);
-    await addStaticTemplatePage(59);
-    sectionPages.capacitacion = await addStaticTemplatePage(60);
-    await addStaticTemplatePage(61);
-    await addStaticTemplatePage(62);
+    sectionPages.mantenimientoPreventivo = await addStaticTemplatePage(57, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
+    sectionPages.medidasEquipoSeguridad = await addStaticTemplatePage(58, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
+    await addStaticTemplatePage(59, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
+    sectionPages.capacitacion = await addStaticTemplatePage(60, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
+    await addStaticTemplatePage(61, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
+    await addStaticTemplatePage(62, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
 
     // =========================================================================
     // PÁGINAS 63+ (ref): CÉDULA DE SIMULACRO (Dinámica según firmantes)
@@ -2096,7 +2502,11 @@ export async function generatePIPCPDF(
       config.turnosSimulacro || 'MV'
     )) as string;
     if (simulacroBlobUrl) {
-      sectionPages.cedulaSimulacro = await appendSubPdfWithFrame(simulacroBlobUrl, 'CEDULA DE SIMULACRO');
+      sectionPages.cedulaSimulacro = await appendSubPdfWithFrame(
+        simulacroBlobUrl,
+        'CÉDULA DE SIMULACRO',
+        'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS'
+      );
     } else {
       sectionPages.cedulaSimulacro = currentPageNum + 1;
     }
@@ -2105,25 +2515,25 @@ export async function generatePIPCPDF(
     // PÁGINAS 66 a 84 (ref): SUBPROGRAMA DE AUXILIO, CÓDIGOS DE EMERGENCIA, RECUPERACIÓN Y ANEXOS
     // =========================================================================
     report('Integrando Subprograma de Auxilio, Códigos de Emergencia y Anexos...', 93);
-    await addStaticTemplatePage(66);
-    sectionPages.incendioCodigoRojo = await addStaticTemplatePage(67);
-    await addStaticTemplatePage(68);
-    sectionPages.queHacerIncendio = await addStaticTemplatePage(69);
-    sectionPages.duranteDespuesIncendio = await addStaticTemplatePage(70);
-    await addStaticTemplatePage(71);
-    sectionPages.evacuacionCodigoVerde = await addStaticTemplatePage(72);
-    await addStaticTemplatePage(73);
-    await addStaticTemplatePage(74);
-    sectionPages.primerosAuxilios = await addStaticTemplatePage(75);
-    await addStaticTemplatePage(76);
-    await addStaticTemplatePage(77);
-    await addStaticTemplatePage(78);
-    sectionPages.amenazaBomba = await addStaticTemplatePage(79);
-    await addStaticTemplatePage(80);
-    await addStaticTemplatePage(81);
-    await addStaticTemplatePage(82);
-    await addStaticTemplatePage(83);
-    sectionPages.anexos = await addStaticTemplatePage(84);
+    await addStaticTemplatePage(66, 'PROCEDIMIENTOS DE EMERGENCIA');
+    sectionPages.incendioCodigoRojo = await addStaticTemplatePage(67, 'PROCEDIMIENTOS DE EMERGENCIA');
+    await addStaticTemplatePage(68, 'PROCEDIMIENTOS DE EMERGENCIA');
+    sectionPages.queHacerIncendio = await addStaticTemplatePage(69, 'PROCEDIMIENTOS DE EMERGENCIA');
+    sectionPages.duranteDespuesIncendio = await addStaticTemplatePage(70, 'PROCEDIMIENTOS DE EMERGENCIA');
+    await addStaticTemplatePage(71, 'PROCEDIMIENTOS DE EMERGENCIA');
+    sectionPages.evacuacionCodigoVerde = await addStaticTemplatePage(72, 'PROCEDIMIENTOS DE EMERGENCIA');
+    await addStaticTemplatePage(73, 'PROCEDIMIENTOS DE EMERGENCIA');
+    await addStaticTemplatePage(74, 'PROCEDIMIENTOS DE EMERGENCIA');
+    sectionPages.primerosAuxilios = await addStaticTemplatePage(75, 'PROCEDIMIENTOS DE EMERGENCIA');
+    await addStaticTemplatePage(76, 'PROCEDIMIENTOS DE EMERGENCIA');
+    await addStaticTemplatePage(77, 'PROCEDIMIENTOS DE EMERGENCIA');
+    await addStaticTemplatePage(78, 'PROCEDIMIENTOS DE EMERGENCIA');
+    sectionPages.amenazaBomba = await addStaticTemplatePage(79, 'PROCEDIMIENTOS DE EMERGENCIA');
+    await addStaticTemplatePage(80, 'PROCEDIMIENTOS DE EMERGENCIA');
+    await addStaticTemplatePage(81, 'PROCEDIMIENTOS DE EMERGENCIA');
+    await addStaticTemplatePage(82, 'PROCEDIMIENTOS DE EMERGENCIA');
+    await addStaticTemplatePage(83, 'PROCEDIMIENTOS DE EMERGENCIA');
+    sectionPages.anexos = await addStaticTemplatePage(84, 'ANEXOS');
 
     // =========================================================================
     // AHORA REGRESAMOS A LA PÁGINA 2 PARA DIBUJAR EL ÍNDICE CON LOS NÚMEROS REALES
@@ -2131,16 +2541,26 @@ export async function generatePIPCPDF(
     report('Actualizando Índice y numeración de páginas...', 97);
     doc.setPage(2);
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(14);
-    doc.setTextColor(0, 0, 0);
-    doc.text('ÍNDICE', pageW / 2, 26, { align: 'center' });
+    if (isInstitutional) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(15);
+      doc.setTextColor(19, 41, 73);
+      doc.text('ÍNDICE DE CONTENIDO', 13, 30);
+      doc.setFillColor(168, 31, 43);
+      doc.rect(13, 32, 22, 0.9, 'F');
+      doc.setTextColor(30, 41, 59);
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.setTextColor(0, 0, 0);
+      doc.text('ÍNDICE', pageW / 2, 26, { align: 'center' });
 
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
-    doc.setTextColor(47, 84, 150);
-    doc.text('Contenido', 13, 35.5);
-    doc.setTextColor(0, 0, 0);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(47, 84, 150);
+      doc.text('Contenido', 13, 35.5);
+      doc.setTextColor(0, 0, 0);
+    }
 
     const indexItems: { label: string; page: number; indent?: number }[] = [
       { label: 'PRESENTACIÓN', page: sectionPages.presentacion },
@@ -2189,16 +2609,26 @@ export async function generatePIPCPDF(
       { label: 'DATOS DEL ASESOR', page: sectionPages.anexos, indent: 4 }
     ];
 
-    let idxY = 39.5;
+    let idxY = isInstitutional ? 39 : 39.5;
     const idxLeft = 13;
     const idxRight = pageW - 13;
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.1);
+    doc.setFontSize(isInstitutional ? 8.0 : 8.1);
     indexItems.forEach((item) => {
       const xStart = idxLeft + (item.indent || 0);
-      const pageStr = String(item.page || '');
+      const pageStr = isInstitutional
+        ? String(item.page || '').padStart(2, '0')
+        : String(item.page || '');
+      if (isInstitutional) {
+        doc.setFont('helvetica', item.indent ? 'normal' : 'bold');
+        doc.setTextColor(item.indent ? 71 : 19, item.indent ? 85 : 41, item.indent ? 105 : 73);
+      }
       doc.text(item.label, xStart, idxY);
+      if (isInstitutional) {
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(19, 41, 73);
+      }
       doc.text(pageStr, idxRight, idxY, { align: 'right' });
 
       const labelW = doc.getTextWidth(item.label);
@@ -2209,27 +2639,42 @@ export async function generatePIPCPDF(
         const dotWidth = doc.getTextWidth('. ');
         const numDots = Math.floor((dotsEndX - dotsStartX) / dotWidth);
         const dotsStr = '. '.repeat(Math.max(2, numDots)).trim();
-        doc.setTextColor(80, 80, 80);
+        doc.setTextColor(isInstitutional ? 148 : 80, isInstitutional ? 163 : 80, isInstitutional ? 184 : 80);
         doc.text(dotsStr, dotsEndX, idxY, { align: 'right' });
         doc.setTextColor(0, 0, 0);
       }
 
-      idxY += 4.78;
+      idxY += isInstitutional ? 4.65 : 4.78;
     });
 
     // =========================================================================
     // ESTAMPAR NUMERACIÓN CORRIDA EN TODAS LAS PÁGINAS (Esquina inferior derecha)
     // =========================================================================
     const totalPages = doc.getNumberOfPages();
-    for (let p = 1; p <= totalPages; p++) {
-      doc.setPage(p);
-      doc.setFont('times', 'normal');
-      doc.setFontSize(12);
-      doc.setTextColor(0, 0, 0);
-      doc.text(String(p), 202.5, 255.5, { align: 'right' });
+    if (isInstitutional) {
+      const totalStr = String(totalPages).padStart(2, '0');
+      for (let p = 2; p <= totalPages; p++) {
+        doc.setPage(p);
+        doc.setFillColor(255, 255, 255);
+        doc.rect(pageW - 36, pageH - 13, 24, 6, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(19, 41, 73);
+        doc.text(`${String(p).padStart(2, '0')} / ${totalStr}`, pageW - 13, pageH - 9, { align: 'right' });
+      }
+    } else {
+      for (let p = 1; p <= totalPages; p++) {
+        doc.setPage(p);
+        doc.setFont('times', 'normal');
+        doc.setFontSize(12);
+        doc.setTextColor(0, 0, 0);
+        doc.text(String(p), 202.5, 255.5, { align: 'right' });
+      }
     }
 
-    releaseCanvas(baseFrameCanvas);
+    if (baseFrameCanvas) {
+      releaseCanvas(baseFrameCanvas);
+    }
     try {
       await templatePdf.destroy();
     } catch {}

@@ -9,3 +9,5 @@ coverage/
 app.db
 
 .vercel
+
+private_references/

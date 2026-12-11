@@ -19,10 +19,18 @@ import {
   RotateCw,
   Layers,
   FolderArchive,
-  Upload
+  Upload,
+  Palette,
+  Star
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { DocumentInfo, Employee, RiskData } from '../../types';
+import {
+  PIPCDesignId,
+  PIPC_DESIGN_THEMES,
+  getSavedDefaultPIPCDesign,
+  saveDefaultPIPCDesign
+} from '../../utils/pipcDesignThemes';
 import {
   generateActividadEconomicaText,
   generateRiesgosInternosSection,
@@ -76,6 +84,10 @@ export default function PIPCModal({
   onPreview
 }: PIPCModalProps) {
   const [activeTab, setActiveTab] = useState<PIPCTab>('empresa');
+  const [designId, setDesignId] = useState<PIPCDesignId>(() => getSavedDefaultPIPCDesign());
+  const [defaultDesignId, setDefaultDesignId] = useState<PIPCDesignId>(() =>
+    getSavedDefaultPIPCDesign()
+  );
 
   // 1. Datos de la Empresa (Págs. 1, 3, 5, 14, 47)
   const [anio, setAnio] = useState('2026');
@@ -723,7 +735,8 @@ export default function PIPCModal({
     });
   };
 
-  const buildConfig = (): PIPCPDFConfig => ({
+  const buildConfig = (overrideDesignId?: PIPCDesignId): PIPCPDFConfig => ({
+    designId: overrideDesignId || designId,
     docInfo,
     employees,
     razonSocial,
@@ -765,12 +778,12 @@ export default function PIPCModal({
     }
   });
 
-  const handlePreviewPIPC = async () => {
+  const handlePreviewPIPC = async (overrideDesignId?: PIPCDesignId) => {
     setGenerating(true);
     setProgressText('Iniciando armado del PIPC...');
     setProgressPercent(2);
     try {
-      const url = await generatePIPCPDF(buildConfig(), true);
+      const url = await generatePIPCPDF(buildConfig(overrideDesignId), true);
       if (url) {
         const pdfName = generatePdfName('PIPC 2026', nombreComercial, docInfo.date);
         onPreview(url, pdfName);
@@ -899,6 +912,146 @@ export default function PIPCModal({
           {/* TAB 1: DATOS DE LA EMPRESA Y PORTADA */}
           {activeTab === 'empresa' && (
             <div className="space-y-4">
+              {/* SELECTOR DE DISEÑOS: Diseño del Programa Interno */}
+              <div className="border border-slate-200 dark:border-gray-700 rounded-2xl p-3.5 sm:p-4 bg-slate-50/70 dark:bg-gray-800/40 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-2">
+                    <Palette className="w-4 h-4 text-[#132949] dark:text-amber-400 shrink-0" />
+                    <h4 className="font-extrabold text-xs sm:text-sm uppercase tracking-wide text-slate-900 dark:text-gray-100">
+                      Diseño del Programa Interno
+                    </h4>
+                  </div>
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-gray-400">
+                    Elige la plantilla visual antes de generar el PDF
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(['clasico', 'institucional'] as PIPCDesignId[]).map((id) => {
+                    const theme = PIPC_DESIGN_THEMES[id];
+                    const isSelected = designId === id;
+                    const isDefault = defaultDesignId === id;
+
+                    return (
+                      <div
+                        key={id}
+                        onClick={() => setDesignId(id)}
+                        className={`rounded-xl border-2 p-3 transition-all cursor-pointer flex gap-3 items-stretch bg-white dark:bg-gray-900 ${
+                          isSelected
+                            ? id === 'institucional'
+                              ? 'border-[#132949] dark:border-blue-400 ring-2 ring-[#132949]/15 shadow-sm'
+                              : 'border-[#7b1f1c] dark:border-amber-400 ring-2 ring-[#7b1f1c]/15 shadow-sm'
+                            : 'border-slate-200 dark:border-gray-700 hover:border-slate-300'
+                        }`}
+                      >
+                        {/* Miniatura de portada */}
+                        <div className="w-16 h-22 rounded-lg border border-slate-200 dark:border-gray-700 bg-white overflow-hidden shrink-0 shadow-2xs relative flex flex-col justify-between p-1.5">
+                          {id === 'clasico' ? (
+                            <>
+                              <div className="absolute inset-0.5 border-2 border-[#7b1f1c]/80 rounded-xs pointer-events-none" />
+                              <div className="mt-1 text-center">
+                                <div className="h-1 w-9 mx-auto bg-slate-800 rounded-xs" />
+                                <div className="h-1 w-6 mx-auto bg-slate-600 rounded-xs mt-0.5" />
+                              </div>
+                              <div className="w-5 h-5 mx-auto rounded-full bg-amber-100 border border-[#7b1f1c]/40 flex items-center justify-center text-[6px] font-black text-[#7b1f1c]">
+                                PC
+                              </div>
+                              <div className="text-center mb-1">
+                                <div className="h-1 w-10 mx-auto bg-[#7b1f1c] rounded-xs" />
+                                <div className="text-[5px] font-extrabold text-slate-700 truncate mt-0.5">
+                                  {anio}
+                                </div>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-[#132949]" />
+                              <div className="absolute left-0 top-0 h-5 w-1.5 bg-[#A81F2B]" />
+                              <div className="pl-1.5 pt-0.5 space-y-0.5">
+                                <div className="text-[5.5px] font-black text-[#132949] tracking-tight">
+                                  SEPRISA
+                                </div>
+                                <div className="h-[1px] w-full bg-slate-200" />
+                                <div className="text-[4.5px] font-bold text-[#A81F2B]">
+                                  EJERCICIO {anio}
+                                </div>
+                                <div className="space-y-0.5 pt-0.5">
+                                  <div className="h-1 w-9 bg-[#132949] rounded-xs" />
+                                  <div className="h-1 w-7 bg-[#132949] rounded-xs" />
+                                  <div className="h-0.5 w-3 bg-[#A81F2B] rounded-xs mt-0.5" />
+                                </div>
+                              </div>
+                              <div className="ml-1.5 p-1 rounded-xs bg-[#EFF4F8] border-l-2 border-[#132949]">
+                                <div className="h-0.5 w-6 bg-[#132949] rounded-xs" />
+                              </div>
+                            </>
+                          )}
+                        </div>
+
+                        {/* Información y acciones */}
+                        <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
+                          <div>
+                            <div className="flex items-start justify-between gap-1.5">
+                              <h5 className="font-extrabold text-xs text-slate-900 dark:text-gray-100 leading-tight">
+                                {theme.name}
+                              </h5>
+                              {isSelected && (
+                                <span
+                                  className={`shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold text-white ${
+                                    id === 'institucional' ? 'bg-[#132949]' : 'bg-[#7b1f1c]'
+                                  }`}
+                                >
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  Activo
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-600 dark:text-gray-400 mt-1 leading-snug">
+                              {theme.description}
+                            </p>
+                          </div>
+
+                          <div
+                            className="flex flex-wrap items-center gap-1.5 pt-0.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              disabled={generating}
+                              onClick={() => {
+                                setDesignId(id);
+                                handlePreviewPIPC(id);
+                              }}
+                              className="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-gray-800 hover:bg-slate-200 text-slate-700 dark:text-gray-200 inline-flex items-center gap-1 transition-colors disabled:opacity-50 touch-manipulation"
+                            >
+                              <Eye className="w-3 h-3" />
+                              Vista previa
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                saveDefaultPIPCDesign(id);
+                                setDefaultDesignId(id);
+                                setDesignId(id);
+                              }}
+                              className={`px-2 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors touch-manipulation ${
+                                isDefault
+                                  ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700'
+                                  : 'bg-white dark:bg-gray-800 border border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300 hover:bg-slate-50'
+                              }`}
+                            >
+                              <Star className={`w-3 h-3 ${isDefault ? 'fill-amber-500 text-amber-500' : ''}`} />
+                              {isDefault ? 'Predeterminada' : 'Hacer predeterminada'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-3 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
                 Estos datos llenan automáticamente la <strong>Portada (Pág. 1)</strong>, <strong>Presentación (Pág. 3)</strong>, <strong>Datos de la Empresa (Pág. 5)</strong>, <strong>Agentes Perturbadores (Pág. 14)</strong> y <strong>Organigrama (Pág. 47)</strong>.
               </div>
@@ -3448,7 +3601,7 @@ export default function PIPCModal({
           <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
-              onClick={handlePreviewPIPC}
+              onClick={() => handlePreviewPIPC()}
               disabled={generating}
               className="px-3 sm:px-4 py-2.5 sm:py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl sm:rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors disabled:opacity-50 min-h-[44px] touch-manipulation"
             >
