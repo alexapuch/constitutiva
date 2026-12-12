@@ -12,10 +12,16 @@ import {
   PIPC_INSTITUCIONAL_SECTIONS_PDF_URL,
   PIPC_INSTITUCIONAL_ATLAS_PDF_URL,
   PIPC_INSTITUCIONAL_SENALIZACION_V2_PDF_URL,
+  PIPC_INSTITUCIONAL_PRIMEROS_AUXILIOS_COMP_URL,
   PIPC_INSTITUCIONAL_SECTION_PAGE_MAP,
   drawInstitutionalChrome,
   drawInstitutionalCover
 } from './pipcDesignThemes';
+import {
+  BotiquinesSectionData,
+  syncBotiquinesFromEvidencia
+} from './pipcBotiquines';
+import { renderBotiquinesSectionVector } from './pipcBotiquinesPDF';
 import { FIRMA_JORGE_BASE64 } from './firmaJorge';
 import { BRIGADISTAS_FUNCIONES_DATA } from './pipcBrigadistasData';
 import {
@@ -134,6 +140,7 @@ export interface PIPCPDFConfig {
   // Estudios opcionales personalizados (si no se pasan, se autogeneran)
   riesgosData?: RiesgosPDFData;
   incendioData?: IncendioPDFData;
+  botiquinesData?: BotiquinesSectionData;
   calendarioGrid?: boolean[][];
   turnosSimulacro?: 'M' | 'MV' | 'MVN';
 
@@ -340,6 +347,7 @@ export async function generatePIPCPDF(
   let institutionalSectionsBuffer: ArrayBuffer | null = null;
   let institutionalAtlasBuffer: ArrayBuffer | null = null;
   let institutionalSenalizacionV2Buffer: ArrayBuffer | null = null;
+  let institutionalPrimerosAuxCompBuffer: ArrayBuffer | null = null;
 
   try {
     report('Cargando plantilla base del PIPC...', 5);
@@ -349,8 +357,10 @@ export async function generatePIPCPDF(
       loadedInstBuf,
       loadedAtlasBuf,
       loadedSenalV2Buf,
+      loadedPrimerosAuxCompBuf,
       preloadedLogoImg,
-      preloadedWmImg
+      preloadedWmImg,
+      preloadedBotiquinSignImg
     ] = await Promise.all([
       loadPdfDocument('/pipc-2026-template.pdf'),
       isInstitutional
@@ -371,17 +381,39 @@ export async function generatePIPCPDF(
             return r.arrayBuffer();
           })
         : Promise.resolve(null),
+      isInstitutional
+        ? fetch(PIPC_INSTITUCIONAL_PRIMEROS_AUXILIOS_COMP_URL).then((r) => {
+            if (!r.ok)
+              throw new Error(`No se pudo cargar ${PIPC_INSTITUCIONAL_PRIMEROS_AUXILIOS_COMP_URL}`);
+            return r.arrayBuffer();
+          })
+        : Promise.resolve(null),
       isInstitutional ? loadCrossOriginImage('/seprisa-logo.png') : Promise.resolve(null),
-      isInstitutional ? loadCrossOriginImage('/seprisa-watermark.png') : Promise.resolve(null)
+      isInstitutional ? loadCrossOriginImage('/seprisa-watermark.png') : Promise.resolve(null),
+      isInstitutional ? loadCrossOriginImage('/senales/botiquin.png') : Promise.resolve(null)
     ]);
     templatePdf = loadedTemplatePdf;
     institutionalSectionsBuffer = loadedInstBuf;
     institutionalAtlasBuffer = loadedAtlasBuf;
     institutionalSenalizacionV2Buffer = loadedSenalV2Buf;
+    institutionalPrimerosAuxCompBuffer = loadedPrimerosAuxCompBuf;
 
     let blankFrameDataUrl = '';
     let seprisaLogoDataUrl: string | null = null;
     let seprisaWatermarkDataUrl: string | null = null;
+    let defaultBotiquinSignDataUrl: string | null = null;
+
+    if (isInstitutional && preloadedBotiquinSignImg) {
+      try {
+        const bc = document.createElement('canvas');
+        bc.width = preloadedBotiquinSignImg.naturalWidth || 200;
+        bc.height = preloadedBotiquinSignImg.naturalHeight || 200;
+        const bctx = bc.getContext('2d')!;
+        bctx.drawImage(preloadedBotiquinSignImg, 0, 0);
+        defaultBotiquinSignDataUrl = bc.toDataURL('image/png');
+        releaseCanvas(bc);
+      } catch {}
+    }
 
     if (!isInstitutional) {
       // 1. Extraer el marco base limpio (borde café + marca de agua SEPRISA + ícono inferior derecho) desde la pág. 10
@@ -452,7 +484,7 @@ export async function generatePIPCPDF(
 
     const institutionalVectorOverlays: {
       targetPageNum: number;
-      source: 'sections' | 'atlas' | 'senalizacion_v2';
+      source: 'sections' | 'atlas' | 'senalizacion_v2' | 'primeros_aux_comp';
       srcPageIndex: number;
     }[] = [];
 
@@ -2715,6 +2747,37 @@ export async function generatePIPCPDF(
     }
 
     // =========================================================================
+    // NUEVO APARTADO (FASE 2): INVENTARIO Y CONTENIDO DE BOTIQUINES DE PRIMEROS AUXILIOS
+    // (Inmediatamente después de Inventario/Croquis de Señaléticas y antes de Calendario)
+    // =========================================================================
+    if (isInstitutional) {
+      report('Generando Inventario y Contenido de Botiquines...', 84);
+      const hasCapturedBotiquines =
+        (config.botiquinesData?.items && config.botiquinesData.items.length > 0) ||
+        !!config.botiquinesData?.noBotiquinesConfirmed;
+      const effectiveBotiquines: BotiquinesSectionData = hasCapturedBotiquines
+        ? (config.botiquinesData as BotiquinesSectionData)
+        : { items: syncBotiquinesFromEvidencia([], config.evidenciaItems || []) };
+
+      const botiquinesStartPage = await renderBotiquinesSectionVector(
+        doc,
+        {
+          addFramedPage,
+          applyBlankFrameToCurrentPage,
+          getCurrentPageNum: () => currentPageNum,
+          syncCurrentPageNum: (n) => {
+            currentPageNum = n;
+          }
+        },
+        effectiveBotiquines,
+        defaultBotiquinSignDataUrl
+      );
+      if (botiquinesStartPage) {
+        sectionPages.inventarioBotiquines = botiquinesStartPage;
+      }
+    }
+
+    // =========================================================================
     // PÁGINA 56 (ref): CALENDARIO DE ACTIVIDADES
     // =========================================================================
     report('Generando Calendario de Actividades...', 85);
@@ -2900,6 +2963,26 @@ export async function generatePIPCPDF(
       await addInstitutionalSectionPage('auxilios_atragantamiento', 'PROCEDIMIENTOS DE EMERGENCIA');
       await addInstitutionalSectionPage('auxilios_rcp', 'PROCEDIMIENTOS DE EMERGENCIA');
 
+      // Bloque E2 (Fase 1): 5 páginas complementarias de Primeros Auxilios (vectorial)
+      if (institutionalPrimerosAuxCompBuffer) {
+        const compKeys = [
+          'auxiliosHemorragias',
+          'auxiliosQuemaduras',
+          'auxiliosMusculoesqueleticas',
+          'auxiliosChoqueCalor',
+          'auxiliosOtrasEmergencias'
+        ] as const;
+        for (let i = 0; i < 5; i++) {
+          const pNo = addFramedPage('PROCEDIMIENTOS DE EMERGENCIA');
+          sectionPages[compKeys[i]] = pNo;
+          institutionalVectorOverlays.push({
+            targetPageNum: pNo,
+            source: 'primeros_aux_comp',
+            srcPageIndex: i
+          });
+        }
+      }
+
       // Bloque F: Amenaza de bomba, Recuperación y Conclusiones (79-81)
       sectionPages.amenazaBomba = await addInstitutionalSectionPage('amenaza_bomba', 'PROCEDIMIENTOS DE EMERGENCIA');
       sectionPages.subprogramaRecuperacion = await addInstitutionalSectionPage('subprograma_recuperacion', 'PROCEDIMIENTOS DE EMERGENCIA');
@@ -2991,6 +3074,14 @@ export async function generatePIPCPDF(
           ]
         : []),
       { label: 'INVENTARIO SEÑALÉTICAS Y EQUIPOS DE EMERGENCIA', page: sectionPages.inventarioSenaleticas },
+      ...(isInstitutional && sectionPages.inventarioBotiquines
+        ? [
+            {
+              label: 'INVENTARIO Y CONTENIDO DE BOTIQUINES DE PRIMEROS AUXILIOS',
+              page: sectionPages.inventarioBotiquines
+            }
+          ]
+        : []),
       { label: 'CALENDARIO DE ACTIVIDADES', page: sectionPages.calendarioActividades },
       { label: 'MANTENIMIENTO PREVENTIVO Y CORRECTIVO DEL INMUEBLE', page: sectionPages.mantenimientoPreventivo },
       { label: 'CALENDARIO:', page: sectionPages.mantenimientoPreventivo, indent: 4 },
@@ -3012,6 +3103,15 @@ export async function generatePIPCPDF(
       { label: 'PROCEDIMIENTO BRIGADA DE EVACUACIÓN', page: sectionPages.evacuacionCodigoVerde, indent: 4 },
       { label: 'PROCEDIMIENTO GENERAL DE EVACUACIÓN', page: sectionPages.evacuacionCodigoVerde, indent: 4 },
       { label: 'PRIMEROS AUXILIOS (CÓDIGO AMARILLO)', page: sectionPages.primerosAuxilios, indent: isInstitutional ? 0 : 4 },
+      ...(isInstitutional && sectionPages.auxiliosHemorragias
+        ? [
+            { label: 'Control de hemorragias y heridas', page: sectionPages.auxiliosHemorragias, indent: 4 },
+            { label: 'Atención inicial de quemaduras', page: sectionPages.auxiliosQuemaduras, indent: 4 },
+            { label: 'Lesiones musculoesqueléticas', page: sectionPages.auxiliosMusculoesqueleticas, indent: 4 },
+            { label: 'Estado de choque y emergencias por calor', page: sectionPages.auxiliosChoqueCalor, indent: 4 },
+            { label: 'Otras emergencias médicas frecuentes', page: sectionPages.auxiliosOtrasEmergencias, indent: 4 }
+          ]
+        : []),
       { label: 'AMENAZA DE BOMBA (CÓDIGO PÚRPURA)', page: sectionPages.amenazaBomba, indent: isInstitutional ? 0 : 4 },
       ...(isInstitutional
         ? [
@@ -3023,12 +3123,12 @@ export async function generatePIPCPDF(
       { label: 'DATOS DEL ASESOR', page: sectionPages.anexos, indent: 4 }
     ];
 
-    let idxY = isInstitutional ? 39 : 39.5;
+    let idxY = isInstitutional ? 38 : 39.5;
     const idxLeft = 13;
     const idxRight = pageW - 13;
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(isInstitutional ? 8.0 : 8.1);
+    doc.setFontSize(isInstitutional ? 7.6 : 8.1);
     indexItems.forEach((item) => {
       const xStart = idxLeft + (item.indent || 0);
       const pageStr = isInstitutional
@@ -3062,7 +3162,7 @@ export async function generatePIPCPDF(
         doc.link(xStart, idxY - 3.2, idxRight - xStart, 4.1, { pageNumber: item.page });
       }
 
-      idxY += isInstitutional ? 4.25 : 4.78;
+      idxY += isInstitutional ? 3.92 : 4.78;
     });
 
     // =========================================================================
@@ -3107,7 +3207,10 @@ export async function generatePIPCPDF(
 
       if (
         institutionalVectorOverlays.length > 0 &&
-        (institutionalSectionsBuffer || institutionalAtlasBuffer || institutionalSenalizacionV2Buffer)
+        (institutionalSectionsBuffer ||
+          institutionalAtlasBuffer ||
+          institutionalSenalizacionV2Buffer ||
+          institutionalPrimerosAuxCompBuffer)
       ) {
         const outDoc = await PDFDocument.load(jsPdfBytes);
         const sectionsSrcDoc = institutionalSectionsBuffer
@@ -3119,6 +3222,9 @@ export async function generatePIPCPDF(
         const senalV2SrcDoc = institutionalSenalizacionV2Buffer
           ? await PDFDocument.load(institutionalSenalizacionV2Buffer)
           : null;
+        const primerosAuxCompSrcDoc = institutionalPrimerosAuxCompBuffer
+          ? await PDFDocument.load(institutionalPrimerosAuxCompBuffer)
+          : null;
 
         for (const overlay of institutionalVectorOverlays) {
           const activeSrc =
@@ -3126,12 +3232,15 @@ export async function generatePIPCPDF(
               ? atlasSrcDoc
               : overlay.source === 'senalizacion_v2'
                 ? senalV2SrcDoc
-                : sectionsSrcDoc;
+                : overlay.source === 'primeros_aux_comp'
+                  ? primerosAuxCompSrcDoc
+                  : sectionsSrcDoc;
           if (!activeSrc) continue;
           const srcPage = activeSrc.getPage(overlay.srcPageIndex);
           const { width: sw, height: sh } = srcPage.getSize();
           const isAtlas = overlay.source === 'atlas';
           const isSenalV2 = overlay.source === 'senalizacion_v2';
+          const isPrimerosComp = overlay.source === 'primeros_aux_comp';
           const embedded = await outDoc.embedPage(
             srcPage,
             isAtlas
@@ -3148,18 +3257,25 @@ export async function generatePIPCPDF(
                     right: sw * 0.96,
                     top: sh - 58
                   }
-                : {
-                    left: sw * 0.035,
-                    bottom: sh * 0.10,
-                    right: sw * 0.965,
-                    top: sh * 0.885
-                  }
+                : isPrimerosComp
+                  ? {
+                      left: sw * 0.04,
+                      bottom: 44,
+                      right: sw * 0.96,
+                      top: sh - 58
+                    }
+                  : {
+                      left: sw * 0.035,
+                      bottom: sh * 0.10,
+                      right: sw * 0.965,
+                      top: sh * 0.885
+                    }
           );
 
           const targetPage = outDoc.getPage(overlay.targetPageNum - 1);
           const { width: pw, height: ph } = targetPage.getSize();
-          const availW = isAtlas || isSenalV2 ? pw - 44 : pw - 52;
-          const availH = isAtlas || isSenalV2 ? ph - 102 : ph - 106;
+          const availW = isAtlas || isSenalV2 || isPrimerosComp ? pw - 44 : pw - 52;
+          const availH = isAtlas || isSenalV2 || isPrimerosComp ? ph - 102 : ph - 106;
           const s = Math.min(availW / embedded.width, availH / embedded.height);
           const drawW = embedded.width * s;
           const drawH = embedded.height * s;

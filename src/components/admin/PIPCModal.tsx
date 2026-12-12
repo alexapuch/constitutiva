@@ -21,7 +21,8 @@ import {
   FolderArchive,
   Upload,
   Palette,
-  Star
+  Star,
+  HeartPulse
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { DocumentInfo, Employee, RiskData } from '../../types';
@@ -31,6 +32,13 @@ import {
   getSavedDefaultPIPCDesign,
   saveDefaultPIPCDesign
 } from '../../utils/pipcDesignThemes';
+import {
+  BotiquinesSectionData,
+  loadBotiquinesForDoc,
+  saveBotiquinesForDoc,
+  syncBotiquinesFromEvidencia
+} from '../../utils/pipcBotiquines';
+import PIPCBotiquinesPanel from './PIPCBotiquinesPanel';
 import {
   generateActividadEconomicaText,
   generateRiesgosInternosSection,
@@ -74,7 +82,7 @@ interface PIPCModalProps {
   onPreview: (url: string, name: string) => void;
 }
 
-type PIPCTab = 'empresa' | 'ubicacion' | 'actividad' | 'inventario' | 'croquis_senaletica' | 'calendario' | 'resumen' | 'zip';
+type PIPCTab = 'empresa' | 'ubicacion' | 'actividad' | 'inventario' | 'botiquines' | 'croquis_senaletica' | 'calendario' | 'resumen' | 'zip';
 
 export default function PIPCModal({
   isOpen,
@@ -161,6 +169,7 @@ export default function PIPCModal({
   const [activeCroquisTool, setActiveCroquisTool] = useState<string>('extintor');
   const [activeCroquisRotation, setActiveCroquisRotation] = useState<number>(0);
   const [selectedCroquisSignId, setSelectedCroquisSignId] = useState<string | null>(null);
+  const [botiquinesData, setBotiquinesData] = useState<BotiquinesSectionData>({ items: [] });
   const croquisContainerRef = useRef<HTMLDivElement>(null);
   const croquisDragRef = useRef<{
     id: string;
@@ -483,6 +492,10 @@ export default function PIPCModal({
       console.error('Error reading circundantes_places_cache:', e);
     }
 
+    // Cargar botiquines persistidos para este establecimiento (compatible con programas antiguos)
+    const savedBotiquines = loadBotiquinesForDoc(targetDoc.id);
+    setBotiquinesData(savedBotiquines || { items: [] });
+
     // Resetear cuadrícula del calendario y archivos de ZIP
     setCalendarioGrid(buildDefaultCalendarioGrid(targetDoc.date));
     setZipConstanciasFiles([]);
@@ -770,6 +783,7 @@ export default function PIPCModal({
     croquisSenaleticaSigns: omitCroquisSenaletica ? [] : croquisSenaleticaSigns,
     croquisSenaleticaIconScale,
     omitCroquisSenaletica,
+    botiquinesData,
     calendarioGrid,
     turnosSimulacro,
     onProgress: (txt, pct) => {
@@ -881,6 +895,7 @@ export default function PIPCModal({
             { id: 'ubicacion', shortLabel: '2. Croquis', label: '2. Croquis y Circundantes', icon: MapPin },
             { id: 'actividad', shortLabel: '3. Actividad', label: '3. Actividad y Riesgos', icon: ShieldAlert },
             { id: 'inventario', shortLabel: '4. Fotos', label: '4. Evidencia Fotográfica', icon: Camera },
+            { id: 'botiquines', shortLabel: '4b. Botiquines', label: 'Botiquines de Primeros Auxilios', icon: HeartPulse },
             { id: 'croquis_senaletica', shortLabel: '5. Croquis Señal.', label: '5. Croquis Señaléticas', icon: Layers },
             { id: 'calendario', shortLabel: '6. Calendario', label: '6. Calendario Anual', icon: Calendar },
             { id: 'resumen', shortLabel: '7. Estudios', label: '7. Estudios Incluidos', icon: CheckCircle2 },
@@ -892,7 +907,20 @@ export default function PIPCModal({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setActiveTab(t.id as PIPCTab)}
+                onClick={() => {
+                  const nextTab = t.id as PIPCTab;
+                  if (nextTab === 'botiquines') {
+                    setBotiquinesData((prev) => {
+                      const next = {
+                        ...prev,
+                        items: syncBotiquinesFromEvidencia(prev.items, evidenciaItems)
+                      };
+                      saveBotiquinesForDoc(docInfo?.id, next);
+                      return next;
+                    });
+                  }
+                  setActiveTab(nextTab);
+                }}
                 className={`shrink-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-t-lg text-[10px] sm:text-sm font-bold whitespace-nowrap transition-colors border-b-2 touch-manipulation ${
                   active
                     ? 'bg-white dark:bg-gray-900 text-[#7b1f1c] dark:text-amber-400 border-[#7b1f1c] dark:border-amber-400 shadow-xs'
@@ -2346,6 +2374,28 @@ export default function PIPCModal({
                 </button>
               </div>
             </div>
+          )}
+
+          {/* TAB 4B: BOTIQUINES DE PRIMEROS AUXILIOS */}
+          {activeTab === 'botiquines' && (
+            <PIPCBotiquinesPanel
+              data={botiquinesData}
+              onChange={(next) => {
+                setBotiquinesData(next);
+                saveBotiquinesForDoc(docInfo?.id, next);
+              }}
+              onSyncFromInventory={() => {
+                setBotiquinesData((prev) => {
+                  const next = {
+                    ...prev,
+                    items: syncBotiquinesFromEvidencia(prev.items, evidenciaItems)
+                  };
+                  saveBotiquinesForDoc(docInfo?.id, next);
+                  return next;
+                });
+              }}
+              onCompressImageFile={(file) => fileToDataUrl(file, false)}
+            />
           )}
 
           {/* TAB 5: CROQUIS DE SEÑALÉTICAS Y EQUIPOS DE EMERGENCIA (PÁG. DESPUÉS DEL INVENTARIO) */}
