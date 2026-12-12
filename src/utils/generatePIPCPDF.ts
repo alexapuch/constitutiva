@@ -2490,7 +2490,7 @@ export async function generatePIPCPDF(
       doc.setTextColor(0, 0, 0);
       doc.text('INVENTARIO SEÑALÉTICAS Y EQUIPOS DE EMERGENCIA', pageW / 2, 25, { align: 'center' });
 
-      const p54Canvas = await renderPdfPageToCanvas(templatePdf, 54, 1.9);
+      const p54Canvas = await renderPdfPageToCanvas(templatePdf, 54, isInstitutional ? 2.1 : 1.9);
       // Recortar el contenido interior de la página 54 (debajo del encabezado superior y arriba del pie de página)
       const cropCanvas = document.createElement('canvas');
       const sy = Math.round(p54Canvas.height * 0.08);
@@ -2503,14 +2503,26 @@ export async function generatePIPCPDF(
       cropCtx.fillStyle = '#ffffff';
       cropCtx.fillRect(0, 0, sw, sh);
       cropCtx.drawImage(p54Canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-      doc.setFillColor(255, 255, 255);
-      doc.rect(13, 30, pageW - 26, 215, 'F');
-      doc.addImage(cropCanvas.toDataURL('image/jpeg', 0.84), 'JPEG', 13, 30, pageW - 26, 215, undefined, 'FAST');
+      if (isInstitutional) {
+        const p54Pixels = cropCtx.getImageData(0, 0, sw, sh);
+        const p54Data = p54Pixels.data;
+        for (let i = 0; i < p54Data.length; i += 4) {
+          if (Math.min(p54Data[i], p54Data[i + 1], p54Data[i + 2]) > 170) {
+            p54Data[i + 3] = 0;
+          }
+        }
+        cropCtx.putImageData(p54Pixels, 0, 0);
+        doc.addImage(cropCanvas.toDataURL('image/png'), 'PNG', 13, 30, pageW - 26, 215, undefined, 'FAST');
+      } else {
+        doc.setFillColor(255, 255, 255);
+        doc.rect(13, 30, pageW - 26, 215, 'F');
+        doc.addImage(cropCanvas.toDataURL('image/jpeg', 0.84), 'JPEG', 13, 30, pageW - 26, 215, undefined, 'FAST');
+      }
       releaseCanvas(p54Canvas);
       releaseCanvas(cropCanvas);
 
       if (!config.croquisSenaleticaBaseImg) {
-        await addStaticTemplatePage(55);
+        await addStaticTemplatePage(55, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
       }
     } else if (!config.croquisSenaleticaBaseImg) {
       sectionPages.inventarioSenaleticas = addFramedPage();
