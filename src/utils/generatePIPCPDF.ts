@@ -587,31 +587,15 @@ export async function generatePIPCPDF(
         }
         const destX = (pageW - destW) / 2;
 
-        if (isInstitutional) {
-          // Volver transparente el fondo blanco puro para que la marca de agua quede detrás del contenido
-          const sCtx = subPageCanvas.getContext('2d')!;
-          const sPixels = sCtx.getImageData(0, 0, subPageCanvas.width, subPageCanvas.height);
-          const sData = sPixels.data;
-          for (let i = 0; i < sData.length; i += 4) {
-            if (sData[i] > 245 && sData[i + 1] > 245 && sData[i + 2] > 245) {
-              sData[i + 3] = 0;
-            }
-          }
-          sCtx.putImageData(sPixels, 0, 0);
-          const subImgData = subPageCanvas.toDataURL('image/png');
-          releaseCanvas(subPageCanvas);
-          doc.addImage(subImgData, 'PNG', destX, destY, destW, destH, undefined, 'FAST');
-        } else {
-          // 3. Fondo blanco sólido para evitar cualquier transparencia con la marca de agua
-          doc.setFillColor(255, 255, 255);
-          doc.rect(destX - 0.5, destY - 0.5, destW + 1, destH + 1, 'F');
+        // 3. Fondo blanco sólido para evitar transparencia con la marca de agua en tablas de Acta, Riesgos, Incendio y Simulacro
+        doc.setFillColor(255, 255, 255);
+        doc.rect(destX - 0.5, destY - 0.5, destW + 1, destH + 1, 'F');
 
-          // 4. Incrustar con alta calidad sin compresión destructiva
-          const subImgData = subPageCanvas.toDataURL('image/jpeg', 0.92);
-          releaseCanvas(subPageCanvas);
+        // 4. Incrustar con alta calidad sin compresión destructiva
+        const subImgData = subPageCanvas.toDataURL('image/jpeg', 0.92);
+        releaseCanvas(subPageCanvas);
 
-          doc.addImage(subImgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
-        }
+        doc.addImage(subImgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
 
         if (hasTopTitle && firstPageTitle) {
           if (isInstitutional) {
