@@ -2893,7 +2893,7 @@ export async function generatePIPCPDF(
       { label: 'CALENDARIO DE CAPACITACIONES', page: sectionPages.capacitacion, indent: 4 },
       { label: 'DIFUSIÓN Y CONCIENTIZACIÓN', page: sectionPages.capacitacion, indent: 4 },
       { label: 'GUÍA DE SIMULACRO', page: sectionPages.capacitacion },
-      { label: 'CEDULA DE SIMULACRO', page: sectionPages.cedulaSimulacro },
+      { label: 'CÉDULA DE SIMULACRO', page: sectionPages.cedulaSimulacro },
       ...(isInstitutional
         ? [{ label: 'SUBPROGRAMA DE AUXILIO', page: sectionPages.subprogramaAuxilio }]
         : []),
@@ -2905,8 +2905,8 @@ export async function generatePIPCPDF(
       { label: 'EVACUACIÓN (CÓDIGO VERDE)', page: sectionPages.evacuacionCodigoVerde },
       { label: 'PROCEDIMIENTO BRIGADA DE EVACUACIÓN', page: sectionPages.evacuacionCodigoVerde, indent: 4 },
       { label: 'PROCEDIMIENTO GENERAL DE EVACUACIÓN', page: sectionPages.evacuacionCodigoVerde, indent: 4 },
-      { label: 'PRIMEROS AUXILIOS (CÓDIGO AMARILLO)', page: sectionPages.primerosAuxilios, indent: 4 },
-      { label: 'AMENAZA DE BOMBA (CÓDIGO PURPURA)', page: sectionPages.amenazaBomba, indent: 4 },
+      { label: 'PRIMEROS AUXILIOS (CÓDIGO AMARILLO)', page: sectionPages.primerosAuxilios, indent: isInstitutional ? 0 : 4 },
+      { label: 'AMENAZA DE BOMBA (CÓDIGO PÚRPURA)', page: sectionPages.amenazaBomba, indent: isInstitutional ? 0 : 4 },
       ...(isInstitutional
         ? [
             { label: 'SUBPROGRAMA DE RECUPERACIÓN', page: sectionPages.subprogramaRecuperacion },
@@ -2950,6 +2950,10 @@ export async function generatePIPCPDF(
         doc.setTextColor(isInstitutional ? 148 : 80, isInstitutional ? 163 : 80, isInstitutional ? 184 : 80);
         doc.text(dotsStr, dotsEndX, idxY, { align: 'right' });
         doc.setTextColor(0, 0, 0);
+      }
+
+      if (item.page && item.page > 0) {
+        doc.link(xStart, idxY - 3.2, idxRight - xStart, 4.1, { pageNumber: item.page });
       }
 
       idxY += isInstitutional ? 4.35 : 4.78;
