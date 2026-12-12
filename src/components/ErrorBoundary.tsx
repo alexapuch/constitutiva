@@ -37,13 +37,26 @@ export default class ErrorBoundary extends Component<Props, State> {
               La plataforma se ha actualizado recientemente. Haz clic en el botón de abajo para recargar la aplicación y cargar los últimos cambios.
             </p>
             <button
-              onClick={() => {
-                window.location.reload();
+              onClick={async () => {
+                try {
+                  if ('caches' in window) {
+                    const names = await caches.keys();
+                    await Promise.all(names.map((n) => caches.delete(n)));
+                  }
+                } catch {}
+                const url = new URL(window.location.href);
+                url.searchParams.set('_r', String(Date.now()));
+                window.location.replace(url.toString());
               }}
               className="w-full bg-[#0B152A] hover:bg-[#1a2d54] text-white py-3.5 px-4 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
             >
               Recargar Aplicación
             </button>
+            {this.state.error?.message && (
+              <p className="text-[11px] text-gray-400 break-words pt-1">
+                {this.state.error.message}
+              </p>
+            )}
           </div>
         </div>
       );
