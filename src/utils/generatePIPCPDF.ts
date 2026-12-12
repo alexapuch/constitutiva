@@ -10,6 +10,7 @@ import {
   PIPCInstitutionalSectionId,
   PIPC_DESIGN_THEMES,
   PIPC_INSTITUCIONAL_SECTIONS_PDF_URL,
+  PIPC_INSTITUCIONAL_ATLAS_PDF_URL,
   PIPC_INSTITUCIONAL_SECTION_PAGE_MAP,
   drawInstitutionalChrome,
   drawInstitutionalCover
@@ -336,23 +337,32 @@ export async function generatePIPCPDF(
   let baseFrameCanvas: HTMLCanvasElement | null = null;
   let templatePdf: any = null;
   let institutionalSectionsBuffer: ArrayBuffer | null = null;
+  let institutionalAtlasBuffer: ArrayBuffer | null = null;
 
   try {
     report('Cargando plantilla base del PIPC...', 5);
 
-    const [loadedTemplatePdf, loadedInstBuf, preloadedLogoImg, preloadedWmImg] = await Promise.all([
-      loadPdfDocument('/pipc-2026-template.pdf'),
-      isInstitutional
-        ? fetch(PIPC_INSTITUCIONAL_SECTIONS_PDF_URL).then((r) => {
-            if (!r.ok) throw new Error(`No se pudo cargar ${PIPC_INSTITUCIONAL_SECTIONS_PDF_URL}`);
-            return r.arrayBuffer();
-          })
-        : Promise.resolve(null),
-      isInstitutional ? loadCrossOriginImage('/seprisa-logo.png') : Promise.resolve(null),
-      isInstitutional ? loadCrossOriginImage('/seprisa-watermark.png') : Promise.resolve(null)
-    ]);
+    const [loadedTemplatePdf, loadedInstBuf, loadedAtlasBuf, preloadedLogoImg, preloadedWmImg] =
+      await Promise.all([
+        loadPdfDocument('/pipc-2026-template.pdf'),
+        isInstitutional
+          ? fetch(PIPC_INSTITUCIONAL_SECTIONS_PDF_URL).then((r) => {
+              if (!r.ok) throw new Error(`No se pudo cargar ${PIPC_INSTITUCIONAL_SECTIONS_PDF_URL}`);
+              return r.arrayBuffer();
+            })
+          : Promise.resolve(null),
+        isInstitutional
+          ? fetch(PIPC_INSTITUCIONAL_ATLAS_PDF_URL).then((r) => {
+              if (!r.ok) throw new Error(`No se pudo cargar ${PIPC_INSTITUCIONAL_ATLAS_PDF_URL}`);
+              return r.arrayBuffer();
+            })
+          : Promise.resolve(null),
+        isInstitutional ? loadCrossOriginImage('/seprisa-logo.png') : Promise.resolve(null),
+        isInstitutional ? loadCrossOriginImage('/seprisa-watermark.png') : Promise.resolve(null)
+      ]);
     templatePdf = loadedTemplatePdf;
     institutionalSectionsBuffer = loadedInstBuf;
+    institutionalAtlasBuffer = loadedAtlasBuf;
 
     let blankFrameDataUrl = '';
     let seprisaLogoDataUrl: string | null = null;
@@ -427,7 +437,8 @@ export async function generatePIPCPDF(
 
     const institutionalVectorOverlays: {
       targetPageNum: number;
-      sectionId: PIPCInstitutionalSectionId;
+      source: 'sections' | 'atlas';
+      srcPageIndex: number;
     }[] = [];
 
     const pageW = doc.internal.pageSize.getWidth(); // 215.9
@@ -552,7 +563,11 @@ export async function generatePIPCPDF(
       doc.addPage();
       currentPageNum++;
       applyBlankFrameToCurrentPage(sectionKicker);
-      institutionalVectorOverlays.push({ targetPageNum: currentPageNum, sectionId });
+      institutionalVectorOverlays.push({
+        targetPageNum: currentPageNum,
+        source: 'sections',
+        srcPageIndex: PIPC_INSTITUCIONAL_SECTION_PAGE_MAP[sectionId] - 1
+      });
       return currentPageNum;
     };
 
@@ -1714,17 +1729,29 @@ export async function generatePIPCPDF(
     // PÁGINAS 15 a 37 (ref): RIESGOS-AGENTES PERTURBADORES EXTERNOS Y MOSLER
     // =========================================================================
     sectionPages.riesgosAgentesExternos = currentPageNum + 1;
-    for (let startP = 15; startP <= 37; startP += 4) {
-      const batchPages: number[] = [];
-      for (let p = startP; p < startP + 4 && p <= 37; p++) batchPages.push(p);
-      report(
-        `Copiando Agentes Perturbadores Externos (pág. ${startP - 14} de 23)...`,
-        45 + ((startP - 15) / 23) * 15
-      );
-      const preparedBatch = await Promise.all(batchPages.map((p) => prepareStaticTemplatePage(p)));
-      preparedBatch.forEach((prep) =>
-        stampPreparedStaticTemplatePage(prep, 'SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES')
-      );
+    if (isInstitutional && institutionalAtlasBuffer) {
+      report('Integrando bloque de Agentes Perturbadores y Atlas Municipal (23 págs.)...', 52);
+      for (let p = 0; p < 23; p++) {
+        addFramedPage('SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES');
+        institutionalVectorOverlays.push({
+          targetPageNum: currentPageNum,
+          source: 'atlas',
+          srcPageIndex: p
+        });
+      }
+    } else {
+      for (let startP = 15; startP <= 37; startP += 4) {
+        const batchPages: number[] = [];
+        for (let p = startP; p < startP + 4 && p <= 37; p++) batchPages.push(p);
+        report(
+          `Copiando Agentes Perturbadores Externos (pág. ${startP - 14} de 23)...`,
+          45 + ((startP - 15) / 23) * 15
+        );
+        const preparedBatch = await Promise.all(batchPages.map((p) => prepareStaticTemplatePage(p)));
+        preparedBatch.forEach((prep) =>
+          stampPreparedStaticTemplatePage(prep, 'SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES')
+        );
+      }
     }
 
     // =========================================================================
@@ -3037,25 +3064,42 @@ export async function generatePIPCPDF(
       const jsPdfBytes = new Uint8Array(doc.output('arraybuffer'));
       let finalPdfBytes: Uint8Array = jsPdfBytes;
 
-      if (institutionalVectorOverlays.length > 0 && institutionalSectionsBuffer) {
+      if (institutionalVectorOverlays.length > 0 && (institutionalSectionsBuffer || institutionalAtlasBuffer)) {
         const outDoc = await PDFDocument.load(jsPdfBytes);
-        const srcDoc = await PDFDocument.load(institutionalSectionsBuffer);
+        const sectionsSrcDoc = institutionalSectionsBuffer
+          ? await PDFDocument.load(institutionalSectionsBuffer)
+          : null;
+        const atlasSrcDoc = institutionalAtlasBuffer
+          ? await PDFDocument.load(institutionalAtlasBuffer)
+          : null;
 
         for (const overlay of institutionalVectorOverlays) {
-          const srcIdx = PIPC_INSTITUCIONAL_SECTION_PAGE_MAP[overlay.sectionId] - 1;
-          const srcPage = srcDoc.getPage(srcIdx);
+          const activeSrc = overlay.source === 'atlas' ? atlasSrcDoc : sectionsSrcDoc;
+          if (!activeSrc) continue;
+          const srcPage = activeSrc.getPage(overlay.srcPageIndex);
           const { width: sw, height: sh } = srcPage.getSize();
-          const embedded = await outDoc.embedPage(srcPage, {
-            left: sw * 0.035,
-            bottom: sh * 0.10,
-            right: sw * 0.965,
-            top: sh * 0.885
-          });
+          const isAtlas = overlay.source === 'atlas';
+          const embedded = await outDoc.embedPage(
+            srcPage,
+            isAtlas
+              ? {
+                  left: sw * 0.04,
+                  bottom: 42,
+                  right: sw * 0.96,
+                  top: sh - 60
+                }
+              : {
+                  left: sw * 0.035,
+                  bottom: sh * 0.10,
+                  right: sw * 0.965,
+                  top: sh * 0.885
+                }
+          );
 
           const targetPage = outDoc.getPage(overlay.targetPageNum - 1);
           const { width: pw, height: ph } = targetPage.getSize();
-          const availW = pw - 52;
-          const availH = ph - 106;
+          const availW = isAtlas ? pw - 44 : pw - 52;
+          const availH = isAtlas ? ph - 102 : ph - 106;
           const s = Math.min(availW / embedded.width, availH / embedded.height);
           const drawW = embedded.width * s;
           const drawH = embedded.height * s;
