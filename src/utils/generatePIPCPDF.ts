@@ -148,10 +148,12 @@ function releaseCanvas(c?: HTMLCanvasElement | null) {
 async function renderPdfPageToCanvas(
   pdfDoc: any,
   pageNum: number,
-  scale: number = 1.9
+  scale: number = 1.9,
+  allowHighResOnMobile: boolean = false
 ): Promise<HTMLCanvasElement> {
   const isMobileDevice = typeof window !== 'undefined' && window.innerWidth < 768;
-  const effectiveScale = isMobileDevice ? Math.min(scale, 1.85) : scale;
+  const effectiveScale =
+    isMobileDevice && !allowHighResOnMobile ? Math.min(scale, 1.85) : scale;
   const page = await pdfDoc.getPage(pageNum);
   const viewport = page.getViewport({ scale: effectiveScale });
   const canvas = document.createElement('canvas');
@@ -438,88 +440,88 @@ export async function generatePIPCPDF(
       return currentPageNum;
     };
 
+    // Helper para preparar el bitmap de una página estática (permite lotes en paralelo)
+    const prepareStaticTemplatePage = async (templatePageIndex: number) => {
+      const canvas = await renderPdfPageToCanvas(
+        templatePdf,
+        templatePageIndex,
+        isInstitutional ? 2.5 : 2.2,
+        isInstitutional
+      );
+      if (!isInstitutional) {
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(canvas.width * 0.87, canvas.height * 0.885, canvas.width * 0.09, canvas.height * 0.037);
+        const imgData = canvas.toDataURL('image/jpeg', 0.88);
+        releaseCanvas(canvas);
+        return { imgData, sw: canvas.width, sh: canvas.height };
+      }
+      const origCtx = canvas.getContext('2d')!;
+      origCtx.fillStyle = '#ffffff';
+      origCtx.fillRect(canvas.width * 0.86, canvas.height * 0.885, canvas.width * 0.11, canvas.height * 0.045);
+
+      const sx = Math.round(canvas.width * 0.055);
+      const sy = Math.round(canvas.height * 0.046);
+      const sw = Math.round(canvas.width * 0.89);
+      const sh = Math.round(canvas.height * 0.852);
+      const crop = document.createElement('canvas');
+      crop.width = sw;
+      crop.height = sh;
+      const cctx = crop.getContext('2d')!;
+      cctx.fillStyle = '#ffffff';
+      cctx.fillRect(0, 0, sw, sh);
+      cctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+      const imgPixels = cctx.getImageData(0, 0, sw, sh);
+      const pxData = imgPixels.data;
+      for (let i = 0; i < pxData.length; i += 4) {
+        if (Math.min(pxData[i], pxData[i + 1], pxData[i + 2]) > 170) {
+          pxData[i + 3] = 0;
+        }
+      }
+      cctx.putImageData(imgPixels, 0, 0);
+      const imgData = crop.toDataURL('image/png');
+      releaseCanvas(crop);
+      releaseCanvas(canvas);
+      return { imgData, sw, sh };
+    };
+
+    const stampPreparedStaticTemplatePage = (
+      prepared: { imgData: string; sw: number; sh: number },
+      sectionKicker?: string
+    ): number => {
+      doc.addPage();
+      currentPageNum++;
+      if (!isInstitutional) {
+        doc.addImage(prepared.imgData, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+      } else {
+        applyBlankFrameToCurrentPage(sectionKicker);
+        const maxW = pageW - 24;
+        const maxH = pageH - 38;
+        let destW = maxW;
+        let destH = destW * (prepared.sh / prepared.sw);
+        if (destH > maxH) {
+          destH = maxH;
+          destW = destH * (prepared.sw / prepared.sh);
+        }
+        const destX = (pageW - destW) / 2;
+        const destY = 22;
+        doc.addImage(prepared.imgData, 'PNG', destX, destY, destW, destH, undefined, 'FAST');
+      }
+      return currentPageNum;
+    };
+
     // Helper para copiar una página estática del PDF machote (limpiando su número de página viejo)
     const addStaticTemplatePage = async (
       templatePageIndex: number,
       sectionKicker?: string
     ): Promise<number> => {
-      doc.addPage();
-      currentPageNum++;
-      const canvas = await renderPdfPageToCanvas(templatePdf, templatePageIndex, isInstitutional ? 2.3 : 2.2);
-      if (!isInstitutional) {
-        const ctx = canvas.getContext('2d')!;
-        // Tapar el número de página original arriba del loguito en la esquina inferior derecha
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(canvas.width * 0.87, canvas.height * 0.885, canvas.width * 0.09, canvas.height * 0.037);
-        const imgData = canvas.toDataURL('image/jpeg', 0.88);
-        releaseCanvas(canvas);
-        doc.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
-      } else {
-        applyBlankFrameToCurrentPage(sectionKicker);
-        // Tapar el número de página original en esquina inferior derecha por seguridad
-        const origCtx = canvas.getContext('2d')!;
-        origCtx.fillStyle = '#ffffff';
-        origCtx.fillRect(canvas.width * 0.86, canvas.height * 0.885, canvas.width * 0.11, canvas.height * 0.045);
-
-        // Recortar únicamente el contenido interno (sin marco café ni número de página viejo)
-        const sx = Math.round(canvas.width * 0.055);
-        const sy = Math.round(canvas.height * 0.046);
-        const sw = Math.round(canvas.width * 0.89);
-        const sh = Math.round(canvas.height * 0.852);
-        const crop = document.createElement('canvas');
-        crop.width = sw;
-        crop.height = sh;
-        const cctx = crop.getContext('2d')!;
-        cctx.fillStyle = '#ffffff';
-        cctx.fillRect(0, 0, sw, sh);
-        cctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-        // Borrar por completo la marca de agua anterior del machote clásico y volver transparente el fondo
-        // para que la nueva marca de agua quede detrás del texto sin encimarse
-        const imgPixels = cctx.getImageData(0, 0, sw, sh);
-        const pxData = imgPixels.data;
-        for (let i = 0; i < pxData.length; i += 4) {
-          const r = pxData[i];
-          const g = pxData[i + 1];
-          const b = pxData[i + 2];
-          if (Math.min(r, g, b) > 170) {
-            pxData[i + 3] = 0;
-          }
-        }
-        cctx.putImageData(imgPixels, 0, 0);
-        const imgData = crop.toDataURL('image/png');
-        releaseCanvas(crop);
-        releaseCanvas(canvas);
-
-        const maxW = pageW - 24;
-        const maxH = pageH - 38;
-        let destW = maxW;
-        let destH = destW * (sh / sw);
-        if (destH > maxH) {
-          destH = maxH;
-          destW = destH * (sw / sh);
-        }
-        const destX = (pageW - destW) / 2;
-        const destY = 22;
-        doc.addImage(imgData, 'PNG', destX, destY, destW, destH, undefined, 'FAST');
-      }
-      return currentPageNum;
+      const prepared = await prepareStaticTemplatePage(templatePageIndex);
+      return stampPreparedStaticTemplatePage(prepared, sectionKicker);
     };
 
-    // Helper para insertar una de las 22 secciones técnicas actualizadas del diseño institucional
-    const addInstitutionalSectionPage = async (
-      sectionId: PIPCInstitutionalSectionId,
-      sectionKicker: string
-    ): Promise<number> => {
-      if (!isInstitutional || !institutionalSectionsPdf) {
-        return currentPageNum;
-      }
-      doc.addPage();
-      currentPageNum++;
-      applyBlankFrameToCurrentPage(sectionKicker);
-
+    const prepareInstitutionalSectionPage = async (sectionId: PIPCInstitutionalSectionId) => {
       const secPage = PIPC_INSTITUCIONAL_SECTION_PAGE_MAP[sectionId];
-      const canvas = await renderPdfPageToCanvas(institutionalSectionsPdf, secPage, 2.4);
-      // Recortar únicamente el contenido central (excluyendo encabezados/pies originales)
+      const canvas = await renderPdfPageToCanvas(institutionalSectionsPdf, secPage, 3.0, true);
       const sx = Math.round(canvas.width * 0.04);
       const sy = Math.round(canvas.height * 0.115);
       const sw = Math.round(canvas.width * 0.92);
@@ -531,7 +533,6 @@ export async function generatePIPCPDF(
       cctx.fillStyle = '#ffffff';
       cctx.fillRect(0, 0, sw, sh);
       cctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-      // Volver transparente el fondo blanco puro para que la marca de agua quede detrás del contenido y tarjetas
       const secPixels = cctx.getImageData(0, 0, sw, sh);
       const secData = secPixels.data;
       for (let i = 0; i < secData.length; i += 4) {
@@ -543,18 +544,33 @@ export async function generatePIPCPDF(
       const imgData = crop.toDataURL('image/png');
       releaseCanvas(crop);
       releaseCanvas(canvas);
+      return { imgData, sw, sh };
+    };
+
+    // Helper para insertar una de las 22 secciones técnicas actualizadas del diseño institucional
+    const addInstitutionalSectionPage = async (
+      sectionId: PIPCInstitutionalSectionId,
+      sectionKicker: string
+    ): Promise<number> => {
+      if (!isInstitutional || !institutionalSectionsPdf) {
+        return currentPageNum;
+      }
+      const prepared = await prepareInstitutionalSectionPage(sectionId);
+      doc.addPage();
+      currentPageNum++;
+      applyBlankFrameToCurrentPage(sectionKicker);
 
       const maxW = pageW - 22;
       const maxH = pageH - 38;
       let destW = maxW;
-      let destH = destW * (sh / sw);
+      let destH = destW * (prepared.sh / prepared.sw);
       if (destH > maxH) {
         destH = maxH;
-        destW = destH * (sw / sh);
+        destW = destH * (prepared.sw / prepared.sh);
       }
       const destX = (pageW - destW) / 2;
       const destY = 22;
-      doc.addImage(imgData, 'PNG', destX, destY, destW, destH, undefined, 'FAST');
+      doc.addImage(prepared.imgData, 'PNG', destX, destY, destW, destH, undefined, 'FAST');
       return currentPageNum;
     };
 
@@ -1716,11 +1732,17 @@ export async function generatePIPCPDF(
     // PÁGINAS 15 a 37 (ref): RIESGOS-AGENTES PERTURBADORES EXTERNOS Y MOSLER
     // =========================================================================
     sectionPages.riesgosAgentesExternos = currentPageNum + 1;
-    for (let p = 15; p <= 37; p++) {
-      if (p % 5 === 0) {
-        report(`Copiando Agentes Perturbadores Externos (pág. ${p - 14} de 23)...`, 45 + ((p - 15) / 23) * 15);
-      }
-      await addStaticTemplatePage(p, 'SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES');
+    for (let startP = 15; startP <= 37; startP += 4) {
+      const batchPages: number[] = [];
+      for (let p = startP; p < startP + 4 && p <= 37; p++) batchPages.push(p);
+      report(
+        `Copiando Agentes Perturbadores Externos (pág. ${startP - 14} de 23)...`,
+        45 + ((startP - 15) / 23) * 15
+      );
+      const preparedBatch = await Promise.all(batchPages.map((p) => prepareStaticTemplatePage(p)));
+      preparedBatch.forEach((prep) =>
+        stampPreparedStaticTemplatePage(prep, 'SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES')
+      );
     }
 
     // =========================================================================
