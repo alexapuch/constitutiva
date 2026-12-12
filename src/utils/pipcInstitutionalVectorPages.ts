@@ -503,13 +503,16 @@ export function renderCapacitacionYGuiaSimulacroVector(
     doc.setFontSize(8.4);
     const fullText = title ? `${title} ${text}` : text;
     const lines = doc.splitTextToSize(fullText, contentW - 4);
-    ensureSpace(lines.length * 4 + 3);
+    ensureSpace(lines.length * 4.2 + 4);
+    doc.setFontSize(8.4);
     if (title) {
       doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.4);
       doc.setTextColor(19, 41, 73);
       doc.text(title, marginX + 2, y);
       const tW = doc.getTextWidth(title + ' ');
       doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.4);
       doc.setTextColor(30, 41, 59);
       const firstRem = doc.splitTextToSize(text, contentW - 4 - tW);
       if (firstRem.length > 0 && contentW - 4 - tW > 35) {
