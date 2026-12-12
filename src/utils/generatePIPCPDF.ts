@@ -16,6 +16,12 @@ import {
 } from './pipcDesignThemes';
 import { FIRMA_JORGE_BASE64 } from './firmaJorge';
 import { BRIGADISTAS_FUNCIONES_DATA } from './pipcBrigadistasData';
+import {
+  renderDirectorioEmergenciasVector,
+  renderMantenimientoPreventivoVector,
+  renderMedidasEquipoSeguridadVector,
+  renderCapacitacionYGuiaSimulacroVector
+} from './pipcInstitutionalVectorPages';
 import { sortEmployees } from './employees';
 import { generateConstitutivaPDF } from './generateConstitutivaPDF';
 import { generateSimulacroPDF } from './generateSimulacroPDF';
@@ -2200,8 +2206,24 @@ export async function generatePIPCPDF(
     // PÁGINAS 48 a 53 (ref): DIRECTORIO, SEÑALIZACIÓN Y PORTADA DE INVENTARIO (Bloque B)
     // =========================================================================
     report('Copiando Directorio de Emergencias y Señalización NOM-003...', 80);
-    sectionPages.directorioEmergencias = await addStaticTemplatePage(48, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
     if (isInstitutional) {
+      sectionPages.directorioEmergencias = renderDirectorioEmergenciasVector(
+        doc,
+        {
+          addFramedPage,
+          applyBlankFrameToCurrentPage,
+          getCurrentPageNum: () => currentPageNum,
+          syncCurrentPageNum: (n) => {
+            currentPageNum = n;
+          }
+        },
+        {
+          nombreComercial: config.nombreComercial || '',
+          direccion: config.direccion || '',
+          municipio: config.municipio || 'PLAYA DEL CARMEN',
+          estado: config.estado || 'QUINTANA ROO'
+        }
+      );
       sectionPages.senalizacion = await addInstitutionalSectionPage(
         'senalizacion_colores',
         'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD'
@@ -2219,6 +2241,7 @@ export async function generatePIPCPDF(
         'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD'
       );
     } else {
+      sectionPages.directorioEmergencias = await addStaticTemplatePage(48, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
       sectionPages.senalizacion = await addStaticTemplatePage(49, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
       sectionPages.tablaColoresContrastantes = await addStaticTemplatePage(50, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
       sectionPages.formasGeometricas = await addStaticTemplatePage(51, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
@@ -2752,12 +2775,26 @@ export async function generatePIPCPDF(
     // =========================================================================
     // PÁGINAS 57 a 62 (ref): MANTENIMIENTO, EQUIPO DE SEGURIDAD, CAPACITACIÓN Y GUÍA DE SIMULACRO
     // =========================================================================
-    sectionPages.mantenimientoPreventivo = await addStaticTemplatePage(57, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
-    sectionPages.medidasEquipoSeguridad = await addStaticTemplatePage(58, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
-    await addStaticTemplatePage(59, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
-    sectionPages.capacitacion = await addStaticTemplatePage(60, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
-    await addStaticTemplatePage(61, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
-    await addStaticTemplatePage(62, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
+    if (isInstitutional) {
+      const vecHelpers = {
+        addFramedPage,
+        applyBlankFrameToCurrentPage,
+        getCurrentPageNum: () => currentPageNum,
+        syncCurrentPageNum: (n: number) => {
+          currentPageNum = n;
+        }
+      };
+      sectionPages.mantenimientoPreventivo = renderMantenimientoPreventivoVector(doc, vecHelpers);
+      sectionPages.medidasEquipoSeguridad = renderMedidasEquipoSeguridadVector(doc, vecHelpers);
+      sectionPages.capacitacion = renderCapacitacionYGuiaSimulacroVector(doc, vecHelpers);
+    } else {
+      sectionPages.mantenimientoPreventivo = await addStaticTemplatePage(57, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
+      sectionPages.medidasEquipoSeguridad = await addStaticTemplatePage(58, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
+      await addStaticTemplatePage(59, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
+      sectionPages.capacitacion = await addStaticTemplatePage(60, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
+      await addStaticTemplatePage(61, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
+      await addStaticTemplatePage(62, 'SUBPROGRAMA DE PREVENCIÓN / CAPACITACIÓN Y SIMULACROS');
+    }
 
     // =========================================================================
     // PÁGINAS 63+ (ref): CÉDULA DE SIMULACRO (Dinámica según firmantes)
