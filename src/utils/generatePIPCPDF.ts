@@ -1,5 +1,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { PDFDocument } from 'pdf-lib';
+import { encryptPDF } from '@pdfsmaller/pdf-encrypt-lite';
 import { pdfjs } from 'react-pdf';
 import Swal from 'sweetalert2';
 import { DocumentInfo, Employee, RiskData } from '../types';
@@ -327,19 +329,24 @@ export async function generatePIPCPDF(
 
   let baseFrameCanvas: HTMLCanvasElement | null = null;
   let templatePdf: any = null;
-  let institutionalSectionsPdf: any = null;
+  let institutionalSectionsBuffer: ArrayBuffer | null = null;
 
   try {
     report('Cargando plantilla base del PIPC...', 5);
 
-    const [loadedTemplatePdf, loadedInstPdf, preloadedLogoImg, preloadedWmImg] = await Promise.all([
+    const [loadedTemplatePdf, loadedInstBuf, preloadedLogoImg, preloadedWmImg] = await Promise.all([
       loadPdfDocument('/pipc-2026-template.pdf'),
-      isInstitutional ? loadPdfDocument(PIPC_INSTITUCIONAL_SECTIONS_PDF_URL) : Promise.resolve(null),
+      isInstitutional
+        ? fetch(PIPC_INSTITUCIONAL_SECTIONS_PDF_URL).then((r) => {
+            if (!r.ok) throw new Error(`No se pudo cargar ${PIPC_INSTITUCIONAL_SECTIONS_PDF_URL}`);
+            return r.arrayBuffer();
+          })
+        : Promise.resolve(null),
       isInstitutional ? loadCrossOriginImage('/seprisa-logo.png') : Promise.resolve(null),
       isInstitutional ? loadCrossOriginImage('/seprisa-watermark.png') : Promise.resolve(null)
     ]);
     templatePdf = loadedTemplatePdf;
-    institutionalSectionsPdf = loadedInstPdf;
+    institutionalSectionsBuffer = loadedInstBuf;
 
     let blankFrameDataUrl = '';
     let seprisaLogoDataUrl: string | null = null;
@@ -396,17 +403,26 @@ export async function generatePIPCPDF(
     }
 
     // Crear documento maestro jsPDF (Tamaño Carta vertical: 215.9 x 279.4 mm)
-    // Protegido contra edición en Adobe PDF / editores (solo permite ver e imprimir)
+    // En diseño clásico cifra directo en jsPDF; en diseño institucional cifra al final tras incrustar los 22 vectores con pdf-lib
     const doc = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',
       format: 'letter',
       compress: true,
-      encryption: {
-        ownerPassword: 'Meyersound1##',
-        userPermissions: ['print']
-      }
+      ...(isInstitutional
+        ? {}
+        : {
+            encryption: {
+              ownerPassword: 'Meyersound1##',
+              userPermissions: ['print']
+            }
+          })
     });
+
+    const institutionalVectorOverlays: {
+      targetPageNum: number;
+      sectionId: PIPCInstitutionalSectionId;
+    }[] = [];
 
     const pageW = doc.internal.pageSize.getWidth(); // 215.9
     const pageH = doc.internal.pageSize.getHeight(); // 279.4
@@ -519,58 +535,18 @@ export async function generatePIPCPDF(
       return stampPreparedStaticTemplatePage(prepared, sectionKicker);
     };
 
-    const prepareInstitutionalSectionPage = async (sectionId: PIPCInstitutionalSectionId) => {
-      const secPage = PIPC_INSTITUCIONAL_SECTION_PAGE_MAP[sectionId];
-      const canvas = await renderPdfPageToCanvas(institutionalSectionsPdf, secPage, 3.0, true);
-      const sx = Math.round(canvas.width * 0.04);
-      const sy = Math.round(canvas.height * 0.115);
-      const sw = Math.round(canvas.width * 0.92);
-      const sh = Math.round(canvas.height * 0.785);
-      const crop = document.createElement('canvas');
-      crop.width = sw;
-      crop.height = sh;
-      const cctx = crop.getContext('2d')!;
-      cctx.fillStyle = '#ffffff';
-      cctx.fillRect(0, 0, sw, sh);
-      cctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-      const secPixels = cctx.getImageData(0, 0, sw, sh);
-      const secData = secPixels.data;
-      for (let i = 0; i < secData.length; i += 4) {
-        if (secData[i] > 246 && secData[i + 1] > 246 && secData[i + 2] > 246) {
-          secData[i + 3] = 0;
-        }
-      }
-      cctx.putImageData(secPixels, 0, 0);
-      const imgData = crop.toDataURL('image/png');
-      releaseCanvas(crop);
-      releaseCanvas(canvas);
-      return { imgData, sw, sh };
-    };
-
-    // Helper para insertar una de las 22 secciones técnicas actualizadas del diseño institucional
+    // Helper para insertar una de las 22 secciones técnicas actualizadas como PDF 100% vectorial (pdf-lib)
     const addInstitutionalSectionPage = async (
       sectionId: PIPCInstitutionalSectionId,
       sectionKicker: string
     ): Promise<number> => {
-      if (!isInstitutional || !institutionalSectionsPdf) {
+      if (!isInstitutional || !institutionalSectionsBuffer) {
         return currentPageNum;
       }
-      const prepared = await prepareInstitutionalSectionPage(sectionId);
       doc.addPage();
       currentPageNum++;
       applyBlankFrameToCurrentPage(sectionKicker);
-
-      const maxW = pageW - 22;
-      const maxH = pageH - 38;
-      let destW = maxW;
-      let destH = destW * (prepared.sh / prepared.sw);
-      if (destH > maxH) {
-        destH = maxH;
-        destW = destH * (prepared.sw / prepared.sh);
-      }
-      const destX = (pageW - destW) / 2;
-      const destY = 22;
-      doc.addImage(prepared.imgData, 'PNG', destX, destY, destW, destH, undefined, 'FAST');
+      institutionalVectorOverlays.push({ targetPageNum: currentPageNum, sectionId });
       return currentPageNum;
     };
 
@@ -3015,16 +2991,63 @@ export async function generatePIPCPDF(
     try {
       await templatePdf.destroy();
     } catch {}
-    if (institutionalSectionsPdf) {
-      try {
-        await institutionalSectionsPdf.destroy();
-      } catch {}
+
+    const fileName = generatePdfName('PIPC 2026', config.nombreComercial, config.docInfo.date);
+    let pdfBlob: Blob;
+
+    if (isInstitutional) {
+      report('Incrustando secciones técnicas vectoriales y protegiendo PDF...', 99);
+      const jsPdfBytes = new Uint8Array(doc.output('arraybuffer'));
+      let finalPdfBytes: Uint8Array = jsPdfBytes;
+
+      if (institutionalVectorOverlays.length > 0 && institutionalSectionsBuffer) {
+        const outDoc = await PDFDocument.load(jsPdfBytes);
+        const srcDoc = await PDFDocument.load(institutionalSectionsBuffer);
+
+        for (const overlay of institutionalVectorOverlays) {
+          const srcIdx = PIPC_INSTITUCIONAL_SECTION_PAGE_MAP[overlay.sectionId] - 1;
+          const srcPage = srcDoc.getPage(srcIdx);
+          const { width: sw, height: sh } = srcPage.getSize();
+          const embedded = await outDoc.embedPage(srcPage, {
+            left: sw * 0.035,
+            bottom: sh * 0.10,
+            right: sw * 0.965,
+            top: sh * 0.885
+          });
+
+          const targetPage = outDoc.getPage(overlay.targetPageNum - 1);
+          const { width: pw, height: ph } = targetPage.getSize();
+          const availW = pw - 52;
+          const availH = ph - 106;
+          const s = Math.min(availW / embedded.width, availH / embedded.height);
+          const drawW = embedded.width * s;
+          const drawH = embedded.height * s;
+          targetPage.drawPage(embedded, {
+            x: (pw - drawW) / 2,
+            y: ph - 58 - drawH,
+            width: drawW,
+            height: drawH
+          });
+        }
+        finalPdfBytes = await outDoc.save();
+      }
+
+      const encryptedBytes = await encryptPDF(finalPdfBytes, '', {
+        ownerPassword: 'Meyersound1##',
+        allowPrinting: true,
+        allowHighQualityPrint: true,
+        allowModifying: false,
+        allowCopying: false,
+        allowAnnotating: false,
+        allowFillingForms: false,
+        allowAssembly: false
+      });
+      pdfBlob = new Blob([encryptedBytes as unknown as BlobPart], { type: 'application/pdf' });
+    } else {
+      pdfBlob = doc.output('blob');
     }
 
     report('¡PIPC 2026 generado con éxito!', 100);
-
-    const fileName = generatePdfName('PIPC 2026', config.nombreComercial, config.docInfo.date);
-    const pdfBlob = doc.output('blob');
 
     if (preview) {
       return URL.createObjectURL(pdfBlob);
