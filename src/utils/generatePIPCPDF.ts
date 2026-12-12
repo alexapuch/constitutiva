@@ -1666,9 +1666,9 @@ export async function generatePIPCPDF(
       } else {
         applyBlankFrameToCurrentPage('SUBPROGRAMA DE PREVENCIÓN / AGENTES PERTURBADORES');
         const sx = Math.round(p14Canvas.width * 0.055);
-        const sy = Math.round(p14Canvas.height * 0.048);
+        const sy = Math.round(p14Canvas.height * 0.165);
         const sw = Math.round(p14Canvas.width * 0.89);
-        const sh = Math.round(p14Canvas.height * 0.635);
+        const sh = Math.round(p14Canvas.height * 0.52);
         const crop14 = document.createElement('canvas');
         crop14.width = sw;
         crop14.height = sh;
@@ -1676,18 +1676,18 @@ export async function generatePIPCPDF(
         c14ctx.fillStyle = '#ffffff';
         c14ctx.fillRect(0, 0, sw, sh);
         c14ctx.drawImage(p14Canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-        const img14 = crop14.toDataURL('image/jpeg', 0.89);
+        const img14 = crop14.toDataURL('image/jpeg', 0.90);
         releaseCanvas(crop14);
         releaseCanvas(p14Canvas);
 
         const p14Margin = 15;
         const p14Width = pageW - p14Margin * 2;
-        const destH = Math.min(162, p14Width * (sh / sw));
+        const destH = Math.min(142, p14Width * (sh / sw));
         doc.setFillColor(255, 255, 255);
-        doc.rect(p14Margin - 0.5, 25.5, p14Width + 1, destH + 1, 'F');
-        doc.addImage(img14, 'JPEG', p14Margin, 26, p14Width, destH, undefined, 'FAST');
+        doc.rect(p14Margin - 0.5, 21.5, p14Width + 1, destH + 1, 'F');
+        doc.addImage(img14, 'JPEG', p14Margin, 22, p14Width, destH, undefined, 'FAST');
 
-        const boxY = 26 + destH + 5;
+        const boxY = 22 + destH + 7;
         doc.setFillColor(239, 244, 248);
         doc.rect(p14Margin, boxY, p14Width, 56, 'F');
         doc.setFillColor(19, 41, 73);
