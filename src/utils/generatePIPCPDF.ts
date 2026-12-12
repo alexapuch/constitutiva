@@ -10,8 +10,7 @@ import {
   PIPC_INSTITUCIONAL_SECTIONS_PDF_URL,
   PIPC_INSTITUCIONAL_SECTION_PAGE_MAP,
   drawInstitutionalChrome,
-  drawInstitutionalCover,
-  drawInstitutionalWatermark
+  drawInstitutionalCover
 } from './pipcDesignThemes';
 import { FIRMA_JORGE_BASE64 } from './firmaJorge';
 import { sortEmployees } from './employees';
@@ -470,18 +469,20 @@ export async function generatePIPCPDF(
         cctx.fillStyle = '#ffffff';
         cctx.fillRect(0, 0, sw, sh);
         cctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-        // Limpiar marca de agua anterior muy tenue del machote clásico para dejar solo texto/tablas limpios
+        // Borrar por completo la marca de agua anterior del machote clásico y volver transparente el fondo
+        // para que la nueva marca de agua quede detrás del texto sin encimarse
         const imgPixels = cctx.getImageData(0, 0, sw, sh);
         const pxData = imgPixels.data;
         for (let i = 0; i < pxData.length; i += 4) {
-          if (pxData[i] > 222 && pxData[i + 1] > 212 && pxData[i + 2] > 202) {
-            pxData[i] = 255;
-            pxData[i + 1] = 255;
-            pxData[i + 2] = 255;
+          const r = pxData[i];
+          const g = pxData[i + 1];
+          const b = pxData[i + 2];
+          if (Math.min(r, g, b) > 170) {
+            pxData[i + 3] = 0;
           }
         }
         cctx.putImageData(imgPixels, 0, 0);
-        const imgData = crop.toDataURL('image/jpeg', 0.90);
+        const imgData = crop.toDataURL('image/png');
         releaseCanvas(crop);
         releaseCanvas(canvas);
 
@@ -495,10 +496,7 @@ export async function generatePIPCPDF(
         }
         const destX = (pageW - destW) / 2;
         const destY = 22;
-        doc.setFillColor(255, 255, 255);
-        doc.rect(destX - 0.5, destY - 0.5, destW + 1, destH + 1, 'F');
-        doc.addImage(imgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
-        drawInstitutionalWatermark(doc, seprisaWatermarkDataUrl);
+        doc.addImage(imgData, 'PNG', destX, destY, destW, destH, undefined, 'FAST');
       }
       return currentPageNum;
     };
@@ -529,7 +527,16 @@ export async function generatePIPCPDF(
       cctx.fillStyle = '#ffffff';
       cctx.fillRect(0, 0, sw, sh);
       cctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-      const imgData = crop.toDataURL('image/jpeg', 0.91);
+      // Volver transparente el fondo blanco puro para que la marca de agua quede detrás del contenido y tarjetas
+      const secPixels = cctx.getImageData(0, 0, sw, sh);
+      const secData = secPixels.data;
+      for (let i = 0; i < secData.length; i += 4) {
+        if (secData[i] > 246 && secData[i + 1] > 246 && secData[i + 2] > 246) {
+          secData[i + 3] = 0;
+        }
+      }
+      cctx.putImageData(secPixels, 0, 0);
+      const imgData = crop.toDataURL('image/png');
       releaseCanvas(crop);
       releaseCanvas(canvas);
 
@@ -543,10 +550,7 @@ export async function generatePIPCPDF(
       }
       const destX = (pageW - destW) / 2;
       const destY = 22;
-      doc.setFillColor(255, 255, 255);
-      doc.rect(destX - 0.5, destY - 0.5, destW + 1, destH + 1, 'F');
-      doc.addImage(imgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
-      drawInstitutionalWatermark(doc, seprisaWatermarkDataUrl);
+      doc.addImage(imgData, 'PNG', destX, destY, destW, destH, undefined, 'FAST');
       return currentPageNum;
     };
 
@@ -583,17 +587,30 @@ export async function generatePIPCPDF(
         }
         const destX = (pageW - destW) / 2;
 
-        // 3. Fondo blanco sólido para evitar cualquier transparencia con la marca de agua
-        doc.setFillColor(255, 255, 255);
-        doc.rect(destX - 0.5, destY - 0.5, destW + 1, destH + 1, 'F');
-
-        // 4. Incrustar con alta calidad sin compresión destructiva
-        const subImgData = subPageCanvas.toDataURL('image/jpeg', 0.92);
-        releaseCanvas(subPageCanvas);
-
-        doc.addImage(subImgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
         if (isInstitutional) {
-          drawInstitutionalWatermark(doc, seprisaWatermarkDataUrl);
+          // Volver transparente el fondo blanco puro para que la marca de agua quede detrás del contenido
+          const sCtx = subPageCanvas.getContext('2d')!;
+          const sPixels = sCtx.getImageData(0, 0, subPageCanvas.width, subPageCanvas.height);
+          const sData = sPixels.data;
+          for (let i = 0; i < sData.length; i += 4) {
+            if (sData[i] > 245 && sData[i + 1] > 245 && sData[i + 2] > 245) {
+              sData[i + 3] = 0;
+            }
+          }
+          sCtx.putImageData(sPixels, 0, 0);
+          const subImgData = subPageCanvas.toDataURL('image/png');
+          releaseCanvas(subPageCanvas);
+          doc.addImage(subImgData, 'PNG', destX, destY, destW, destH, undefined, 'FAST');
+        } else {
+          // 3. Fondo blanco sólido para evitar cualquier transparencia con la marca de agua
+          doc.setFillColor(255, 255, 255);
+          doc.rect(destX - 0.5, destY - 0.5, destW + 1, destH + 1, 'F');
+
+          // 4. Incrustar con alta calidad sin compresión destructiva
+          const subImgData = subPageCanvas.toDataURL('image/jpeg', 0.92);
+          releaseCanvas(subPageCanvas);
+
+          doc.addImage(subImgData, 'JPEG', destX, destY, destW, destH, undefined, 'FAST');
         }
 
         if (hasTopTitle && firstPageTitle) {
