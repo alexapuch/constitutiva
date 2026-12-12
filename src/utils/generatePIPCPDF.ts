@@ -442,7 +442,7 @@ export async function generatePIPCPDF(
     ): Promise<number> => {
       doc.addPage();
       currentPageNum++;
-      const canvas = await renderPdfPageToCanvas(templatePdf, templatePageIndex, 2.2);
+      const canvas = await renderPdfPageToCanvas(templatePdf, templatePageIndex, isInstitutional ? 2.6 : 2.2);
       if (!isInstitutional) {
         const ctx = canvas.getContext('2d')!;
         // Tapar el número de página original arriba del loguito en la esquina inferior derecha
@@ -497,7 +497,7 @@ export async function generatePIPCPDF(
         }
         const destX = (pageW - destW) / 2;
         const destY = 22;
-        doc.addImage(imgData, 'PNG', destX, destY, destW, destH, undefined, 'FAST');
+        doc.addImage(imgData, 'PNG', destX, destY, destW, destH, undefined, 'SLOW');
       }
       return currentPageNum;
     };
@@ -515,7 +515,7 @@ export async function generatePIPCPDF(
       applyBlankFrameToCurrentPage(sectionKicker);
 
       const secPage = PIPC_INSTITUCIONAL_SECTION_PAGE_MAP[sectionId];
-      const canvas = await renderPdfPageToCanvas(institutionalSectionsPdf, secPage, 2.0);
+      const canvas = await renderPdfPageToCanvas(institutionalSectionsPdf, secPage, 3.0);
       // Recortar únicamente el contenido central (excluyendo encabezados/pies originales)
       const sx = Math.round(canvas.width * 0.04);
       const sy = Math.round(canvas.height * 0.115);
@@ -551,7 +551,7 @@ export async function generatePIPCPDF(
       }
       const destX = (pageW - destW) / 2;
       const destY = 22;
-      doc.addImage(imgData, 'PNG', destX, destY, destW, destH, undefined, 'FAST');
+      doc.addImage(imgData, 'PNG', destX, destY, destW, destH, undefined, 'SLOW');
       return currentPageNum;
     };
 
