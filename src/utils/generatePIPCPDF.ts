@@ -330,10 +330,14 @@ export async function generatePIPCPDF(
   try {
     report('Cargando plantilla base del PIPC...', 5);
 
-    templatePdf = await loadPdfDocument('/pipc-2026-template.pdf');
-    if (isInstitutional) {
-      institutionalSectionsPdf = await loadPdfDocument(PIPC_INSTITUCIONAL_SECTIONS_PDF_URL);
-    }
+    const [loadedTemplatePdf, loadedInstPdf, preloadedLogoImg, preloadedWmImg] = await Promise.all([
+      loadPdfDocument('/pipc-2026-template.pdf'),
+      isInstitutional ? loadPdfDocument(PIPC_INSTITUCIONAL_SECTIONS_PDF_URL) : Promise.resolve(null),
+      isInstitutional ? loadCrossOriginImage('/seprisa-logo.png') : Promise.resolve(null),
+      isInstitutional ? loadCrossOriginImage('/seprisa-watermark.png') : Promise.resolve(null)
+    ]);
+    templatePdf = loadedTemplatePdf;
+    institutionalSectionsPdf = loadedInstPdf;
 
     let blankFrameDataUrl = '';
     let seprisaLogoDataUrl: string | null = null;
@@ -357,7 +361,7 @@ export async function generatePIPCPDF(
     } else {
       report('Preparando diseño institucional SEPRISA...', 10);
       try {
-        const logoImg = await loadCrossOriginImage('/seprisa-logo.png');
+        const logoImg = preloadedLogoImg;
         if (logoImg) {
           const lc = document.createElement('canvas');
           lc.width = logoImg.naturalWidth || 200;
@@ -368,8 +372,7 @@ export async function generatePIPCPDF(
           releaseCanvas(lc);
         }
 
-        const wmImg =
-          (await loadCrossOriginImage('/seprisa-watermark.png')) || logoImg;
+        const wmImg = preloadedWmImg || logoImg;
         if (wmImg) {
           const wc = document.createElement('canvas');
           const wmPx = Math.min(1100, Math.max(850, wmImg.naturalWidth || 960));
@@ -442,7 +445,7 @@ export async function generatePIPCPDF(
     ): Promise<number> => {
       doc.addPage();
       currentPageNum++;
-      const canvas = await renderPdfPageToCanvas(templatePdf, templatePageIndex, isInstitutional ? 2.6 : 2.2);
+      const canvas = await renderPdfPageToCanvas(templatePdf, templatePageIndex, isInstitutional ? 2.3 : 2.2);
       if (!isInstitutional) {
         const ctx = canvas.getContext('2d')!;
         // Tapar el número de página original arriba del loguito en la esquina inferior derecha
@@ -497,7 +500,7 @@ export async function generatePIPCPDF(
         }
         const destX = (pageW - destW) / 2;
         const destY = 22;
-        doc.addImage(imgData, 'PNG', destX, destY, destW, destH, undefined, 'SLOW');
+        doc.addImage(imgData, 'PNG', destX, destY, destW, destH, undefined, 'FAST');
       }
       return currentPageNum;
     };
@@ -515,7 +518,7 @@ export async function generatePIPCPDF(
       applyBlankFrameToCurrentPage(sectionKicker);
 
       const secPage = PIPC_INSTITUCIONAL_SECTION_PAGE_MAP[sectionId];
-      const canvas = await renderPdfPageToCanvas(institutionalSectionsPdf, secPage, 3.0);
+      const canvas = await renderPdfPageToCanvas(institutionalSectionsPdf, secPage, 2.4);
       // Recortar únicamente el contenido central (excluyendo encabezados/pies originales)
       const sx = Math.round(canvas.width * 0.04);
       const sy = Math.round(canvas.height * 0.115);
@@ -551,7 +554,7 @@ export async function generatePIPCPDF(
       }
       const destX = (pageW - destW) / 2;
       const destY = 22;
-      doc.addImage(imgData, 'PNG', destX, destY, destW, destH, undefined, 'SLOW');
+      doc.addImage(imgData, 'PNG', destX, destY, destW, destH, undefined, 'FAST');
       return currentPageNum;
     };
 
