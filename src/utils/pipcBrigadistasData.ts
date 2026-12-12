@@ -1,0 +1,226 @@
+export interface BrigadistaFuncionItem {
+  nombre: string;
+  funcion: string;
+}
+
+export const BRIGADISTAS_FUNCIONES_DATA: BrigadistaFuncionItem[] = [
+  {
+    nombre: 'COORDINADOR GENERAL',
+    funcion: [
+      'FUNCIONES DEL TITULAR O COORDINADOR GENERAL',
+      '',
+      'ANTES',
+      '• Participar en la elaboración del Programa Interno de Protección Civil y conocerlo perfectamente.',
+      '• Ordenar la elaboración del diagnóstico del inmueble y su entorno.',
+      '• Convocar y presidir las juntas ordinarias del comité interno.',
+      '• Nombrar o destituir a los jefes de piso o área y jefes de brigada.',
+      '• Vigilar que todas las brigadas estén en activo.',
+      '• Mantener y mejorar el desempeño de las brigadas por medio de la capacitación constante, teórica y práctica.',
+      '• Hacer recorridos cuantas veces lo crea necesario para constatar el buen funcionamiento de las instalaciones.',
+      '• Programar y dirigir los simulacros.',
+      '',
+      'DURANTE',
+      '• Asumir el mando general en la emergencia con base al plan general elaborado.',
+      '• Evaluar la situación prevaleciente y determinar si es necesario evacuar o realizar un repliegue en el inmueble.',
+      '• Pedir el informe al jefe del edificio, piso o área, así como a los jefes de brigada sobre la situación del inmueble y de las personas.',
+      '• Tener facultades para revocar las órdenes cuando lo crea conveniente.',
+      '• Ser el único facultado para solicitar ayuda del exterior.',
+      '• A la llegada de los servicios de emergencia, decidir qué personal entra en acción.',
+      '• Mantener comunicación constante con los jefes de piso o área, así como con los jefes de brigadas para conocer el estado de la emergencia.',
+      '• Ser el único autorizado para dar información a las autoridades y a los medios de comunicación.',
+      '',
+      'DESPUÉS',
+      '• Verificar personalmente que la emergencia fue controlada totalmente.',
+      '• Una vez evaluados los daños, dar la orden de regreso al inmueble o la suspensión de actividades total o parcial según el caso.',
+      '• Proceder a dispersar en orden al personal en caso de que el inmueble quede dañado, dando indicaciones de cómo podrán estar enlazados para la continuación de las labores.',
+      '• Recibir el informe de heridos, desaparecidos y fallecidos.',
+      '• Vigilar que una vez terminada la emergencia se proceda a la rehabilitación de las áreas dañadas.'
+    ].join('\n')
+  },
+  {
+    nombre: 'JEFE DE EDIFICIO',
+    funcion: [
+      'JEFE DE EDIFICIO',
+      '',
+      '• Identificar los riesgos a los que está expuesto el inmueble.',
+      '• Implementar la señalización de Protección Civil en todo el inmueble.',
+      '• Vigilar que se elaboren los planos del inmueble necesarios para identificar la ubicación y características del mismo.',
+      '• Conocer perfectamente el Programa Interno de Protección Civil.',
+      '• Evaluar los ejercicios de simulacro.',
+      '• Detectar desviaciones con respecto al diseño, organización y operación del simulacro durante su realización.',
+      '• Establecer el puesto de coordinación durante el desarrollo de los simulacros o ante la presencia de un alto riesgo, emergencia, siniestro o desastre.',
+      '• Elaborar el informe relativo a la ejecución del simulacro con base en el reporte de los jefes de piso y de los evaluadores.',
+      '• Auxiliar en todo al titular o coordinador general, vigilando el fiel cumplimiento de las órdenes que emita.',
+      '• No dar información al exterior si no es con autorización del coordinador general.',
+      '• Representar al coordinador general en todas las actividades inherentes de la seguridad.',
+      '• Asumir el mando de las acciones en caso de una emergencia en ausencia del titular o coordinador general.',
+      '• Coordinar la actuación de los jefes de piso o área, así como de los jefes de brigada.'
+    ].join('\n')
+  },
+  {
+    nombre: 'JEFE DE PISO O ÁREA',
+    funcion: [
+      'JEFE DE PISO O DE ÁREA',
+      '',
+      '• Realizar la evaluación inicial de la situación.',
+      '• Emitir la señal de alarma.',
+      '• Levantar el censo de población de su piso o área.',
+      '• Coordinar las acciones de repliegue y/o evacuación del piso o área que le corresponda.',
+      '• Tomar alternativas de solución en caso de presentarse alguna complicación o situación no prevista en el plan.',
+      '• Vigilar que siempre estén libres de obstáculos las rutas de evacuación y abiertas las puertas del piso o área que le corresponda.',
+      '• Tener a la mano la relación de los ocupantes de su piso o área, altavoz, lámpara de pilas, radio portátil y silbato.',
+      '• Verificar el total desalojo de su área.',
+      '• Revisar el censo de población levantado en el punto de reunión, reportando al Coordinador General los ausentes y las causas, si las conoce.',
+      '• Mantener el orden de los evacuados de su piso o área en las zonas de menor riesgo.',
+      '• Informar al Jefe de Edificio sobre el desarrollo de las acciones realizadas en su área.'
+    ].join('\n')
+  },
+  {
+    nombre: 'BRIGADISTA DE EVACUACIÓN',
+    funcion: [
+      'BRIGADA DE EVACUACIÓN',
+      '',
+      'ANTES',
+      '• Hacer un levantamiento del plano general del inmueble.',
+      '• Establecer su catálogo de riesgos de origen natural o antrópico.',
+      '• Localizar las zonas de mayor y menor peligrosidad, así como las rutas más viables de evacuación, puntos de reunión, extintores, botiquines, hidrantes, etcétera.',
+      '• Implementar, colocar y mantener en buen estado la señalización del inmueble y elaborar los planos guía conforme a la NOM-003-SEGOB-2011.',
+      '• Contar con un censo actualizado y permanente de la población del inmueble.',
+      '• Observar y dar parte de todo lo que se considere un peligro a corto, mediano y largo plazo.',
+      '• Delimitar las zonas de seguridad y puntos de reunión.',
+      '• Detectar llaves de gas y controles eléctricos, determinando quién los operará en caso de emergencia.',
+      '• Proteger en forma permanente cristales de ventanas, lámparas, armarios y objetos colgantes.',
+      '• Observar que los accesos y salidas estén despejados de cualquier obstáculo.',
+      '• Promover la instalación de salidas y escaleras de emergencia y establecer una señal sonora de alarma.',
+      '• Elaborar un inventario de recursos humanos y materiales para enfrentar una emergencia.',
+      '• Aleccionar a la población del inmueble con participación en simulacros y promover distintivos de brigada (brazaletes, chalecos, gafetes, etc.).',
+      '',
+      'DURANTE',
+      '• Dar la señal de evacuación de las instalaciones conforme a las instrucciones del Coordinador General.',
+      '• En el momento del fenómeno físico, cerrar llaves de gas y cortar la energía eléctrica.',
+      '• Coordinar las acciones de repliegue cuando sea necesario.',
+      '• Ser guías y retaguardias en ejercicios de simulacro y durante un alto riesgo, emergencia, siniestro o desastre.',
+      '• Levantar un censo de la población que se encuentra en el punto de reunión.',
+      '• Sensibilizar al personal en situaciones críticas y controlar el impacto psicológico.',
+      '• Cuidar que ninguna persona abandone la zona de seguridad sin autorización.',
+      '',
+      'DESPUÉS',
+      '• Pasado el siniestro, recorrer junto con el coordinador general el inmueble para conocer su estado físico.',
+      '• Reunir a todo el personal para informar de forma veraz y concisa el suceso acaecido y el estado del inmueble.',
+      '• Coordinar el regreso del personal a las instalaciones cuando ya no exista peligro.'
+    ].join('\n')
+  },
+  {
+    nombre: 'BRIGADISTA DE PRIMEROS AUXILIOS',
+    funcion: [
+      'BRIGADA DE PRIMEROS AUXILIOS',
+      '',
+      'ANTES',
+      '• Recibir capacitación constante sobre primeros auxilios por personas especializadas para salvar vidas mientras llega la ayuda profesional.',
+      '• Realizar prácticas continuas de traslado de heridos, atención, vendajes, reanimación cardiopulmonar (RCP), etc.',
+      '• Participar en pláticas que concienticen sobre la responsabilidad de conservar la vida humana.',
+      '• Mantener uno o varios botiquines equipados en lugares accesibles y seguros, verificando la caducidad de los insumos.',
+      '',
+      'DURANTE',
+      '• Conservar la calma y transmitirla a toda la población del inmueble.',
+      '• Instalar un puesto de socorro en el punto de reunión para atender a los lesionados.',
+      '• Establecer la zona de triage (clasificación de lesionados).',
+      '• Atender a los lesionados de acuerdo con los conocimientos adquiridos en la capacitación previa para mantenerlos con vida y evitar un daño mayor en tanto llega la ayuda médica especializada.',
+      '• Controlar el estrés del lesionado y hacer entrega formal de los pacientes a los cuerpos de auxilio externos.',
+      '• Elaborar un reporte del número de lesionados (nombre, sexo, edad, lugar donde se encontró, tipo de lesión y hospital de traslado).',
+      '',
+      'DESPUÉS',
+      '• Dar seguimiento al estado de salud de los lesionados.',
+      '• Realizar el inventario de los equipos que requerirán mantenimiento y del material de curación utilizado para su reposición inmediata.',
+      '• Informar continuamente al coordinador general sobre este seguimiento.'
+    ].join('\n')
+  },
+  {
+    nombre: 'BRIGADISTA DE PREVENCIÓN Y COMBATE DE INCENDIOS',
+    funcion: [
+      'BRIGADA DE PREVENCIÓN Y COMBATE DE INCENDIOS',
+      '',
+      'ANTES',
+      '• Conocer el tipo de riesgos a los que se enfrenta el inmueble (incendios, derrames, fugas, etc.).',
+      '• Vigilar las áreas de mayor riesgo (bodega de archivo, papelería, áreas con productos químicos, cocinas, tableros e instalaciones eléctricas, etc.).',
+      '• Evitar sobrecarga de líneas eléctricas o acumulación de material inflamable y combustible.',
+      '• Capacitarse periódicamente en técnicas de prevención y combate de incendios.',
+      '• Verificar que las instalaciones eléctricas y de gas reciban mantenimiento preventivo y correctivo permanente.',
+      '• Supervisar el mantenimiento, presión y vigencia de extintores e hidrantes, evitando que queden obstruidos.',
+      '',
+      'DURANTE (Primera intervención)',
+      '• Combatir el incendio incipiente de acuerdo con los conocimientos adquiridos y el agente extintor adecuado.',
+      '• Coordinarse con las demás brigadas para el rescate de posibles lesionados.',
+      '• Dar informe al coordinador general de las acciones realizadas y por realizar durante el incendio.',
+      '• En caso de que el fuego se extienda, activar la evacuación y dar paso a la brigada de segunda intervención o bomberos.',
+      '• Solicitar ayuda al exterior si la capacidad de respuesta ha sido rebasada.',
+      '',
+      'DESPUÉS',
+      '• Cerciorarse de que el fuego haya quedado totalmente sofocado y sin riesgo de reignición.',
+      '• Revisar conjuntamente con la brigada de evacuación las instalaciones afectadas.',
+      '• Elaborar un informe del motivo del incendio, extintores utilizados (para recarga inmediata) y daños ocasionados.'
+    ].join('\n')
+  },
+  {
+    nombre: 'BRIGADISTA DE BÚSQUEDA Y RESCATE',
+    funcion: [
+      'BRIGADA DE BÚSQUEDA Y RESCATE',
+      '',
+      'ANTES',
+      '• Conocer detalladamente los planos del inmueble, cuartos cerrados, bodegas, sanitarios, escaleras y rutas alternas.',
+      '• Contar con equipo básico de localización y apoyo (linternas, cascos, guantes, cuerdas, silbatos y camillas).',
+      '• Capacitarse en técnicas de búsqueda sistemática, rescate básico y movilización segura de víctimas.',
+      '',
+      'DURANTE',
+      '• Ingresar únicamente si las condiciones estructurales y de seguridad lo permiten, siempre en binas y con equipo de protección.',
+      '• Realizar la búsqueda y localización de personas atrapadas o rezagadas conforme al censo reportado en el punto de reunión.',
+      '• Trasladar a las personas localizadas hacia la zona segura o puesto de socorro para su valoración por Primeros Auxilios.',
+      '• Mantener comunicación constante con el Coordinador General sobre áreas revisadas y hallazgos.',
+      '',
+      'DESPUÉS',
+      '• Verificar que ninguna persona haya permanecido en el interior del inmueble antes de entregar el edificio.',
+      '• Revisar y reponer el equipo utilizado en las maniobras de búsqueda y rescate.',
+      '• Entregar el reporte final de áreas inspeccionadas al Coordinador General.'
+    ].join('\n')
+  },
+  {
+    nombre: 'BRIGADISTA DE COMUNICACIÓN',
+    funcion: [
+      'BRIGADA DE COMUNICACIÓN',
+      '',
+      'ANTES',
+      '• Mantener actualizado el directorio de emergencias (911, Bomberos, Cruz Roja, Protección Civil, hospitales y contactos internos).',
+      '• Verificar el funcionamiento de radios, teléfonos, altavoces, alarmas y medios de comunicación de respaldo.',
+      '• Difundir entre todo el personal los números de emergencia y el código de alertas del establecimiento.',
+      '',
+      'DURANTE',
+      '• Realizar las llamadas de auxilio a los cuerpos de emergencia externos por instrucción del Coordinador General.',
+      '• Emitir avisos claros y precisos para mantener informada a la población en los puntos de reunión y evitar rumores o pánico.',
+      '• Servir de enlace entre el Coordinador General, los jefes de brigada y las autoridades que arriben al sitio.',
+      '',
+      'DESPUÉS',
+      '• Registrar la bitácora cronológica de llamadas, tiempos de respuesta y arribo de los servicios de emergencia.',
+      '• Colaborar en la notificación de reanudación o suspensión de actividades conforme a las indicaciones del Coordinador General.'
+    ].join('\n')
+  },
+  {
+    nombre: 'MULTIBRIGADA (BRIGADA MULTIFUNCIONAL)',
+    funcion: [
+      'MULTIBRIGADA / BRIGADA MULTIFUNCIONAL',
+      '',
+      'ANTES',
+      '• Capacitarse de manera integral en evacuación, primeros auxilios básicos, prevención y combate de incendios, y búsqueda y rescate.',
+      '• Participar en inspecciones preventivas de señalización, extintores, botiquines, rutas de evacuación y salidas de emergencia.',
+      '• Colaborar activamente en los simulacros programados asumiendo el rol operativo asignado.',
+      '',
+      'DURANTE',
+      '• Actuar de forma coordinada bajo el mando del Jefe de Brigada Multifuncional o Coordinador General, atendiendo la prioridad de la emergencia (evacuar, controlar conato de incendio o brindar primeros auxilios).',
+      '• Guiar a clientes, visitantes y personal hacia las zonas seguras o puntos de reunión.',
+      '• Realizar el conteo en el punto de reunión y activar los servicios de emergencia externos (911) cuando sea necesario.',
+      '',
+      'DESPUÉS',
+      '• Apoyar en la revisión general del establecimiento una vez controlado el evento.',
+      '• Reportar insumos utilizados (extintores, material de curación) y observaciones para la mejora continua del PIPC.'
+    ].join('\n')
+  }
+];

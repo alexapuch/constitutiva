@@ -13,6 +13,7 @@ import {
   drawInstitutionalCover
 } from './pipcDesignThemes';
 import { FIRMA_JORGE_BASE64 } from './firmaJorge';
+import { BRIGADISTAS_FUNCIONES_DATA } from './pipcBrigadistasData';
 import { sortEmployees } from './employees';
 import { generateConstitutivaPDF } from './generateConstitutivaPDF';
 import { generateSimulacroPDF } from './generateSimulacroPDF';
@@ -1548,6 +1549,74 @@ export async function generatePIPCPDF(
       sectionPages.actaConstitutiva = currentPageNum + 1;
     }
 
+    if (isInstitutional) {
+      report('Integrando Funciones de Brigadistas...', 40);
+      sectionPages.funcionesBrigadistas = addFramedPage('SUBPROGRAMA DE PREVENCIÓN / ORGANIZACIÓN');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(168, 31, 43);
+      doc.text('ORGANIZACIÓN DE LA UIPC', 13, 24.5);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(18);
+      doc.setTextColor(19, 41, 73);
+      doc.text('Funciones de brigadistas', 13, 32);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.28);
+      doc.line(13, 35.2, pageW - 13, 35.2);
+
+      autoTable(doc, {
+        startY: 39,
+        head: [['NOMBRE', 'FUNCIÓN']],
+        body: BRIGADISTAS_FUNCIONES_DATA.map((b) => [b.nombre, b.funcion]),
+        theme: 'grid',
+        rowPageBreak: 'avoid',
+        margin: { left: 13, right: 13, top: 24, bottom: 20 },
+        willDrawPage: (data) => {
+          if (data.pageNumber > 1) {
+            currentPageNum = doc.getNumberOfPages();
+            applyBlankFrameToCurrentPage('SUBPROGRAMA DE PREVENCIÓN / ORGANIZACIÓN');
+          }
+        },
+        headStyles: {
+          fillColor: [19, 41, 73],
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          halign: 'center',
+          fontSize: 8.5,
+          cellPadding: 2.4,
+          lineColor: [203, 213, 225],
+          lineWidth: 0.25
+        },
+        bodyStyles: {
+          font: 'helvetica',
+          fontSize: 7.2,
+          textColor: [22, 30, 46],
+          fillColor: [255, 255, 255],
+          valign: 'top',
+          cellPadding: { top: 2.6, bottom: 2.6, left: 3.2, right: 3.2 },
+          lineColor: [203, 213, 225],
+          lineWidth: 0.25
+        },
+        columnStyles: {
+          0: {
+            cellWidth: 42,
+            fontStyle: 'bold',
+            textColor: [19, 41, 73],
+            fillColor: [239, 244, 248],
+            halign: 'left',
+            fontSize: 7.5
+          },
+          1: {
+            cellWidth: pageW - 26 - 42,
+            fillColor: [255, 255, 255],
+            halign: 'left'
+          }
+        }
+      });
+    }
+
     // =========================================================================
     // PÁGINA 14 (ref): IDENTIFICACIÓN DE AGENTES PERTURBADORES (con Nombre Comercial dinámico)
     // =========================================================================
@@ -2799,6 +2868,9 @@ export async function generatePIPCPDF(
       { label: 'CROQUIS RIESGOS CIRCUNDANTES', page: sectionPages.croquisRiesgosCircundantes },
       { label: 'SUBPROGRAMA DE PREVENCIÓN:', page: sectionPages.subprogramaPrevencion },
       { label: 'ACTA CONSTITUTIVA', page: sectionPages.actaConstitutiva },
+      ...(isInstitutional
+        ? [{ label: 'FUNCIONES DE BRIGADISTAS', page: sectionPages.funcionesBrigadistas }]
+        : []),
       { label: 'IDENTIFICACIÓN DE AGENTES PERTURBADORES', page: sectionPages.identificacionAgentes },
       { label: 'RIESGOS-AGENTES PERTURBADORES EXTERNOS', page: sectionPages.riesgosAgentesExternos },
       { label: 'ANÁLISIS DE RIESGO', page: sectionPages.analisisRiesgo },
@@ -2880,7 +2952,7 @@ export async function generatePIPCPDF(
         doc.setTextColor(0, 0, 0);
       }
 
-      idxY += isInstitutional ? 4.45 : 4.78;
+      idxY += isInstitutional ? 4.35 : 4.78;
     });
 
     // =========================================================================
