@@ -28,6 +28,7 @@ export type PIPCInstitutionalSectionId =
 
 export const PIPC_INSTITUCIONAL_SECTIONS_PDF_URL = '/pipc-institucional-secciones.pdf';
 export const PIPC_INSTITUCIONAL_ATLAS_PDF_URL = '/pipc-institucional-atlas.pdf';
+export const PIPC_INSTITUCIONAL_SENALIZACION_V2_PDF_URL = '/pipc-institucional-senalizacion-v2.pdf';
 
 /**
  * Mapa 1-based de las 22 secciones técnicas actualizadas dentro de

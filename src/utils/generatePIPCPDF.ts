@@ -11,6 +11,7 @@ import {
   PIPC_DESIGN_THEMES,
   PIPC_INSTITUCIONAL_SECTIONS_PDF_URL,
   PIPC_INSTITUCIONAL_ATLAS_PDF_URL,
+  PIPC_INSTITUCIONAL_SENALIZACION_V2_PDF_URL,
   PIPC_INSTITUCIONAL_SECTION_PAGE_MAP,
   drawInstitutionalChrome,
   drawInstitutionalCover
@@ -338,31 +339,45 @@ export async function generatePIPCPDF(
   let templatePdf: any = null;
   let institutionalSectionsBuffer: ArrayBuffer | null = null;
   let institutionalAtlasBuffer: ArrayBuffer | null = null;
+  let institutionalSenalizacionV2Buffer: ArrayBuffer | null = null;
 
   try {
     report('Cargando plantilla base del PIPC...', 5);
 
-    const [loadedTemplatePdf, loadedInstBuf, loadedAtlasBuf, preloadedLogoImg, preloadedWmImg] =
-      await Promise.all([
-        loadPdfDocument('/pipc-2026-template.pdf'),
-        isInstitutional
-          ? fetch(PIPC_INSTITUCIONAL_SECTIONS_PDF_URL).then((r) => {
-              if (!r.ok) throw new Error(`No se pudo cargar ${PIPC_INSTITUCIONAL_SECTIONS_PDF_URL}`);
-              return r.arrayBuffer();
-            })
-          : Promise.resolve(null),
-        isInstitutional
-          ? fetch(PIPC_INSTITUCIONAL_ATLAS_PDF_URL).then((r) => {
-              if (!r.ok) throw new Error(`No se pudo cargar ${PIPC_INSTITUCIONAL_ATLAS_PDF_URL}`);
-              return r.arrayBuffer();
-            })
-          : Promise.resolve(null),
-        isInstitutional ? loadCrossOriginImage('/seprisa-logo.png') : Promise.resolve(null),
-        isInstitutional ? loadCrossOriginImage('/seprisa-watermark.png') : Promise.resolve(null)
-      ]);
+    const [
+      loadedTemplatePdf,
+      loadedInstBuf,
+      loadedAtlasBuf,
+      loadedSenalV2Buf,
+      preloadedLogoImg,
+      preloadedWmImg
+    ] = await Promise.all([
+      loadPdfDocument('/pipc-2026-template.pdf'),
+      isInstitutional
+        ? fetch(PIPC_INSTITUCIONAL_SECTIONS_PDF_URL).then((r) => {
+            if (!r.ok) throw new Error(`No se pudo cargar ${PIPC_INSTITUCIONAL_SECTIONS_PDF_URL}`);
+            return r.arrayBuffer();
+          })
+        : Promise.resolve(null),
+      isInstitutional
+        ? fetch(PIPC_INSTITUCIONAL_ATLAS_PDF_URL).then((r) => {
+            if (!r.ok) throw new Error(`No se pudo cargar ${PIPC_INSTITUCIONAL_ATLAS_PDF_URL}`);
+            return r.arrayBuffer();
+          })
+        : Promise.resolve(null),
+      isInstitutional
+        ? fetch(PIPC_INSTITUCIONAL_SENALIZACION_V2_PDF_URL).then((r) => {
+            if (!r.ok) throw new Error(`No se pudo cargar ${PIPC_INSTITUCIONAL_SENALIZACION_V2_PDF_URL}`);
+            return r.arrayBuffer();
+          })
+        : Promise.resolve(null),
+      isInstitutional ? loadCrossOriginImage('/seprisa-logo.png') : Promise.resolve(null),
+      isInstitutional ? loadCrossOriginImage('/seprisa-watermark.png') : Promise.resolve(null)
+    ]);
     templatePdf = loadedTemplatePdf;
     institutionalSectionsBuffer = loadedInstBuf;
     institutionalAtlasBuffer = loadedAtlasBuf;
+    institutionalSenalizacionV2Buffer = loadedSenalV2Buf;
 
     let blankFrameDataUrl = '';
     let seprisaLogoDataUrl: string | null = null;
@@ -437,7 +452,7 @@ export async function generatePIPCPDF(
 
     const institutionalVectorOverlays: {
       targetPageNum: number;
-      source: 'sections' | 'atlas';
+      source: 'sections' | 'atlas' | 'senalizacion_v2';
       srcPageIndex: number;
     }[] = [];
 
@@ -2263,10 +2278,27 @@ export async function generatePIPCPDF(
         'senalizacion_formas',
         'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD'
       );
-      sectionPages.rutasEvacuacion = await addInstitutionalSectionPage(
-        'senalizacion_rutas',
-        'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD'
-      );
+      if (institutionalSenalizacionV2Buffer) {
+        sectionPages.rutasEvacuacion = addFramedPage('SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
+        institutionalVectorOverlays.push({
+          targetPageNum: sectionPages.rutasEvacuacion,
+          source: 'senalizacion_v2',
+          srcPageIndex: 0
+        });
+        sectionPages.senalizacionComplementaria = addFramedPage(
+          'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD'
+        );
+        institutionalVectorOverlays.push({
+          targetPageNum: sectionPages.senalizacionComplementaria,
+          source: 'senalizacion_v2',
+          srcPageIndex: 1
+        });
+      } else {
+        sectionPages.rutasEvacuacion = await addInstitutionalSectionPage(
+          'senalizacion_rutas',
+          'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD'
+        );
+      }
     } else {
       sectionPages.directorioEmergencias = await addStaticTemplatePage(48, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
       sectionPages.senalizacion = await addStaticTemplatePage(49, 'SUBPROGRAMA DE PREVENCIÓN / RECURSOS Y SEGURIDAD');
@@ -2949,6 +2981,15 @@ export async function generatePIPCPDF(
       { label: 'FORMAS GEOMÉTRICAS PARA SEÑALES DE SEGURIDAD E HIGIENE Y SU SIGNIFICADO', page: sectionPages.formasGeometricas, indent: 4 },
       { label: 'PUNTOS DE REUNIÓN O ZONAS SEGURAS', page: sectionPages.formasGeometricas, indent: 4 },
       { label: 'RUTAS DE EVACUACIÓN Y SALIDAS DE EMERGENCIA', page: sectionPages.rutasEvacuacion, indent: 4 },
+      ...(isInstitutional && sectionPages.senalizacionComplementaria
+        ? [
+            {
+              label: 'SEÑALIZACIÓN COMPLEMENTARIA DE SEGURIDAD',
+              page: sectionPages.senalizacionComplementaria,
+              indent: 4
+            }
+          ]
+        : []),
       { label: 'INVENTARIO SEÑALÉTICAS Y EQUIPOS DE EMERGENCIA', page: sectionPages.inventarioSenaleticas },
       { label: 'CALENDARIO DE ACTIVIDADES', page: sectionPages.calendarioActividades },
       { label: 'MANTENIMIENTO PREVENTIVO Y CORRECTIVO DEL INMUEBLE', page: sectionPages.mantenimientoPreventivo },
@@ -3021,7 +3062,7 @@ export async function generatePIPCPDF(
         doc.link(xStart, idxY - 3.2, idxRight - xStart, 4.1, { pageNumber: item.page });
       }
 
-      idxY += isInstitutional ? 4.35 : 4.78;
+      idxY += isInstitutional ? 4.25 : 4.78;
     });
 
     // =========================================================================
@@ -3064,7 +3105,10 @@ export async function generatePIPCPDF(
       const jsPdfBytes = new Uint8Array(doc.output('arraybuffer'));
       let finalPdfBytes: Uint8Array = jsPdfBytes;
 
-      if (institutionalVectorOverlays.length > 0 && (institutionalSectionsBuffer || institutionalAtlasBuffer)) {
+      if (
+        institutionalVectorOverlays.length > 0 &&
+        (institutionalSectionsBuffer || institutionalAtlasBuffer || institutionalSenalizacionV2Buffer)
+      ) {
         const outDoc = await PDFDocument.load(jsPdfBytes);
         const sectionsSrcDoc = institutionalSectionsBuffer
           ? await PDFDocument.load(institutionalSectionsBuffer)
@@ -3072,13 +3116,22 @@ export async function generatePIPCPDF(
         const atlasSrcDoc = institutionalAtlasBuffer
           ? await PDFDocument.load(institutionalAtlasBuffer)
           : null;
+        const senalV2SrcDoc = institutionalSenalizacionV2Buffer
+          ? await PDFDocument.load(institutionalSenalizacionV2Buffer)
+          : null;
 
         for (const overlay of institutionalVectorOverlays) {
-          const activeSrc = overlay.source === 'atlas' ? atlasSrcDoc : sectionsSrcDoc;
+          const activeSrc =
+            overlay.source === 'atlas'
+              ? atlasSrcDoc
+              : overlay.source === 'senalizacion_v2'
+                ? senalV2SrcDoc
+                : sectionsSrcDoc;
           if (!activeSrc) continue;
           const srcPage = activeSrc.getPage(overlay.srcPageIndex);
           const { width: sw, height: sh } = srcPage.getSize();
           const isAtlas = overlay.source === 'atlas';
+          const isSenalV2 = overlay.source === 'senalizacion_v2';
           const embedded = await outDoc.embedPage(
             srcPage,
             isAtlas
@@ -3088,18 +3141,25 @@ export async function generatePIPCPDF(
                   right: sw * 0.96,
                   top: sh - 60
                 }
-              : {
-                  left: sw * 0.035,
-                  bottom: sh * 0.10,
-                  right: sw * 0.965,
-                  top: sh * 0.885
-                }
+              : isSenalV2
+                ? {
+                    left: sw * 0.04,
+                    bottom: 46,
+                    right: sw * 0.96,
+                    top: sh - 58
+                  }
+                : {
+                    left: sw * 0.035,
+                    bottom: sh * 0.10,
+                    right: sw * 0.965,
+                    top: sh * 0.885
+                  }
           );
 
           const targetPage = outDoc.getPage(overlay.targetPageNum - 1);
           const { width: pw, height: ph } = targetPage.getSize();
-          const availW = isAtlas ? pw - 44 : pw - 52;
-          const availH = isAtlas ? ph - 102 : ph - 106;
+          const availW = isAtlas || isSenalV2 ? pw - 44 : pw - 52;
+          const availH = isAtlas || isSenalV2 ? ph - 102 : ph - 106;
           const s = Math.min(availW / embedded.width, availH / embedded.height);
           const drawW = embedded.width * s;
           const drawH = embedded.height * s;
