@@ -20,6 +20,7 @@ import {
   BotiquinRecord,
   BotiquinesSectionData,
   createEmptyBotiquinRecord,
+  createInitialBotiquinMaterials,
   getBotiquinReviewSummary
 } from '../../utils/pipcBotiquines';
 
@@ -98,13 +99,31 @@ export default function PIPCBotiquinesPanel({
     const nextMats = target.materials.map((m) => {
       if (m.id !== matId) return m;
       const merged = { ...m, ...patch };
-      // Regla: si se borra cantidad y estaba disponible sin dato, sugerir pendiente
-      if (patch.quantity !== undefined && patch.quantity.trim() === '' && m.status === 'disponible') {
-        merged.status = 'pendiente';
+      // Si se escribe una cantidad -> Disponible automáticamente; si queda vacío -> No aplica
+      if (patch.quantity !== undefined) {
+        merged.status = patch.quantity.trim() === '' ? 'no_aplica' : 'disponible';
       }
       return merged;
     });
     updateItem(botId, { materials: nextMats });
+  };
+
+  const handleClearAllMaterials = () => {
+    if (!selectedRecord) return;
+    const cleared = selectedRecord.materials.map((m) => ({
+      ...m,
+      quantity: '',
+      status: 'no_aplica' as BotiquinMaterialStatus,
+      observations: ''
+    }));
+    updateItem(selectedRecord.id, { materials: cleared });
+  };
+
+  const handlePrefillStandardMaterials = () => {
+    if (!selectedRecord) return;
+    updateItem(selectedRecord.id, {
+      materials: createInitialBotiquinMaterials(selectedRecord.category)
+    });
   };
 
   const handleAddCustomMaterial = () => {
@@ -114,7 +133,7 @@ export default function PIPCBotiquinesPanel({
       name: newMatName.trim(),
       quantity: '',
       unit: newMatUnit.trim() || 'Piezas',
-      status: 'pendiente',
+      status: 'no_aplica',
       mainUse: newMatUse.trim() || 'Atención de primeros auxilios',
       observations: '',
       isCustom: true
@@ -429,10 +448,28 @@ export default function PIPCBotiquinesPanel({
                   Cad/Det: {summary.caducado + summary.deteriorado}
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                  Pend: {summary.pendiente}
+                  N/A: {summary.no_aplica}
                 </span>
               </div>
             )}
+          </div>
+
+          {/* Botones rápidos de limpieza y prellenado */}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={handlePrefillStandardMaterials}
+              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-[#132949] dark:text-blue-200 text-xs font-bold transition-colors"
+            >
+              Prellenar estándar
+            </button>
+            <button
+              type="button"
+              onClick={handleClearAllMaterials}
+              className="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-[#A81F2B] dark:text-red-300 border border-red-200 dark:border-red-800 text-xs font-bold transition-colors"
+            >
+              Limpiar todo
+            </button>
           </div>
 
           {/* Fotografía opcional + Copiar / Aplicar */}

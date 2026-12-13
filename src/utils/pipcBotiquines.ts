@@ -54,34 +54,38 @@ export const BOTIQUIN_INITIAL_CATALOG: {
   name: string;
   unit: string;
   mainUse: string;
+  defaultFijo: string;
+  defaultPortatil: string;
 }[] = [
-  { name: 'Guantes de nitrilo desechables', unit: 'Pares', mainUse: 'Protección frente a fluidos' },
-  { name: 'Gasas estériles de 10 × 10 cm', unit: 'Piezas', mainUse: 'Cubrir heridas y ejercer presión' },
-  { name: 'Apósitos estériles absorbentes', unit: 'Piezas', mainUse: 'Control de sangrado' },
-  { name: 'Apósitos no adherentes', unit: 'Piezas', mainUse: 'Protección de lesiones superficiales' },
-  { name: 'Vendas de gasa de varios anchos', unit: 'Rollos', mainUse: 'Sujeción de apósitos' },
-  { name: 'Vendas elásticas', unit: 'Rollos', mainUse: 'Soporte según capacitación' },
-  { name: 'Vendas triangulares', unit: 'Piezas', mainUse: 'Cabestrillo y soporte' },
-  { name: 'Curitas de tamaños variados', unit: 'Piezas', mainUse: 'Heridas menores' },
-  { name: 'Cinta adhesiva médica', unit: 'Rollos', mainUse: 'Fijación de material' },
-  { name: 'Solución salina estéril', unit: 'Frasco', mainUse: 'Irrigación de heridas menores' },
-  { name: 'Tijeras de punta roma', unit: 'Pieza', mainUse: 'Corte de material de curación' },
-  { name: 'Pinzas', unit: 'Pieza', mainUse: 'Manejo de material de curación' },
-  { name: 'Barrera facial para RCP', unit: 'Pieza', mainUse: 'Ventilación por personal capacitado' },
-  { name: 'Compresas frías instantáneas', unit: 'Piezas', mainUse: 'Lesiones leves' },
-  { name: 'Manta térmica', unit: 'Pieza', mainUse: 'Protección térmica' },
-  { name: 'Bolsas para desechos', unit: 'Piezas', mainUse: 'Manejo de residuos' },
-  { name: 'Gel para higiene de manos', unit: 'Frasco', mainUse: 'Higiene de manos' },
-  { name: 'Guía de primeros auxilios', unit: 'Pieza', mainUse: 'Consulta rápida' }
+  { name: 'Guantes de nitrilo desechables', unit: 'Pares', mainUse: 'Protección frente a fluidos', defaultFijo: '4', defaultPortatil: '2' },
+  { name: 'Gasas estériles de 10 × 10 cm', unit: 'Piezas', mainUse: 'Cubrir heridas y ejercer presión', defaultFijo: '10', defaultPortatil: '5' },
+  { name: 'Apósitos estériles absorbentes', unit: 'Piezas', mainUse: 'Control de sangrado', defaultFijo: '4', defaultPortatil: '2' },
+  { name: 'Apósitos no adherentes', unit: 'Piezas', mainUse: 'Protección de lesiones superficiales', defaultFijo: '4', defaultPortatil: '2' },
+  { name: 'Vendas de gasa de varios anchos', unit: 'Rollos', mainUse: 'Sujeción de apósitos', defaultFijo: '4', defaultPortatil: '2' },
+  { name: 'Vendas elásticas', unit: 'Rollos', mainUse: 'Soporte según capacitación', defaultFijo: '2', defaultPortatil: '1' },
+  { name: 'Vendas triangulares', unit: 'Piezas', mainUse: 'Cabestrillo y soporte', defaultFijo: '2', defaultPortatil: '1' },
+  { name: 'Curitas de tamaños variados', unit: 'Piezas', mainUse: 'Heridas menores', defaultFijo: '20', defaultPortatil: '10' },
+  { name: 'Cinta adhesiva médica', unit: 'Rollos', mainUse: 'Fijación de material', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Solución salina estéril', unit: 'Frasco', mainUse: 'Irrigación de heridas menores', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Tijeras de punta roma', unit: 'Pieza', mainUse: 'Corte de material de curación', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Pinzas', unit: 'Pieza', mainUse: 'Manejo de material de curación', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Barrera facial para RCP', unit: 'Pieza', mainUse: 'Ventilación por personal capacitado', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Compresas frías instantáneas', unit: 'Piezas', mainUse: 'Lesiones leves', defaultFijo: '2', defaultPortatil: '1' },
+  { name: 'Manta térmica', unit: 'Pieza', mainUse: 'Protección térmica', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Bolsas para desechos', unit: 'Piezas', mainUse: 'Manejo de residuos', defaultFijo: '2', defaultPortatil: '2' },
+  { name: 'Gel para higiene de manos', unit: 'Frasco', mainUse: 'Higiene de manos', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Guía de primeros auxilios', unit: 'Pieza', mainUse: 'Consulta rápida', defaultFijo: '1', defaultPortatil: '1' }
 ];
 
-export function createInitialBotiquinMaterials(): BotiquinMaterialItem[] {
+export function createInitialBotiquinMaterials(
+  category: BotiquinCategory = 'fijo'
+): BotiquinMaterialItem[] {
   return BOTIQUIN_INITIAL_CATALOG.map((item, idx) => ({
     id: `mat-${idx}-${Math.random().toString(36).slice(2, 7)}`,
     name: item.name,
-    quantity: '',
+    quantity: category === 'portatil' ? item.defaultPortatil : item.defaultFijo,
     unit: item.unit,
-    status: 'pendiente',
+    status: 'disponible',
     mainUse: item.mainUse,
     observations: '',
     isCustom: false
@@ -99,7 +103,7 @@ export function createEmptyBotiquinRecord(
     ubicacion,
     confirmed,
     reviewDate: '',
-    materials: createInitialBotiquinMaterials()
+    materials: createInitialBotiquinMaterials(category)
   };
 }
 
@@ -177,7 +181,7 @@ export function syncBotiquinesFromEvidencia(
         confirmed: !isSignalOnly,
         reviewDate: '',
         recoveredPhotoDataUrl: recoveredPhoto || undefined,
-        materials: createInitialBotiquinMaterials()
+        materials: createInitialBotiquinMaterials(isPortatil ? 'portatil' : 'fijo')
       });
     }
   }
