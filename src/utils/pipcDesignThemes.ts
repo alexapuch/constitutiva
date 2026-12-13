@@ -31,6 +31,20 @@ export const PIPC_INSTITUCIONAL_ATLAS_PDF_URL = '/pipc-institucional-atlas.pdf';
 export const PIPC_INSTITUCIONAL_SENALIZACION_V2_PDF_URL = '/pipc-institucional-senalizacion-v2.pdf';
 export const PIPC_INSTITUCIONAL_PRIMEROS_AUXILIOS_COMP_URL =
   '/pipc-institucional-primeros-auxilios-comp.pdf';
+export const PIPC_INSTITUCIONAL_INCENDIO_EVAC_V5_URL =
+  '/pipc-institucional-incendio-evacuacion-v5.pdf';
+
+/**
+ * Mapa 0-based de las 4 páginas actualizadas en V5 (incendio y evacuación).
+ */
+export const PIPC_INSTITUCIONAL_INCENDIO_EVAC_V5_MAP: Partial<
+  Record<PIPCInstitutionalSectionId, number>
+> = {
+  incendio_prevencion: 0,
+  incendio_infografia: 1,
+  evacuacion_recomendaciones: 2,
+  evacuacion_infografia: 3
+};
 
 /**
  * Mapa 1-based de las 22 secciones técnicas actualizadas dentro de

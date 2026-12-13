@@ -13,6 +13,8 @@ import {
   PIPC_INSTITUCIONAL_ATLAS_PDF_URL,
   PIPC_INSTITUCIONAL_SENALIZACION_V2_PDF_URL,
   PIPC_INSTITUCIONAL_PRIMEROS_AUXILIOS_COMP_URL,
+  PIPC_INSTITUCIONAL_INCENDIO_EVAC_V5_URL,
+  PIPC_INSTITUCIONAL_INCENDIO_EVAC_V5_MAP,
   PIPC_INSTITUCIONAL_SECTION_PAGE_MAP,
   drawInstitutionalChrome,
   drawInstitutionalCover
@@ -348,6 +350,7 @@ export async function generatePIPCPDF(
   let institutionalAtlasBuffer: ArrayBuffer | null = null;
   let institutionalSenalizacionV2Buffer: ArrayBuffer | null = null;
   let institutionalPrimerosAuxCompBuffer: ArrayBuffer | null = null;
+  let institutionalIncendioEvacV5Buffer: ArrayBuffer | null = null;
 
   try {
     report('Cargando plantilla base del PIPC...', 5);
@@ -358,6 +361,7 @@ export async function generatePIPCPDF(
       loadedAtlasBuf,
       loadedSenalV2Buf,
       loadedPrimerosAuxCompBuf,
+      loadedIncendioEvacV5Buf,
       preloadedLogoImg,
       preloadedWmImg,
       preloadedBotiquinSignImg
@@ -388,6 +392,13 @@ export async function generatePIPCPDF(
             return r.arrayBuffer();
           })
         : Promise.resolve(null),
+      isInstitutional
+        ? fetch(PIPC_INSTITUCIONAL_INCENDIO_EVAC_V5_URL).then((r) => {
+            if (!r.ok)
+              throw new Error(`No se pudo cargar ${PIPC_INSTITUCIONAL_INCENDIO_EVAC_V5_URL}`);
+            return r.arrayBuffer();
+          })
+        : Promise.resolve(null),
       isInstitutional ? loadCrossOriginImage('/seprisa-logo.png') : Promise.resolve(null),
       isInstitutional ? loadCrossOriginImage('/seprisa-watermark.png') : Promise.resolve(null),
       isInstitutional ? loadCrossOriginImage('/senales/botiquin.png') : Promise.resolve(null)
@@ -397,6 +408,7 @@ export async function generatePIPCPDF(
     institutionalAtlasBuffer = loadedAtlasBuf;
     institutionalSenalizacionV2Buffer = loadedSenalV2Buf;
     institutionalPrimerosAuxCompBuffer = loadedPrimerosAuxCompBuf;
+    institutionalIncendioEvacV5Buffer = loadedIncendioEvacV5Buf;
 
     let blankFrameDataUrl = '';
     let seprisaLogoDataUrl: string | null = null;
@@ -484,7 +496,7 @@ export async function generatePIPCPDF(
 
     const institutionalVectorOverlays: {
       targetPageNum: number;
-      source: 'sections' | 'atlas' | 'senalizacion_v2' | 'primeros_aux_comp';
+      source: 'sections' | 'atlas' | 'senalizacion_v2' | 'primeros_aux_comp' | 'incendio_evac_v5';
       srcPageIndex: number;
     }[] = [];
 
@@ -599,11 +611,23 @@ export async function generatePIPCPDF(
       return stampPreparedStaticTemplatePage(prepared, sectionKicker);
     };
 
-    // Helper para insertar una de las 22 secciones técnicas actualizadas como PDF 100% vectorial (pdf-lib)
+    // Helper para insertar una de las secciones técnicas actualizadas como PDF 100% vectorial (pdf-lib)
     const addInstitutionalSectionPage = async (
       sectionId: PIPCInstitutionalSectionId,
       sectionKicker: string
     ): Promise<number> => {
+      const v5Index = PIPC_INSTITUCIONAL_INCENDIO_EVAC_V5_MAP[sectionId];
+      if (v5Index !== undefined && isInstitutional && institutionalIncendioEvacV5Buffer) {
+        doc.addPage();
+        currentPageNum++;
+        applyBlankFrameToCurrentPage(sectionKicker);
+        institutionalVectorOverlays.push({
+          targetPageNum: currentPageNum,
+          source: 'incendio_evac_v5',
+          srcPageIndex: v5Index
+        });
+        return currentPageNum;
+      }
       if (!isInstitutional || !institutionalSectionsBuffer) {
         return currentPageNum;
       }
@@ -3210,7 +3234,8 @@ export async function generatePIPCPDF(
         (institutionalSectionsBuffer ||
           institutionalAtlasBuffer ||
           institutionalSenalizacionV2Buffer ||
-          institutionalPrimerosAuxCompBuffer)
+          institutionalPrimerosAuxCompBuffer ||
+          institutionalIncendioEvacV5Buffer)
       ) {
         const outDoc = await PDFDocument.load(jsPdfBytes);
         const sectionsSrcDoc = institutionalSectionsBuffer
@@ -3225,6 +3250,9 @@ export async function generatePIPCPDF(
         const primerosAuxCompSrcDoc = institutionalPrimerosAuxCompBuffer
           ? await PDFDocument.load(institutionalPrimerosAuxCompBuffer)
           : null;
+        const incendioEvacV5SrcDoc = institutionalIncendioEvacV5Buffer
+          ? await PDFDocument.load(institutionalIncendioEvacV5Buffer)
+          : null;
 
         for (const overlay of institutionalVectorOverlays) {
           const activeSrc =
@@ -3234,13 +3262,16 @@ export async function generatePIPCPDF(
                 ? senalV2SrcDoc
                 : overlay.source === 'primeros_aux_comp'
                   ? primerosAuxCompSrcDoc
-                  : sectionsSrcDoc;
+                  : overlay.source === 'incendio_evac_v5'
+                    ? incendioEvacV5SrcDoc
+                    : sectionsSrcDoc;
           if (!activeSrc) continue;
           const srcPage = activeSrc.getPage(overlay.srcPageIndex);
           const { width: sw, height: sh } = srcPage.getSize();
           const isAtlas = overlay.source === 'atlas';
           const isSenalV2 = overlay.source === 'senalizacion_v2';
-          const isPrimerosComp = overlay.source === 'primeros_aux_comp';
+          const isPrimerosComp =
+            overlay.source === 'primeros_aux_comp' || overlay.source === 'incendio_evac_v5';
           const embedded = await outDoc.embedPage(
             srcPage,
             isAtlas
