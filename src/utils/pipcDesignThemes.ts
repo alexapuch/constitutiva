@@ -31,6 +31,8 @@ export const PIPC_INSTITUCIONAL_ATLAS_PDF_URL = '/pipc-institucional-atlas.pdf';
 export const PIPC_INSTITUCIONAL_SENALIZACION_V2_PDF_URL = '/pipc-institucional-senalizacion-v2.pdf';
 export const PIPC_INSTITUCIONAL_PRIMEROS_AUXILIOS_COMP_URL =
   '/pipc-institucional-primeros-auxilios-comp.pdf';
+export const PIPC_INSTITUCIONAL_PRIMEROS_AUXILIOS_V3_URL =
+  '/pipc-institucional-primeros-auxilios-v3.pdf';
 export const PIPC_INSTITUCIONAL_INCENDIO_EVAC_V5_URL =
   '/pipc-institucional-incendio-evacuacion-v5.pdf';
 
