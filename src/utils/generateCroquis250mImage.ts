@@ -812,14 +812,14 @@ export async function generateCroquis250mDataUrl(params: {
   const drawRiskSymbolMarker = (mx: number, my: number, color: string, catId: string, r = 13) => {
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)';
-    ctx.shadowBlur = 5;
-    ctx.shadowOffsetY = 2;
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 1.5;
 
     ctx.beginPath();
     ctx.arc(mx, my, r, 0, Math.PI * 2);
     ctx.fillStyle = color;
     ctx.fill();
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = r <= 9 ? 1.6 : 2.2;
     ctx.strokeStyle = '#ffffff';
     ctx.stroke();
     ctx.restore();
@@ -828,23 +828,23 @@ export async function generateCroquis250mDataUrl(params: {
   };
 
   // Helper para dibujar los PUNTITOS / CÍRCULOS DE COLOR de los Establecimientos Circundantes
-  const drawEstablishmentColorDot = (mx: number, my: number, color: string, r = 13) => {
+  const drawEstablishmentColorDot = (mx: number, my: number, color: string, r = 6.5) => {
     ctx.save();
-    // Halo exterior oscuro para contraste sobre cualquier techo o calle satelital
+    // Halo exterior oscuro sutil para contraste sobre cualquier techo o calle satelital
     ctx.beginPath();
-    ctx.arc(mx, my, r + 2, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+    ctx.arc(mx, my, r + 1.2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.fill();
 
-    ctx.shadowColor = 'rgba(0,0,0,0.65)';
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetY = 2;
+    ctx.shadowColor = 'rgba(0,0,0,0.55)';
+    ctx.shadowBlur = 3.5;
+    ctx.shadowOffsetY = 1.2;
 
     ctx.beginPath();
     ctx.arc(mx, my, r, 0, Math.PI * 2);
     ctx.fillStyle = color;
     ctx.fill();
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = 1.8;
     ctx.strokeStyle = '#ffffff';
     ctx.stroke();
     ctx.restore();
@@ -916,19 +916,19 @@ export async function generateCroquis250mDataUrl(params: {
       };
     }
 
-    // Solo si dos establecimientos están literalmente en el mismo local (< 11px de separación),
-    // desplazar apenas 11px localmente para que ambos colores sean visibles sin salirse de su edificio.
+    // Solo si dos establecimientos están literalmente en el mismo punto (< 13px de separación),
+    // desplazar apenas 13px localmente para que ambos colores sean visibles sin salirse de su edificio.
     const basePt = { x: pt.x, y: pt.y };
     let nudgeStep = 0;
     while (
       nudgeStep < 8 &&
-      placedDots.some((other) => Math.hypot(other.x - pt.x, other.y - pt.y) < 11)
+      placedDots.some((other) => Math.hypot(other.x - pt.x, other.y - pt.y) < 13)
     ) {
       nudgeStep++;
       const nudgeAngle = nudgeStep * (Math.PI / 3);
       pt = {
-        x: basePt.x + Math.cos(nudgeAngle) * 11,
-        y: basePt.y + Math.sin(nudgeAngle) * 11
+        x: basePt.x + Math.cos(nudgeAngle) * 13,
+        y: basePt.y + Math.sin(nudgeAngle) * 13
       };
     }
 
@@ -952,41 +952,41 @@ export async function generateCroquis250mDataUrl(params: {
     let step = 0;
     while (
       step < 12 &&
-      (placedDots.some((d) => Math.hypot(d.x - pt.x, d.y - pt.y) < 24) ||
-        occupiedProgPoints.some((o) => Math.hypot(o.x - pt.x, o.y - pt.y) < 24))
+      (placedDots.some((d) => Math.hypot(d.x - pt.x, d.y - pt.y) < 18) ||
+        occupiedProgPoints.some((o) => Math.hypot(o.x - pt.x, o.y - pt.y) < 18))
     ) {
       step++;
       const a = step * 0.6;
       pt = {
-        x: basePt.x + Math.cos(a) * 22,
-        y: basePt.y + Math.sin(a) * 22
+        x: basePt.x + Math.cos(a) * 18,
+        y: basePt.y + Math.sin(a) * 18
       };
     }
     occupiedProgPoints.push(pt);
-    drawRiskSymbolMarker(pt.x, pt.y, pm.cat.color, pm.cat.id, 12);
+    drawRiskSymbolMarker(pt.x, pt.y, pm.cat.color, pm.cat.id, 8);
   });
 
   // Dibujar los círculos de color de los establecimientos encima para que siempre destaquen claramente
   placedDots.forEach((dot) => {
-    drawEstablishmentColorDot(dot.x, dot.y, dot.color, 12);
+    drawEstablishmentColorDot(dot.x, dot.y, dot.color, 6.5);
   });
 
-  // 6. Pin central rojo del establecimiento evaluado
+  // 6. Pin central rojo del establecimiento evaluado (proporcional al zoom 16)
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.55)';
-  ctx.shadowBlur = 6;
+  ctx.shadowBlur = 4;
   ctx.fillStyle = '#dc2626';
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.arc(mapCenterX, mapCenterY - 12, 9, Math.PI, 0, false);
-  ctx.lineTo(mapCenterX, mapCenterY + 2);
+  ctx.arc(mapCenterX, mapCenterY - 8.5, 6.2, Math.PI, 0, false);
+  ctx.lineTo(mapCenterX, mapCenterY + 1);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.arc(mapCenterX, mapCenterY - 12, 3.5, 0, Math.PI * 2);
+  ctx.arc(mapCenterX, mapCenterY - 8.5, 2.4, 0, Math.PI * 2);
   ctx.fillStyle = '#7f1d1d';
   ctx.fill();
   ctx.restore();

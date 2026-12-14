@@ -134,36 +134,23 @@ const getMarkerConfig = (
         anchor: new google.maps.Point(10, 10)
       };
     } else if (zoom === 16) {
-      // Zoom 16: 18px colored dot
+      // Zoom 16: 13px colored dot
       const svg = encodeURIComponent(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
-          <circle cx="9" cy="9" r="7.2" fill="${color}" stroke="white" stroke-width="2" />
+        `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 13 13">
+          <circle cx="6.5" cy="6.5" r="5" fill="${color}" stroke="white" stroke-width="1.6" />
         </svg>`
       );
       return {
         url: `data:image/svg+xml,${svg}`,
-        size: new google.maps.Size(18, 18),
-        scaledSize: new google.maps.Size(18, 18),
-        anchor: new google.maps.Point(9, 9)
+        size: new google.maps.Size(13, 13),
+        scaledSize: new google.maps.Size(13, 13),
+        anchor: new google.maps.Point(6.5, 6.5)
       };
     } else if (zoom === 15) {
-      // Zoom 15: 14px colored dot
-      const svg = encodeURIComponent(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14">
-          <circle cx="7" cy="7" r="5.5" fill="${color}" stroke="white" stroke-width="1.8" />
-        </svg>`
-      );
-      return {
-        url: `data:image/svg+xml,${svg}`,
-        size: new google.maps.Size(14, 14),
-        scaledSize: new google.maps.Size(14, 14),
-        anchor: new google.maps.Point(7, 7)
-      };
-    } else {
-      // Zoom <= 14: 10px colored dot
+      // Zoom 15: 10px colored dot
       const svg = encodeURIComponent(
         `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10">
-          <circle cx="5" cy="5" r="4" fill="${color}" stroke="white" stroke-width="1.4" />
+          <circle cx="5" cy="5" r="3.8" fill="${color}" stroke="white" stroke-width="1.4" />
         </svg>`
       );
       return {
@@ -171,6 +158,19 @@ const getMarkerConfig = (
         size: new google.maps.Size(10, 10),
         scaledSize: new google.maps.Size(10, 10),
         anchor: new google.maps.Point(5, 5)
+      };
+    } else {
+      // Zoom <= 14: 8px colored dot
+      const svg = encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8">
+          <circle cx="4" cy="4" r="3" fill="${color}" stroke="white" stroke-width="1.1" />
+        </svg>`
+      );
+      return {
+        url: `data:image/svg+xml,${svg}`,
+        size: new google.maps.Size(8, 8),
+        scaledSize: new google.maps.Size(8, 8),
+        anchor: new google.maps.Point(4, 4)
       };
     }
   }
@@ -212,7 +212,7 @@ const getMarkerConfig = (
 };
 
 const getCenterMarkerConfig = (zoom: number): { url: string; scaledSize: google.maps.Size; anchor: google.maps.Point } => {
-  const pinSize = zoom >= 18 ? 38 : zoom === 17 ? 28 : zoom === 16 ? 20 : zoom === 15 ? 15 : 12;
+  const pinSize = zoom >= 18 ? 38 : zoom === 17 ? 26 : zoom === 16 ? 16 : zoom === 15 ? 12 : 10;
   return {
     url: 'https://maps.google.com/mapfiles/ms/icons/red-dot.png',
     scaledSize: new google.maps.Size(pinSize, pinSize),
