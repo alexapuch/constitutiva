@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { supabase } from '../utils/supabaseClient';
+import { setAdminSessionToken, clearAdminSession } from '../utils/adminAuth';
 import Swal from 'sweetalert2';
 
 export default function AdminLoginForm({ onLogin }: { onLogin?: () => void }) {
@@ -11,29 +12,47 @@ export default function AdminLoginForm({ onLogin }: { onLogin?: () => void }) {
     const [usePasswordMode, setUsePasswordMode] = useState(false);
     const [password, setPassword] = useState('');
     const ADMIN_EMAIL = 'alexapuch@hotmail.com';
-    const MASTER_PASSWORD = 'ammp98puchi';
 
-    const handleMasterPasswordLogin = (e?: React.FormEvent) => {
+    const handleMasterPasswordLogin = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
-        if (password.trim().toLowerCase() === MASTER_PASSWORD) {
-            localStorage.setItem('adminAuth', 'true');
-            if (onLogin) onLogin();
-            Swal.fire({
-                icon: 'success',
-                title: '¡Acceso Concedido!',
-                text: 'Has ingresado con la Contraseña Maestra.',
-                timer: 1500,
-                showConfirmButton: false,
-                toast: true,
-                position: 'top-end'
+        if (!password.trim() || loading) return;
+        setLoading(true);
+        try {
+            const res = await fetch('/api/admin/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password: password.trim() })
             });
-        } else {
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data?.token) {
+                setAdminSessionToken(data.token);
+                if (onLogin) onLogin();
+                Swal.fire({
+                    icon: 'success',
+                    title: '¡Acceso Concedido!',
+                    text: 'Sesión verificada correctamente.',
+                    timer: 1500,
+                    showConfirmButton: false,
+                    toast: true,
+                    position: 'top-end'
+                });
+            } else {
+                Swal.fire({
+                    icon: 'error',
+                    title: res.status === 429 ? 'Demasiados intentos' : 'Contraseña Incorrecta',
+                    text: data?.error || 'La contraseña introducida no es válida.',
+                    confirmButtonColor: '#1e3a8a'
+                });
+            }
+        } catch {
             Swal.fire({
                 icon: 'error',
-                title: 'Contraseña Incorrecta',
-                text: 'La contraseña introducida no es válida.',
+                title: 'Error de Conexión',
+                text: 'No se pudo validar la contraseña con el servidor.',
                 confirmButtonColor: '#1e3a8a'
             });
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -102,7 +121,7 @@ export default function AdminLoginForm({ onLogin }: { onLogin?: () => void }) {
                 if (res.isConfirmed) setUsePasswordMode(true);
             });
         } else if (data.session) {
-            localStorage.setItem('adminAuth', 'true');
+            clearAdminSession();
             if (onLogin) onLogin();
         }
     };

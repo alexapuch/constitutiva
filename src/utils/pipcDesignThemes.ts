@@ -26,15 +26,15 @@ export type PIPCInstitutionalSectionId =
   | 'subprograma_recuperacion'
   | 'conclusiones_recomendaciones';
 
-export const PIPC_INSTITUCIONAL_SECTIONS_PDF_URL = '/pipc-institucional-secciones.pdf';
-export const PIPC_INSTITUCIONAL_ATLAS_PDF_URL = '/pipc-institucional-atlas.pdf';
-export const PIPC_INSTITUCIONAL_SENALIZACION_V2_PDF_URL = '/pipc-institucional-senalizacion-v2.pdf';
+export const PIPC_INSTITUCIONAL_SECTIONS_PDF_URL = '/api/protected-assets/pipc-institucional-secciones.pdf';
+export const PIPC_INSTITUCIONAL_ATLAS_PDF_URL = '/api/protected-assets/pipc-institucional-atlas.pdf';
+export const PIPC_INSTITUCIONAL_SENALIZACION_V2_PDF_URL = '/api/protected-assets/pipc-institucional-senalizacion-v2.pdf';
 export const PIPC_INSTITUCIONAL_PRIMEROS_AUXILIOS_COMP_URL =
-  '/pipc-institucional-primeros-auxilios-comp.pdf';
+  '/api/protected-assets/pipc-institucional-primeros-auxilios-comp.pdf';
 export const PIPC_INSTITUCIONAL_PRIMEROS_AUXILIOS_V3_URL =
-  '/pipc-institucional-primeros-auxilios-v3.pdf';
+  '/api/protected-assets/pipc-institucional-primeros-auxilios-v3.pdf';
 export const PIPC_INSTITUCIONAL_INCENDIO_EVAC_V5_URL =
-  '/pipc-institucional-incendio-evacuacion-v5.pdf';
+  '/api/protected-assets/pipc-institucional-incendio-evacuacion-v5.pdf';
 
 /**
  * Mapa 0-based de las 4 páginas actualizadas en V5 (incendio y evacuación).

@@ -214,7 +214,7 @@ export const generateDC3PDF = async (data: DC3Data, preview: boolean = false): P
     const [imgHoja1, imgHoja2, firmaCapacitador] = await Promise.all([
       getCachedJpeg('/formatodc3_hoja1.jpg'),
       getCachedJpeg('/formatodc3_hoja2.jpg'),
-      loadPng(data.firmaCapacitadorUrl || '/firma_capacitador.png')
+      loadPng(data.firmaCapacitadorUrl || '/api/protected-assets/firma_capacitador.png')
     ]);
 
     const doc = new jsPDF({

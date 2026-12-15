@@ -17,6 +17,11 @@ import SwipeableRow from '../components/SwipeableRow';
 import AdminLoginForm from '../components/AdminLoginForm';
 import { motion, AnimatePresence } from 'motion/react';
 import { supabase } from '../utils/supabaseClient';
+import {
+  clearAdminSession,
+  installAdminFetchInterceptor,
+  verifyAdminSessionWithServer
+} from '../utils/adminAuth';
 import { CONSTANCIA_TYPES, CONSTANCIA_PDF_PREFIX } from '../utils/constanciaConstants';
 import useSWR from 'swr';
 
@@ -47,8 +52,7 @@ import { generateCalendarioPDF } from '../utils/generateCalendarioPDF';
 import { Menu } from 'lucide-react';
 import { APP_VERSION } from '../utils/version';
 
-const SESSION_KEY = 'adminAuth';
-const SESSION_VERSION_KEY = 'adminAuthVersion';
+installAdminFetchInterceptor();
 
 export default function AdminView() {
   const navigate = useNavigate();
@@ -68,26 +72,25 @@ export default function AdminView() {
   }, []);
 
   useEffect(() => {
-    const checkUser = (session: any) => {
-      const isMasterAuth = localStorage.getItem(SESSION_KEY) === 'true';
-      if (session?.user?.email === 'alexapuch@hotmail.com' || isMasterAuth) {
-        setIsAuthenticated(true);
-      } else {
-        setIsAuthenticated(false);
+    let active = true;
+    const checkUser = async () => {
+      const ok = await verifyAdminSessionWithServer();
+      if (active) {
+        setIsAuthenticated(ok);
+        setAuthLoading(false);
       }
     };
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      checkUser(session);
-      setAuthLoading(false);
+    checkUser();
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, _session) => {
+      checkUser();
     });
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      checkUser(session);
-      setAuthLoading(false);
-    });
-
-    return () => authListener.subscription.unsubscribe();
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+    };
   }, []);
 
   const [activeTab, setActiveTab] = useState<'documents'>('documents');
@@ -552,7 +555,7 @@ export default function AdminView() {
         onOpenCalendario={() => setShowCalendarioModal(true)}
         onOpenOSRS={() => navigate('/osrs')}
         onLogout={async () => {
-          localStorage.removeItem(SESSION_KEY);
+          clearAdminSession();
           await supabase.auth.signOut();
           setIsAuthenticated(false);
         }}

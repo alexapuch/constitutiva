@@ -32,14 +32,15 @@ export default function PublicView() {
         return;
       }
       setDocInfo(data);
-      fetchEmployees(data.id);
+      fetchEmployees(data.id, accessCode);
     } catch (e) {
       setErrorMsg('Error de conexión al buscar el acta.');
     }
   };
 
-  const fetchEmployees = async (docId: number) => {
-    const res = await fetch(`/api/documents/${docId}/employees`);
+  const fetchEmployees = async (docId: number, accessCode?: string) => {
+    const qs = accessCode ? `?access_code=${encodeURIComponent(accessCode)}` : '';
+    const res = await fetch(`/api/documents/${docId}/employees${qs}`);
     const data = await res.json();
     setEmployees(data);
   };
@@ -54,7 +55,7 @@ export default function PublicView() {
     const res = await fetch(`/api/documents/${docInfo.id}/employees`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, role, brigade, signature: signatureData })
+      body: JSON.stringify({ name, role, brigade, signature: signatureData, access_code: code })
     });
 
     if (res.ok) {

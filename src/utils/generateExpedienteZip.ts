@@ -22,23 +22,23 @@ export interface ExpedienteZipInput {
 
 const MARCO_JURIDICO_FILES = [
   {
-    url: '/plantillas-zip/MARCO%20JURIDICO/Nom-002-STPS-2000.pdf',
+    url: '/api/protected-assets/plantillas-zip/MARCO%20JURIDICO/Nom-002-STPS-2000.pdf',
     zipName: 'NOM-002-STPS-2000.pdf'
   },
   {
-    url: '/plantillas-zip/MARCO%20JURIDICO/NOM-005-STPS-1998.pdf',
+    url: '/api/protected-assets/plantillas-zip/MARCO%20JURIDICO/NOM-005-STPS-1998.pdf',
     zipName: 'NOM-005-STPS-1998.pdf'
   },
   {
-    url: '/plantillas-zip/MARCO%20JURIDICO/Nom-017-STPS-2008.pdf',
+    url: '/api/protected-assets/plantillas-zip/MARCO%20JURIDICO/Nom-017-STPS-2008.pdf',
     zipName: 'NOM-017-STPS-2008.pdf'
   },
   {
-    url: '/plantillas-zip/MARCO%20JURIDICO/Nom-026-STPS-2008.pdf',
+    url: '/api/protected-assets/plantillas-zip/MARCO%20JURIDICO/Nom-026-STPS-2008.pdf',
     zipName: 'NOM-026-STPS-2008.pdf'
   },
   {
-    url: '/plantillas-zip/MARCO%20JURIDICO/NOM-029-STPS-2005.pdf',
+    url: '/api/protected-assets/plantillas-zip/MARCO%20JURIDICO/NOM-029-STPS-2005.pdf',
     zipName: 'NOM-029-STPS-2005.pdf'
   }
 ];
@@ -98,7 +98,7 @@ async function buildCustomPlanContingenciasPdf(
   anio: string
 ): Promise<Uint8Array> {
   const rawBytes = await fetchTemplateBytes(
-    '/plantillas-zip/PLAN%20DE%20CONTIGENCIAS%20Y%20RECUPERACION.pdf'
+    '/api/protected-assets/plantillas-zip/PLAN%20DE%20CONTIGENCIAS%20Y%20RECUPERACION.pdf'
   );
   const pdfDoc = await PDFDocument.load(rawBytes);
   const firstPage = pdfDoc.getPage(0);
@@ -355,7 +355,7 @@ export async function generateExpedienteZip(input: ExpedienteZipInput): Promise<
       addAutoRenamedFiles(folderRegistro, customRegistroFiles, `REGISTRO MUNICIPAL ${anio}`, '');
     } else {
       const regBytes = await fetchTemplateBytes(
-        '/plantillas-zip/REGISTRO%202026/REGISTRO%20MUNICIPAL%202026.pdf'
+        '/api/protected-assets/plantillas-zip/REGISTRO%202026/REGISTRO%20MUNICIPAL%202026.pdf'
       );
       folderRegistro.file(`REGISTRO MUNICIPAL ${anio}.pdf`, regBytes);
     }

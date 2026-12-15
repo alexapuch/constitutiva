@@ -1,4 +1,7 @@
-import { Router } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
+import path from 'path';
+import fs from 'fs';
 import { createClient } from '@supabase/supabase-js';
 import { customAlphabet } from 'nanoid';
 import { GoogleGenAI, Type } from '@google/genai';
@@ -9,8 +12,155 @@ const generateCode = customAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 6);
 
 const router = Router();
 
+const ADMIN_EMAIL = 'alexapuch@hotmail.com';
+const FALLBACK_PASSWORD_HASH_HEX = '5c9f8a54e1d0aedb418b5bd26a6a1bf00f64dc99c5c3d02e5de4d69b3fd3aa9c';
+const ADMIN_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://hdpqihtbueodtermrqbm.supabase.co';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY;
+const TOKEN_SECRET =
+    process.env.ADMIN_TOKEN_SECRET ||
+    SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.GEMINI_API_KEY ||
+    'seprisa-internal-token-secret';
+
+const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function getExpectedPasswordHash(): Buffer {
+    const envPw = (process.env.ADMIN_MASTER_PASSWORD || process.env.ADMIN_PASSWORD || '').trim().toLowerCase();
+    if (envPw) {
+        return crypto.createHash('sha256').update(envPw).digest();
+    }
+    return Buffer.from(FALLBACK_PASSWORD_HASH_HEX, 'hex');
+}
+
+function signAdminToken(): string {
+    const payload = Buffer.from(
+        JSON.stringify({ role: 'admin', exp: Date.now() + ADMIN_TOKEN_TTL_MS })
+    ).toString('base64url');
+    const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url');
+    return `${payload}.${sig}`;
+}
+
+function verifySignedAdminToken(token: string): boolean {
+    const parts = token.split('.');
+    if (parts.length !== 2) return false;
+    const [payloadB64, sigB64] = parts;
+    const expectedSig = crypto.createHmac('sha256', TOKEN_SECRET).update(payloadB64).digest('base64url');
+    const sigBuf = Buffer.from(sigB64);
+    const expectedBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+        return false;
+    }
+    try {
+        const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+        return payload?.role === 'admin' && typeof payload?.exp === 'number' && payload.exp > Date.now();
+    } catch {
+        return false;
+    }
+}
+
+function extractAuthToken(req: Request): string | null {
+    const authHeader = req.headers.authorization;
+    if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+        return authHeader.slice(7).trim();
+    }
+    const alt = req.headers['x-admin-token'];
+    return typeof alt === 'string' && alt.trim() ? alt.trim() : null;
+}
+
+async function verifyAdminRequest(req: Request): Promise<boolean> {
+    const token = extractAuthToken(req);
+    if (!token) return false;
+    if (verifySignedAdminToken(token)) return true;
+
+    try {
+        const { data, error } = await supabase.auth.getUser(token);
+        if (!error && data?.user?.email?.toLowerCase() === ADMIN_EMAIL) {
+            return true;
+        }
+    } catch {
+        // ignore invalid JWT
+    }
+    return false;
+}
+
+function escapeHtml(val: string): string {
+    return String(val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+router.post('/admin/login', (req: Request, res: Response) => {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+    const now = Date.now();
+    const entry = loginAttempts.get(ip);
+    if (entry && entry.resetAt > now && entry.count >= 5) {
+        return res.status(429).json({ error: 'Demasiados intentos fallidos. Espera 15 minutos e intenta de nuevo.' });
+    }
+
+    const rawPassword = typeof req.body?.password === 'string' ? req.body.password.trim().toLowerCase() : '';
+    const candidateHash = crypto.createHash('sha256').update(rawPassword).digest();
+    const expectedHash = getExpectedPasswordHash();
+
+    if (!rawPassword || candidateHash.length !== expectedHash.length || !crypto.timingSafeEqual(candidateHash, expectedHash)) {
+        const nextCount = entry && entry.resetAt > now ? entry.count + 1 : 1;
+        loginAttempts.set(ip, { count: nextCount, resetAt: now + 15 * 60 * 1000 });
+        return res.status(401).json({ error: 'Contraseña incorrecta.' });
+    }
+
+    loginAttempts.delete(ip);
+    return res.json({ token: signAdminToken() });
+});
+
+router.get('/admin/session', async (req: Request, res: Response) => {
+    const authenticated = await verifyAdminRequest(req);
+    return res.json({ authenticated });
+});
+
+// Middleware global de protección: solo rutas explícitamente públicas pasan sin token de administrador
+router.use(async (req: Request, res: Response, next: NextFunction) => {
+    const p = req.path;
+    const isPublicRoute =
+        (req.method === 'POST' && p === '/admin/login') ||
+        (req.method === 'GET' && p === '/admin/session') ||
+        (req.method === 'GET' && p.startsWith('/documents/code/')) ||
+        ((req.method === 'GET' || req.method === 'POST') && /^\/documents\/\d+\/employees$/.test(p)) ||
+        (req.method === 'GET' && (p.startsWith('/v/') || p.startsWith('/verificar/'))) ||
+        p.startsWith('/osrs/');
+
+    if (isPublicRoute) {
+        return next();
+    }
+
+    const ok = await verifyAdminRequest(req);
+    if (!ok) {
+        return res.status(401).json({ error: 'No autorizado. Inicia sesión como administrador.' });
+    }
+    return next();
+});
+
+// Servir archivos privados (plantillas PDF y firma) únicamente a administradores autenticados
+router.get('/protected-assets/*', (req: Request, res: Response) => {
+    const rawRel = (req.params as any)[0] || '';
+    const decodedRel = decodeURIComponent(String(rawRel)).replace(/^\/+/, '');
+    const baseDir = path.resolve(process.cwd(), 'private_assets');
+    const resolved = path.resolve(baseDir, decodedRel);
+
+    if (!resolved.startsWith(baseDir + path.sep) || !fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
+        return res.status(404).json({ error: 'Archivo no encontrado.' });
+    }
+
+    const ext = path.extname(resolved).toLowerCase();
+    if (ext === '.pdf') res.setHeader('Content-Type', 'application/pdf');
+    else if (ext === '.png') res.setHeader('Content-Type', 'image/png');
+    else if (ext === '.jpg' || ext === '.jpeg') res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.sendFile(resolved);
+});
 
 if (!SUPABASE_SERVICE_ROLE_KEY) {
     console.warn("URGENTE: Ni SUPABASE_SERVICE_ROLE_KEY ni SUPABASE_KEY están configuradas. Las operaciones a la BD fallarán.");
@@ -170,20 +320,49 @@ router.delete('/documents/:id', async (req, res) => {
     }
 });
 
-// GET employees of a document
+// GET employees of a document (requiere admin o access_code válido)
 router.get('/documents/:id/employees', async (req, res) => {
+    const docId = Number(req.params.id);
+    const isAdmin = await verifyAdminRequest(req);
+    if (!isAdmin) {
+        const accessCode = String(req.query.access_code || '').trim().toUpperCase();
+        if (!accessCode) {
+            return res.status(401).json({ error: 'Código de acceso requerido.' });
+        }
+        const { data: docRow } = await supabase
+            .from('document_info')
+            .select('access_code, is_active')
+            .eq('id', docId)
+            .single();
+        if (!docRow || docRow.is_active === -1 || String(docRow.access_code || '').toUpperCase() !== accessCode) {
+            return res.status(403).json({ error: 'Código de acceso inválido.' });
+        }
+    }
+
     const { data, error } = await supabase
         .from('employees')
         .select('*')
-        .eq('document_id', req.params.id);
+        .eq('document_id', docId);
     if (error) return res.status(500).json({ error: error.message });
     res.json(data);
 });
 
-// POST add employee to document
+// POST add employee to document (requiere admin o access_code válido)
 router.post('/documents/:id/employees', async (req, res) => {
-    const { name, role, brigade, signature } = req.body;
+    const { name, role, brigade, signature, access_code } = req.body;
     const docId = Number(req.params.id);
+    const isAdmin = await verifyAdminRequest(req);
+    if (!isAdmin) {
+        const codeUpper = String(access_code || '').trim().toUpperCase();
+        const { data: docRow } = await supabase
+            .from('document_info')
+            .select('access_code, is_active')
+            .eq('id', docId)
+            .single();
+        if (!docRow || docRow.is_active === -1 || String(docRow.access_code || '').toUpperCase() !== codeUpper) {
+            return res.status(403).json({ error: 'Código de acceso inválido para firmar este documento.' });
+        }
+    }
 
     const { data, error } = await supabase
         .from('employees')
@@ -599,7 +778,7 @@ router.get('/verificar/:folio', async (req, res) => {
                     </div>
                     <hr style="border:none;border-top:1px solid #f3f4f6;margin:0 0 20px"/>
                     <div style="font-family:sans-serif;display:flex;flex-direction:column;gap:16px">
-                        <div><p style="margin:0 0 2px;font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px">Folio Temporal</p><p style="margin:0;font-weight:700;font-size:18px;color:#111827">${folio.toUpperCase()}</p></div>
+                        <div><p style="margin:0 0 2px;font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px">Folio Temporal</p><p style="margin:0;font-weight:700;font-size:18px;color:#111827">${escapeHtml(folio.toUpperCase())}</p></div>
                         <div><p style="margin:0 0 2px;font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px">Acredita a</p><p style="margin:0;font-weight:600;color:#111827">JUAN PÉREZ (EJEMPLO)</p></div>
                         <div><p style="margin:0 0 2px;font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px">Empresa</p><p style="margin:0;font-weight:600;color:#111827">EMPRESA DE PRUEBA S.A. DE C.V.</p></div>
                         <div><p style="margin:0 0 2px;font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px">Estatus del QR</p><p style="margin:0;font-weight:700;color:#2563eb">VISTA PREVIA / TEST</p></div>
@@ -679,10 +858,10 @@ router.get('/verificar/:folio', async (req, res) => {
                     </div>
                     <hr style="border:none;border-top:1px solid #f3f4f6;margin:0 0 20px"/>
                     <div style="font-family:sans-serif;display:flex;flex-direction:column;gap:16px">
-                        <div><p style="margin:0 0 2px;font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px">Folio</p><p style="margin:0;font-weight:700;font-size:18px;color:#111827">${data.folio}</p></div>
-                        <div><p style="margin:0 0 2px;font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px">Acredita a</p><p style="margin:0;font-weight:600;color:#111827">${data.employee_name}</p></div>
-                        <div><p style="margin:0 0 2px;font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px">Empresa</p><p style="margin:0;font-weight:600;color:#111827">${empresa}</p></div>
-                        <div><p style="margin:0 0 2px;font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px">Fecha de Emisión</p><p style="margin:0;font-weight:600;color:#111827">${fecha}</p></div>
+                        <div><p style="margin:0 0 2px;font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px">Folio</p><p style="margin:0;font-weight:700;font-size:18px;color:#111827">${escapeHtml(data.folio)}</p></div>
+                        <div><p style="margin:0 0 2px;font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px">Acredita a</p><p style="margin:0;font-weight:600;color:#111827">${escapeHtml(data.employee_name)}</p></div>
+                        <div><p style="margin:0 0 2px;font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px">Empresa</p><p style="margin:0;font-weight:600;color:#111827">${escapeHtml(empresa)}</p></div>
+                        <div><p style="margin:0 0 2px;font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:1px">Fecha de Emisión</p><p style="margin:0;font-weight:600;color:#111827">${escapeHtml(fecha)}</p></div>
                     </div>
                 </div>
                 <div style="background:#fff;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,0.08);padding:32px;border-left:4px solid ${isExpired ? '#ef4444' : '#facc15'};font-family:sans-serif">
@@ -718,18 +897,37 @@ router.get('/proxy-image', async (req, res) => {
         if (!imageUrl) {
             return res.status(400).send('URL is required');
         }
-        if (!imageUrl.startsWith('http://') && !imageUrl.startsWith('https://')) {
+        let parsed: URL;
+        try {
+            parsed = new URL(imageUrl);
+        } catch {
             return res.status(400).send('Invalid URL');
         }
-        const imgRes = await fetch(imageUrl);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            return res.status(400).send('Invalid protocol');
+        }
+        const host = parsed.hostname.toLowerCase();
+        const allowedHosts = [
+            'googleapis.com',
+            'googleusercontent.com',
+            'gstatic.com',
+            'supabase.co'
+        ];
+        const isAllowedHost = allowedHosts.some((d) => host === d || host.endsWith('.' + d));
+        if (!isAllowedHost) {
+            return res.status(403).send('Host not allowed');
+        }
+        const imgRes = await fetch(parsed.toString());
         if (!imgRes.ok) {
             return res.status(imgRes.status).send('Failed to fetch image');
         }
         const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
+        if (!contentType.toLowerCase().startsWith('image/')) {
+            return res.status(400).send('Invalid image content-type');
+        }
         const arrayBuf = await imgRes.arrayBuffer();
         res.setHeader('Content-Type', contentType);
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.setHeader('Cache-Control', 'private, max-age=3600');
         res.send(Buffer.from(arrayBuf));
     } catch (err: any) {
         console.error('proxy-image error:', err);

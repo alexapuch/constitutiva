@@ -369,7 +369,7 @@ export async function generatePIPCPDF(
       preloadedWmImg,
       preloadedBotiquinSignImg
     ] = await Promise.all([
-      loadPdfDocument('/pipc-2026-template.pdf'),
+      loadPdfDocument('/api/protected-assets/pipc-2026-template.pdf'),
       isInstitutional
         ? fetch(PIPC_INSTITUCIONAL_SECTIONS_PDF_URL).then((r) => {
             if (!r.ok) throw new Error(`No se pudo cargar ${PIPC_INSTITUCIONAL_SECTIONS_PDF_URL}`);
