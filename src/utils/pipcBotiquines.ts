@@ -232,4 +232,52 @@ export function saveBotiquinesForDoc(
   } catch {
     // ignore quota errors
   }
+  scheduleSaveBotiquinesToServer(docId, data);
+}
+
+const serverSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+export function scheduleSaveBotiquinesToServer(
+  docId: number | string,
+  data: BotiquinesSectionData
+): void {
+  if (typeof window === 'undefined') return;
+  const key = String(docId);
+  const prevTimer = serverSaveTimers.get(key);
+  if (prevTimer) clearTimeout(prevTimer);
+  const timer = setTimeout(async () => {
+    serverSaveTimers.delete(key);
+    try {
+      await fetch(`/api/documents/${encodeURIComponent(key)}/botiquines`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data })
+      });
+    } catch {
+      // ignore offline/network errors; localStorage retains the data
+    }
+  }, 800);
+  serverSaveTimers.set(key, timer);
+}
+
+export async function fetchBotiquinesFromServer(
+  docId: number | string | null | undefined
+): Promise<BotiquinesSectionData | null> {
+  if (!docId || typeof window === 'undefined') return null;
+  try {
+    const res = await fetch(`/api/documents/${encodeURIComponent(String(docId))}/botiquines`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (json?.data && Array.isArray(json.data.items)) {
+      try {
+        localStorage.setItem(`${STORAGE_PREFIX}${docId}`, JSON.stringify(json.data));
+      } catch {
+        // ignore quota errors
+      }
+      return json.data as BotiquinesSectionData;
+    }
+  } catch {
+    // ignore network errors
+  }
+  return null;
 }

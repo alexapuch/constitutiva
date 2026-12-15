@@ -298,6 +298,45 @@ router.put('/documents/:id', async (req, res) => {
     res.json({ success: true });
 });
 
+// GET botiquines_data for a document (cloud sync PC <-> iPhone)
+router.get('/documents/:id/botiquines', async (req, res) => {
+    const docId = Number(req.params.id);
+    if (!docId || Number.isNaN(docId)) return res.status(400).json({ error: 'Invalid document id' });
+    const { data, error } = await supabase
+        .from('document_info')
+        .select('botiquines_data')
+        .eq('id', docId)
+        .maybeSingle();
+    if (error) {
+        if (error.message?.includes('botiquines_data')) {
+            return res.json({ data: null, missingColumn: true });
+        }
+        return res.status(500).json({ error: error.message });
+    }
+    return res.json({ data: data?.botiquines_data || null });
+});
+
+// PUT botiquines_data for a document (cloud sync PC <-> iPhone)
+router.put('/documents/:id/botiquines', async (req, res) => {
+    const docId = Number(req.params.id);
+    if (!docId || Number.isNaN(docId)) return res.status(400).json({ error: 'Invalid document id' });
+    const payload = req.body?.data;
+    if (!payload || !Array.isArray(payload.items)) {
+        return res.status(400).json({ error: 'Invalid botiquines payload' });
+    }
+    const { error } = await supabase
+        .from('document_info')
+        .update({ botiquines_data: payload })
+        .eq('id', docId);
+    if (error) {
+        if (error.message?.includes('botiquines_data')) {
+            return res.json({ success: false, missingColumn: true });
+        }
+        return res.status(500).json({ error: error.message });
+    }
+    return res.json({ success: true });
+});
+
 // PATCH regenerate access code for a document
 router.patch('/documents/:id/regenerate-code', async (req, res) => {
     const access_code = generateCode();

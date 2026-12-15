@@ -34,6 +34,7 @@ import {
 } from '../../utils/pipcDesignThemes';
 import {
   BotiquinesSectionData,
+  fetchBotiquinesFromServer,
   loadBotiquinesForDoc,
   saveBotiquinesForDoc,
   syncBotiquinesFromEvidencia
@@ -492,9 +493,17 @@ export default function PIPCModal({
       console.error('Error reading circundantes_places_cache:', e);
     }
 
-    // Cargar botiquines persistidos para este establecimiento (compatible con programas antiguos)
+    // Cargar botiquines persistidos para este establecimiento (local + sincronización nube Supabase)
     const savedBotiquines = loadBotiquinesForDoc(targetDoc.id);
     setBotiquinesData(savedBotiquines || { items: [] });
+    if (targetDoc.id) {
+      const activeDocId = targetDoc.id;
+      fetchBotiquinesFromServer(activeDocId).then((cloudData) => {
+        if (cloudData) {
+          setBotiquinesData(cloudData);
+        }
+      });
+    }
 
     // Resetear cuadrícula del calendario y archivos de ZIP
     setCalendarioGrid(buildDefaultCalendarioGrid(targetDoc.date));
