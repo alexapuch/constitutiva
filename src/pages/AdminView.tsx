@@ -200,7 +200,7 @@ export default function AdminView() {
     try {
       const res = await fetch(`/api/documents/${docId}/employees`);
       const data = await res.json();
-      if (res.ok && data) setEmployees(data);
+      if (res.ok && Array.isArray(data)) setEmployees(data);
     } catch (error) {
       console.error('Error fetching employees:', error);
     }
