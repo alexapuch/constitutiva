@@ -1012,7 +1012,7 @@ export default function AdminView() {
                          onChange={async () => {
                            const newAddr = (docInfo.address || '').split(/\s*\|\s*/)[0] + ' | PLAYA DEL CARMEN';
                            updateSelectedDoc('address', newAddr);
-                           if (selectedDocId) await supabase.from('document_info').update({ address: newAddr }).eq('id', selectedDocId);
+                           if (selectedDocId) await fetch(`/api/documents/${selectedDocId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address: newAddr }) });
                          }}
                          className="text-blue-600 focus:ring-blue-500"
                        /> Playa del Carmen
@@ -1025,7 +1025,7 @@ export default function AdminView() {
                          onChange={async () => {
                            const newAddr = (docInfo.address || '').split(/\s*\|\s*/)[0] + ' | TULUM';
                            updateSelectedDoc('address', newAddr);
-                           if (selectedDocId) await supabase.from('document_info').update({ address: newAddr }).eq('id', selectedDocId);
+                           if (selectedDocId) await fetch(`/api/documents/${selectedDocId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address: newAddr }) });
                          }}
                          className="text-blue-600 focus:ring-blue-500"
                        /> Tulum
@@ -1038,7 +1038,7 @@ export default function AdminView() {
                          onChange={async () => {
                            const newAddr = (docInfo.address || '').split(/\s*\|\s*/)[0] + ' | CANCUN';
                            updateSelectedDoc('address', newAddr);
-                           if (selectedDocId) await supabase.from('document_info').update({ address: newAddr }).eq('id', selectedDocId);
+                           if (selectedDocId) await fetch(`/api/documents/${selectedDocId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address: newAddr }) });
                          }}
                          className="text-blue-600 focus:ring-blue-500"
                        /> Cancún

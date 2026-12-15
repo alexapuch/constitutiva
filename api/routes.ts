@@ -25,6 +25,19 @@ const TOKEN_SECRET =
     'seprisa-internal-token-secret';
 
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+const publicRateLimits = new Map<string, { count: number; resetAt: number }>();
+
+function checkPublicRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
+    const now = Date.now();
+    const cur = publicRateLimits.get(key);
+    if (!cur || cur.resetAt <= now) {
+        publicRateLimits.set(key, { count: 1, resetAt: now + windowMs });
+        return true;
+    }
+    if (cur.count >= maxRequests) return false;
+    cur.count += 1;
+    return true;
+}
 
 function getExpectedPasswordHash(): Buffer {
     const envPw = (process.env.ADMIN_MASTER_PASSWORD || process.env.ADMIN_PASSWORD || '').trim().toLowerCase();
@@ -245,6 +258,10 @@ router.post('/documents', async (req, res) => {
 
 // GET document by access code
 router.get('/documents/code/:code', async (req, res) => {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+    if (!checkPublicRateLimit(`code:${ip}`, 30, 60 * 1000)) {
+        return res.status(429).json({ error: 'Demasiadas consultas. Intenta de nuevo en un minuto.' });
+    }
     const { data, error } = await supabase
         .from('document_info')
         .select('*')
@@ -363,6 +380,10 @@ router.post('/documents/:id/employees', async (req, res) => {
     const docId = Number(req.params.id);
     const isAdmin = await verifyAdminRequest(req);
     if (!isAdmin) {
+        const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+        if (!checkPublicRateLimit(`emp:${ip}`, 20, 10 * 60 * 1000)) {
+            return res.status(429).json({ error: 'Demasiados envíos desde esta red. Intenta más tarde.' });
+        }
         const codeUpper = String(access_code || '').trim().toUpperCase();
         const { data: docRow } = await supabase
             .from('document_info')
@@ -374,9 +395,19 @@ router.post('/documents/:id/employees', async (req, res) => {
         }
     }
 
+    const cleanName = typeof name === 'string' ? name.trim().slice(0, 120) : '';
+    const cleanRole = typeof role === 'string' ? role.trim().slice(0, 120) : '';
+    const cleanBrigade = typeof brigade === 'string' ? brigade.trim().slice(0, 120) : '';
+    if (!cleanName) {
+        return res.status(400).json({ error: 'El nombre es obligatorio.' });
+    }
+    if (signature && (typeof signature !== 'string' || !signature.startsWith('data:image/') || signature.length > 700000)) {
+        return res.status(400).json({ error: 'Formato de firma inválido.' });
+    }
+
     const { data, error } = await supabase
         .from('employees')
-        .insert({ document_id: docId, name, role, brigade, signature })
+        .insert({ document_id: docId, name: cleanName, role: cleanRole, brigade: cleanBrigade, signature })
         .select()
         .single();
     if (error) return res.status(500).json({ error: error.message });
@@ -389,8 +420,10 @@ router.post('/documents/:id/employees', async (req, res) => {
             .eq('id', docId)
             .single();
         const actaName = docData?.commercial_name || 'Sin nombre';
-        const msg = encodeURIComponent(`🔔 Nueva firma en Acta: ${actaName}\n👤 Firmó: ${name}\n📋 Cargo: ${role || 'N/A'}`);
-        await fetch(`https://api.callmebot.com/whatsapp.php?phone=+5219848790569&text=${msg}&apikey=2048530`);
+        const msg = encodeURIComponent(`🔔 Nueva firma en Acta: ${actaName}\n👤 Firmó: ${cleanName}\n📋 Cargo: ${cleanRole || 'N/A'}`);
+        const callMeBotPhone = process.env.CALLMEBOT_PHONE || '+5219848790569';
+        const callMeBotKey = process.env.CALLMEBOT_API_KEY || '2048530';
+        await fetch(`https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(callMeBotPhone)}&text=${msg}&apikey=${encodeURIComponent(callMeBotKey)}`);
     } catch { /* ignore notification errors */ }
 
     res.json({ id: data.id });
