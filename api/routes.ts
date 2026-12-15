@@ -121,15 +121,25 @@ router.get('/admin/session', async (req: Request, res: Response) => {
     return res.json({ authenticated });
 });
 
+router.get('/health', (_req: Request, res: Response) => {
+    return res.json({ ok: true, status: 'up', timestamp: new Date().toISOString() });
+});
+
+router.get('/', (_req: Request, res: Response) => {
+    return res.json({ ok: true, service: 'seprisa-api' });
+});
+
 // Middleware global de protección: solo rutas explícitamente públicas pasan sin token de administrador
 router.use(async (req: Request, res: Response, next: NextFunction) => {
     const p = req.path;
+    const isGetOrHead = req.method === 'GET' || req.method === 'HEAD';
     const isPublicRoute =
+        (isGetOrHead && (p === '/' || p === '/health' || p === '/ping')) ||
         (req.method === 'POST' && p === '/admin/login') ||
         (req.method === 'GET' && p === '/admin/session') ||
         (req.method === 'GET' && p.startsWith('/documents/code/')) ||
         ((req.method === 'GET' || req.method === 'POST') && /^\/documents\/\d+\/employees$/.test(p)) ||
-        (req.method === 'GET' && (p.startsWith('/v/') || p.startsWith('/verificar/'))) ||
+        (isGetOrHead && (p.startsWith('/v/') || p.startsWith('/verificar/'))) ||
         p.startsWith('/osrs/');
 
     if (isPublicRoute) {
