@@ -25,7 +25,13 @@ import {
 import { CONSTANCIA_TYPES, CONSTANCIA_PDF_PREFIX } from '../utils/constanciaConstants';
 import useSWR from 'swr';
 
-const fetcher = (url: string) => fetch(url).then(res => res.json());
+const fetcher = async (url: string) => {
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return res.json();
+};
 
 // Nuevos componentes extraidos (Cargados perezosamente / Lazy loading)
 const SideMenu = lazy(() => import('../components/admin/SideMenu'));
@@ -94,16 +100,20 @@ export default function AdminView() {
   }, []);
 
   const [activeTab, setActiveTab] = useState<'documents'>('documents');
-  const { data: documentsData, mutate: mutateDocuments, isLoading: loadingDocs } = useSWR('/api/documents', fetcher, {
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-    onSuccess: (data) => {
-      if (data && data.length > 0) {
-        setSelectedDocId(currentId => currentId || data[0].id);
+  const { data: documentsData, mutate: mutateDocuments, isLoading: loadingDocs } = useSWR(
+    isAuthenticated ? '/api/documents' : null,
+    fetcher,
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      onSuccess: (data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setSelectedDocId(currentId => currentId || data[0].id);
+        }
       }
     }
-  });
-  const documents: DocumentInfo[] = documentsData || [];
+  );
+  const documents: DocumentInfo[] = Array.isArray(documentsData) ? documentsData : [];
   const [selectedDocId, setSelectedDocId] = useState<number | null>(null);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [isSaving, setIsSaving] = useState(false);
@@ -115,8 +125,8 @@ export default function AdminView() {
   const [showOrganigramaModal, setShowOrganigramaModal] = useState(false);
   const [showCaratulasModal, setShowCaratulasModal] = useState(false);
   const [showQuoteModal, setShowQuoteModal] = useState(false);
-  const { data: quotesData, mutate: mutateQuotes } = useSWR('/api/quotes', fetcher);
-  const quotes: any[] = quotesData || [];
+  const { data: quotesData, mutate: mutateQuotes } = useSWR(isAuthenticated ? '/api/quotes' : null, fetcher);
+  const quotes: any[] = Array.isArray(quotesData) ? quotesData : [];
   const [quoteSearchTerm, setQuoteSearchTerm] = useState('');
   const [quoteToEdit, setQuoteToEdit] = useState<any | null>(null);
   const [showQuoteDrawer, setShowQuoteDrawer] = useState(false);
