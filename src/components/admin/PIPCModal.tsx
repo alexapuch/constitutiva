@@ -50,8 +50,7 @@ import {
   ACTIVITIES_LIST,
   MONTHS_LIST
 } from '../../utils/generateCalendarioPDF';
-import {
-  generatePIPCPDF,
+import type {
   PIPCPDFConfig,
   PuntosCriticosData,
   EvidenciaFotograficaItem,
@@ -806,6 +805,7 @@ export default function PIPCModal({
     setProgressText('Iniciando armado del PIPC...');
     setProgressPercent(2);
     try {
+      const { generatePIPCPDF } = await import('../../utils/generatePIPCPDF');
       const url = await generatePIPCPDF(buildConfig(overrideDesignId), true);
       if (url) {
         const pdfName = generatePdfName('PIPC 2026', nombreComercial, docInfo.date);
@@ -821,6 +821,7 @@ export default function PIPCModal({
     setProgressText('Iniciando armado del PIPC...');
     setProgressPercent(2);
     try {
+      const { generatePIPCPDF } = await import('../../utils/generatePIPCPDF');
       await generatePIPCPDF(buildConfig(), false);
       hasCompletedRef.current = true;
     } finally {
