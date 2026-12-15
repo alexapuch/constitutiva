@@ -413,23 +413,38 @@ router.post('/documents/:id/employees', async (req, res) => {
         .single();
     if (error) return res.status(500).json({ error: error.message });
 
-    // Send WhatsApp notification before responding so Vercel doesn't kill the function early
+    // Send Web Push (iPhone/PC) + WhatsApp CallMeBot notifications in parallel before responding
     try {
+        const { data: docData } = await supabase
+            .from('document_info')
+            .select('commercial_name')
+            .eq('id', docId)
+            .single();
+        const actaName = docData?.commercial_name || 'Sin nombre';
+
+        const pushTitle = `🔔 Nueva firma: ${actaName}`;
+        const pushBody = `👤 ${cleanName} (${cleanRole || 'EMPLEADO'}) acaba de firmar el acta.`;
+
         const callMeBotPhone = (process.env.CALLMEBOT_PHONE || '').trim().replace(/\s+/g, '');
         const callMeBotKey = (process.env.CALLMEBOT_API_KEY || '').trim();
+        const msg = encodeURIComponent(`🔔 Nueva firma en Acta: ${actaName}\n👤 Firmó: ${cleanName}\n📋 Cargo: ${cleanRole || 'N/A'}`);
+
+        const tasks: Promise<any>[] = [
+            sendWebPushToAll(pushTitle, pushBody, '/admin')
+        ];
+
         if (callMeBotPhone && callMeBotKey) {
-            const { data: docData } = await supabase
-                .from('document_info')
-                .select('commercial_name')
-                .eq('id', docId)
-                .single();
-            const actaName = docData?.commercial_name || 'Sin nombre';
-            const msg = encodeURIComponent(`🔔 Nueva firma en Acta: ${actaName}\n👤 Firmó: ${cleanName}\n📋 Cargo: ${cleanRole || 'N/A'}`);
-            const cbRes = await fetch(`https://api.callmebot.com/whatsapp.php?phone=${callMeBotPhone}&text=${msg}&apikey=${encodeURIComponent(callMeBotKey)}`);
-            if (!cbRes.ok) {
-                console.error('CallMeBot error:', cbRes.status, await cbRes.text().catch(() => ''));
-            }
+            tasks.push(
+                fetch(`https://api.callmebot.com/whatsapp.php?phone=${callMeBotPhone}&text=${msg}&apikey=${encodeURIComponent(callMeBotKey)}`)
+                    .then(async (cbRes) => {
+                        if (!cbRes.ok) {
+                            console.error('CallMeBot error:', cbRes.status, await cbRes.text().catch(() => ''));
+                        }
+                    })
+            );
         }
+
+        await Promise.allSettled(tasks);
     } catch { /* ignore notification errors */ }
 
     res.json({ id: data.id });

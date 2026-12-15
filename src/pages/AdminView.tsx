@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef, useCallback, lazy, Suspense } from 
 import { useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { DocumentInfo, Employee } from '../types';
-import { Trash2, Save, FileText, Users, Plus, Download, Award, Eye, CheckCircle2, RotateCcw, ChevronDown, ChevronRight, MessageCircle, Check, Pencil, Search } from 'lucide-react';
+import { Trash2, Save, FileText, Users, Plus, Download, Award, Eye, CheckCircle2, RotateCcw, ChevronDown, ChevronRight, MessageCircle, Check, Pencil, Search, Bell } from 'lucide-react';
 import { generateSimulacroPDF } from '../utils/generateSimulacroPDF';
 import { generateBatchConstanciasPDF } from '../utils/generateBatchConstanciasPDF';
 import { generateConstanciaPDF } from '../utils/generateConstanciaPDF';
@@ -57,6 +57,11 @@ import { generateDC3PDF } from '../utils/generateDC3PDF';
 import { generateCalendarioPDF } from '../utils/generateCalendarioPDF';
 import { Menu } from 'lucide-react';
 import { APP_VERSION } from '../utils/version';
+import {
+  checkPushSubscriptionStatus,
+  ensurePushSubscriptionSync,
+  subscribeUserToPush
+} from '../utils/webPush';
 
 installAdminFetchInterceptor();
 
@@ -64,6 +69,7 @@ export default function AdminView() {
   const navigate = useNavigate();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
+  const [pushEnabled, setPushEnabled] = useState(false);
 
   useEffect(() => {
     preloadTemplates([
@@ -176,6 +182,10 @@ export default function AdminView() {
       window.scrollTo(0, 0);
       requestAnimationFrame(() => window.scrollTo(0, 0));
       setTimeout(() => window.scrollTo(0, 0), 100);
+      checkPushSubscriptionStatus().then((active) => {
+        setPushEnabled(active);
+        if (active) ensurePushSubscriptionSync();
+      });
     }
   }, [isAuthenticated]);
 
@@ -594,7 +604,40 @@ export default function AdminView() {
             <Menu className="w-6 h-6" />
             <span className="text-lg font-bold text-blue-900 dark:text-blue-300">Panel Admin</span>
           </button>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              onClick={async () => {
+                const res = await subscribeUserToPush(false);
+                if (res.success) {
+                  setPushEnabled(true);
+                  Swal.fire({
+                    icon: 'success',
+                    title: 'Alertas activadas',
+                    text: 'Recibirás notificaciones push en este dispositivo cuando alguien firme un acta.',
+                    timer: 2200,
+                    showConfirmButton: false,
+                    toast: true,
+                    position: 'top-end'
+                  });
+                } else {
+                  Swal.fire({
+                    icon: 'warning',
+                    title: 'No se pudieron activar alertas',
+                    text: res.error || 'Verifica los permisos de notificación. En iPhone debes abrir la app desde el ícono en Pantalla de Inicio.',
+                    confirmButtonColor: '#1e3a8a'
+                  });
+                }
+              }}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 font-bold rounded-lg border text-xs md:text-sm transition-all ${
+                pushEnabled
+                  ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+                  : 'bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 border-gray-300 dark:border-gray-600'
+              }`}
+              title={pushEnabled ? 'Alertas Push activas en este dispositivo' : 'Activar alertas Push al firmar un acta'}
+            >
+              <Bell className="w-4 h-4" />
+              <span className="hidden sm:inline">{pushEnabled ? 'Alertas ON' : 'Alertas'}</span>
+            </button>
             <button
               onClick={() => navigate('/osrs')}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 font-bold rounded-lg border border-amber-500/30 text-xs md:text-sm transition-all"
