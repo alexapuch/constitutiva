@@ -13,7 +13,6 @@ const generateCode = customAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 6);
 const router = Router();
 
 const ADMIN_EMAIL = 'alexapuch@hotmail.com';
-const FALLBACK_PASSWORD_HASH_HEX = '5c9f8a54e1d0aedb418b5bd26a6a1bf00f64dc99c5c3d02e5de4d69b3fd3aa9c';
 const ADMIN_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://hdpqihtbueodtermrqbm.supabase.co';
@@ -22,7 +21,7 @@ const TOKEN_SECRET =
     process.env.ADMIN_TOKEN_SECRET ||
     SUPABASE_SERVICE_ROLE_KEY ||
     process.env.GEMINI_API_KEY ||
-    'seprisa-internal-token-secret';
+    '';
 
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 const publicRateLimits = new Map<string, { count: number; resetAt: number }>();
@@ -39,12 +38,10 @@ function checkPublicRateLimit(key: string, maxRequests: number, windowMs: number
     return true;
 }
 
-function getExpectedPasswordHash(): Buffer {
+function getExpectedPasswordHash(): Buffer | null {
     const envPw = (process.env.ADMIN_MASTER_PASSWORD || process.env.ADMIN_PASSWORD || '').trim().toLowerCase();
-    if (envPw) {
-        return crypto.createHash('sha256').update(envPw).digest();
-    }
-    return Buffer.from(FALLBACK_PASSWORD_HASH_HEX, 'hex');
+    if (!envPw) return null;
+    return crypto.createHash('sha256').update(envPw).digest();
 }
 
 function signAdminToken(): string {
@@ -118,6 +115,10 @@ router.post('/admin/login', (req: Request, res: Response) => {
     const rawPassword = typeof req.body?.password === 'string' ? req.body.password.trim().toLowerCase() : '';
     const candidateHash = crypto.createHash('sha256').update(rawPassword).digest();
     const expectedHash = getExpectedPasswordHash();
+
+    if (!expectedHash) {
+        return res.status(503).json({ error: 'ADMIN_PASSWORD no está configurada en el servidor.' });
+    }
 
     if (!rawPassword || candidateHash.length !== expectedHash.length || !crypto.timingSafeEqual(candidateHash, expectedHash)) {
         const nextCount = entry && entry.resetAt > now ? entry.count + 1 : 1;
@@ -414,19 +415,38 @@ router.post('/documents/:id/employees', async (req, res) => {
 
     // Send WhatsApp notification before responding so Vercel doesn't kill the function early
     try {
-        const { data: docData } = await supabase
-            .from('document_info')
-            .select('commercial_name')
-            .eq('id', docId)
-            .single();
-        const actaName = docData?.commercial_name || 'Sin nombre';
-        const msg = encodeURIComponent(`🔔 Nueva firma en Acta: ${actaName}\n👤 Firmó: ${cleanName}\n📋 Cargo: ${cleanRole || 'N/A'}`);
-        const callMeBotPhone = process.env.CALLMEBOT_PHONE || '+5219848790569';
-        const callMeBotKey = process.env.CALLMEBOT_API_KEY || '2048530';
-        await fetch(`https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(callMeBotPhone)}&text=${msg}&apikey=${encodeURIComponent(callMeBotKey)}`);
+        const callMeBotPhone = process.env.CALLMEBOT_PHONE;
+        const callMeBotKey = process.env.CALLMEBOT_API_KEY;
+        if (callMeBotPhone && callMeBotKey) {
+            const { data: docData } = await supabase
+                .from('document_info')
+                .select('commercial_name')
+                .eq('id', docId)
+                .single();
+            const actaName = docData?.commercial_name || 'Sin nombre';
+            const msg = encodeURIComponent(`🔔 Nueva firma en Acta: ${actaName}\n👤 Firmó: ${cleanName}\n📋 Cargo: ${cleanRole || 'N/A'}`);
+            await fetch(`https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(callMeBotPhone)}&text=${msg}&apikey=${encodeURIComponent(callMeBotKey)}`);
+        }
     } catch { /* ignore notification errors */ }
 
     res.json({ id: data.id });
+});
+
+// POST test CallMeBot (solo administrador autenticado)
+router.post('/admin/test-callmebot', async (_req: Request, res: Response) => {
+    const callMeBotPhone = process.env.CALLMEBOT_PHONE;
+    const callMeBotKey = process.env.CALLMEBOT_API_KEY;
+    if (!callMeBotPhone || !callMeBotKey) {
+        return res.status(500).json({ ok: false, error: 'Faltan CALLMEBOT_PHONE o CALLMEBOT_API_KEY en Vercel.' });
+    }
+    try {
+        const msg = encodeURIComponent('✅ Prueba SEPRISA: CallMeBot configurado correctamente con variables de entorno en Vercel.');
+        const r = await fetch(`https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(callMeBotPhone)}&text=${msg}&apikey=${encodeURIComponent(callMeBotKey)}`);
+        const text = await r.text();
+        return res.status(r.ok ? 200 : 502).json({ ok: r.ok, status: r.status, response: text.slice(0, 200) });
+    } catch (e: any) {
+        return res.status(500).json({ ok: false, error: e?.message || 'Error conectando con CallMeBot' });
+    }
 });
 
 // PATCH update employee name
