@@ -415,8 +415,8 @@ router.post('/documents/:id/employees', async (req, res) => {
 
     // Send WhatsApp notification before responding so Vercel doesn't kill the function early
     try {
-        const callMeBotPhone = process.env.CALLMEBOT_PHONE;
-        const callMeBotKey = process.env.CALLMEBOT_API_KEY;
+        const callMeBotPhone = (process.env.CALLMEBOT_PHONE || '').trim().replace(/\s+/g, '');
+        const callMeBotKey = (process.env.CALLMEBOT_API_KEY || '').trim();
         if (callMeBotPhone && callMeBotKey) {
             const { data: docData } = await supabase
                 .from('document_info')
@@ -425,7 +425,10 @@ router.post('/documents/:id/employees', async (req, res) => {
                 .single();
             const actaName = docData?.commercial_name || 'Sin nombre';
             const msg = encodeURIComponent(`🔔 Nueva firma en Acta: ${actaName}\n👤 Firmó: ${cleanName}\n📋 Cargo: ${cleanRole || 'N/A'}`);
-            await fetch(`https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(callMeBotPhone)}&text=${msg}&apikey=${encodeURIComponent(callMeBotKey)}`);
+            const cbRes = await fetch(`https://api.callmebot.com/whatsapp.php?phone=${callMeBotPhone}&text=${msg}&apikey=${encodeURIComponent(callMeBotKey)}`);
+            if (!cbRes.ok) {
+                console.error('CallMeBot error:', cbRes.status, await cbRes.text().catch(() => ''));
+            }
         }
     } catch { /* ignore notification errors */ }
 
@@ -434,14 +437,14 @@ router.post('/documents/:id/employees', async (req, res) => {
 
 // POST test CallMeBot (solo administrador autenticado)
 router.post('/admin/test-callmebot', async (_req: Request, res: Response) => {
-    const callMeBotPhone = process.env.CALLMEBOT_PHONE;
-    const callMeBotKey = process.env.CALLMEBOT_API_KEY;
+    const callMeBotPhone = (process.env.CALLMEBOT_PHONE || '').trim().replace(/\s+/g, '');
+    const callMeBotKey = (process.env.CALLMEBOT_API_KEY || '').trim();
     if (!callMeBotPhone || !callMeBotKey) {
         return res.status(500).json({ ok: false, error: 'Faltan CALLMEBOT_PHONE o CALLMEBOT_API_KEY en Vercel.' });
     }
     try {
         const msg = encodeURIComponent('✅ Prueba SEPRISA: CallMeBot configurado correctamente con variables de entorno en Vercel.');
-        const r = await fetch(`https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(callMeBotPhone)}&text=${msg}&apikey=${encodeURIComponent(callMeBotKey)}`);
+        const r = await fetch(`https://api.callmebot.com/whatsapp.php?phone=${callMeBotPhone}&text=${msg}&apikey=${encodeURIComponent(callMeBotKey)}`);
         const text = await r.text();
         return res.status(r.ok ? 200 : 502).json({ ok: r.ok, status: r.status, response: text.slice(0, 200) });
     } catch (e: any) {
