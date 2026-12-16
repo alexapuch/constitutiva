@@ -859,6 +859,13 @@ export default function BankPIPCModalSection({
           <div className="p-4 border-t border-slate-200 dark:border-gray-700">
             <BankDocumentsUploader
               documents={data.documents}
+              disabledSlots={data.disabledDocumentSlots || []}
+              onToggleSlot={(slotId, enabled) => {
+                const current = new Set(data.disabledDocumentSlots || []);
+                if (enabled) current.delete(slotId);
+                else current.add(slotId);
+                patch({ disabledDocumentSlots: Array.from(current) });
+              }}
               onChange={(docs) => patch({ documents: docs })}
             />
           </div>

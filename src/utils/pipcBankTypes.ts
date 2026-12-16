@@ -263,7 +263,6 @@ export type BankDocSlotId =
   | 'evidencias_simulacro_interno'
   | 'constancia_simulacro_nacional'
   | 'recarga_extintores'
-  | 'documentacion_fiscal'
   | 'planos_arquitectonicos'
   | 'poliza_seguro'
   | 'reporte_fotografico';
@@ -285,7 +284,6 @@ export const BANK_DOCUMENT_SLOTS: {
   { id: 'evidencias_simulacro_interno', label: 'Evidencias de simulacro interno', refPage: '96', insertMode: 'replace_marker' },
   { id: 'constancia_simulacro_nacional', label: 'Constancia de simulacro nacional', refPage: '97', hasExpiry: true, insertMode: 'replace_marker' },
   { id: 'recarga_extintores', label: 'Recarga de extintores', refPage: '131', hasExpiry: true, insertMode: 'replace_marker' },
-  { id: 'documentacion_fiscal', label: 'Documentación fiscal', refPage: 'Después de 132', insertMode: 'after_cover' },
   { id: 'planos_arquitectonicos', label: 'Planos arquitectónicos', refPage: '133', insertMode: 'replace_marker' },
   { id: 'poliza_seguro', label: 'Póliza de seguro', refPage: '134', hasExpiry: true, insertMode: 'replace_marker' },
   { id: 'reporte_fotografico', label: 'Reporte fotográfico', refPage: '135', insertMode: 'replace_marker' }
@@ -494,6 +492,7 @@ export interface BankPIPCData {
 
   // Documentos y anexos
   documents: BankUploadedDocument[];
+  disabledDocumentSlots?: BankDocSlotId[];
 }
 
 export const DEFAULT_NATURAL_MATRICES: BankRiskMatrixRow[] = [
@@ -530,11 +529,10 @@ export function classifyUploadedBankDocument(fileName: string): BankDocSlotId {
   if (/evidencia.*simulacro|simulacro.*foto/.test(n)) return 'evidencias_simulacro_interno';
   if (/simulacro/.test(n)) return 'cedula_simulacro_interno';
   if (/extintor|recarga/.test(n)) return 'recarga_extintores';
-  if (/csf|fiscal|constancia.*sit|rfc/.test(n)) return 'documentacion_fiscal';
   if (/plano/.test(n)) return 'planos_arquitectonicos';
   if (/p[oó]liza|seguro/.test(n)) return 'poliza_seguro';
   if (/reporte.*foto|fotogr/.test(n)) return 'reporte_fotografico';
-  return 'documentacion_fiscal';
+  return 'reporte_fotografico';
 }
 
 export function createDefaultBankPIPCData(

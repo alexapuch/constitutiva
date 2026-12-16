@@ -20,6 +20,8 @@ import {
 
 interface BankDocumentsUploaderProps {
   documents: BankUploadedDocument[];
+  disabledSlots?: BankDocSlotId[];
+  onToggleSlot?: (slotId: BankDocSlotId, enabled: boolean) => void;
   onChange: (next: BankUploadedDocument[]) => void;
 }
 
@@ -34,9 +36,12 @@ function fileToDataUrl(blob: Blob): Promise<string> {
 
 export default function BankDocumentsUploader({
   documents,
+  disabledSlots = [],
+  onToggleSlot,
   onChange
 }: BankDocumentsUploaderProps) {
   const bulkInputRef = useRef<HTMLInputElement>(null);
+  const disabledSet = new Set(disabledSlots);
 
   const handleFiles = async (fileList: FileList | null, forcedSlotId?: BankDocSlotId) => {
     if (!fileList || fileList.length === 0) return;
@@ -146,20 +151,30 @@ export default function BankDocumentsUploader({
       {/* Carpetas específicas para cada documento */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         {BANK_DOCUMENT_SLOTS.map((slot) => {
+          const isEnabled = !disabledSet.has(slot.id);
           const slotDocs = documents.filter((d) => d.slotId === slot.id);
           const hasFiles = slotDocs.length > 0;
           return (
             <div
               key={slot.id}
               className={`rounded-xl border p-3 transition-colors space-y-2 ${
-                hasFiles
-                  ? 'bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-300 dark:border-emerald-800'
-                  : 'bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-700'
+                !isEnabled
+                  ? 'bg-slate-100/80 dark:bg-gray-900/40 border-slate-200 dark:border-gray-800 opacity-65'
+                  : hasFiles
+                    ? 'bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-300 dark:border-emerald-800'
+                    : 'bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-700'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2 min-w-0">
-                  {hasFiles ? (
+                  <input
+                    type="checkbox"
+                    checked={isEnabled}
+                    onChange={(e) => onToggleSlot?.(slot.id, e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded accent-[#0f294a] cursor-pointer shrink-0"
+                    title="Incluir o no esta sección en el PIPC"
+                  />
+                  {hasFiles && isEnabled ? (
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                   ) : (
                     <FolderOpen className="w-4 h-4 text-[#0f294a] dark:text-blue-300 shrink-0 mt-0.5" />
@@ -171,12 +186,18 @@ export default function BankDocumentsUploader({
                     <div className="text-[10px] text-slate-500 dark:text-gray-400 flex flex-wrap items-center gap-1.5 mt-0.5">
                       <span>Ref. Pág. {slot.refPage}</span>
                       <span>·</span>
-                      <span className={hasFiles ? 'text-emerald-700 dark:text-emerald-300 font-bold' : ''}>
-                        {slotDocs.length === 0
-                          ? 'Sin archivos'
-                          : `${slotDocs.length} archivo${slotDocs.length > 1 ? 's' : ''}`}
-                      </span>
-                      {slot.hasExpiry && (
+                      {!isEnabled ? (
+                        <span className="text-slate-500 font-semibold italic">
+                          Omitida (no se incluirá)
+                        </span>
+                      ) : (
+                        <span className={hasFiles ? 'text-emerald-700 dark:text-emerald-300 font-bold' : ''}>
+                          {slotDocs.length === 0
+                            ? 'Sin archivos'
+                            : `${slotDocs.length} archivo${slotDocs.length > 1 ? 's' : ''}`}
+                        </span>
+                      )}
+                      {slot.hasExpiry && isEnabled && (
                         <span className="px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 font-semibold">
                           Con vigencia
                         </span>
@@ -185,20 +206,22 @@ export default function BankDocumentsUploader({
                   </div>
                 </div>
 
-                <label className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0f294a] hover:bg-[#1a3d6b] text-white text-[11px] font-bold cursor-pointer touch-manipulation">
-                  <Upload className="w-3 h-3" />
-                  <span>Subir</span>
-                  <input
-                    type="file"
-                    multiple
-                    accept=".pdf,image/*"
-                    onChange={(e) => {
-                      handleFiles(e.target.files, slot.id);
-                      e.target.value = '';
-                    }}
-                    className="hidden"
-                  />
-                </label>
+                {isEnabled && (
+                  <label className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0f294a] hover:bg-[#1a3d6b] text-white text-[11px] font-bold cursor-pointer touch-manipulation">
+                    <Upload className="w-3 h-3" />
+                    <span>Subir</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept=".pdf,image/*"
+                      onChange={(e) => {
+                        handleFiles(e.target.files, slot.id);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                )}
               </div>
 
               {slotDocs.length > 0 && (

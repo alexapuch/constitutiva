@@ -144,6 +144,7 @@ export async function generateBankPIPCPDF(
   }
 
   // Mapa de marcadores de inserción documental (1-based V15 page -> slotId)
+  const disabledSlots = new Set(data.disabledDocumentSlots || []);
   const slotByV15Page: Record<number, { slotId: BankDocSlotId; keepCover: boolean }> = {
     23: { slotId: 'acta_constitutiva', keepCover: false },
     80: { slotId: 'dictamen_electrico', keepCover: false },
@@ -155,7 +156,6 @@ export async function generateBankPIPCPDF(
     96: { slotId: 'evidencias_simulacro_interno', keepCover: false },
     97: { slotId: 'constancia_simulacro_nacional', keepCover: false },
     131: { slotId: 'recarga_extintores', keepCover: false },
-    132: { slotId: 'documentacion_fiscal', keepCover: true },
     133: { slotId: 'planos_arquitectonicos', keepCover: false },
     134: { slotId: 'poliza_seguro', keepCover: false },
     135: { slotId: 'reporte_fotografico', keepCover: false }
@@ -218,9 +218,12 @@ export async function generateBankPIPCPDF(
       continue;
     }
 
-    // Slots documentales: si hay archivos cargados, reemplazar marcador (salvo P132 portadilla)
+    // Slots documentales: si está deshabilitado, omitir; si hay archivos cargados, reemplazar marcador
     const slotCfg = slotByV15Page[pNum];
     if (slotCfg) {
+      if (disabledSlots.has(slotCfg.slotId)) {
+        continue;
+      }
       const hasFiles = (docsBySlot.get(slotCfg.slotId) || []).length > 0;
       const isP96Drill = pNum === 96 && data.internalDrillPhotos.length > 0;
       if (hasFiles && !slotCfg.keepCover) {
@@ -572,11 +575,8 @@ export async function generateBankPIPCPDF(
         fontBold,
         8.8
       );
-    } else if (pNum === 130 || pNum === 132) {
+    } else if (pNum === 130) {
       drawMaskedText(page, commercialName, 44, 520, 420, 18, fontBold, 10);
-      if (pNum === 132 && (docsBySlot.get('documentacion_fiscal') || []).length > 0) {
-        await appendUploadedSlotDocs('documentacion_fiscal');
-      }
     }
   }
 
