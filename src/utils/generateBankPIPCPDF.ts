@@ -132,6 +132,12 @@ export async function generateBankPIPCPDF(
 
   report('Preparando páginas permanentes y renderizadores dinámicos...', 15);
   const srcPageCount = srcDoc.getPageCount();
+  const v15HeaderEmbed = await outDoc.embedPage(srcDoc.getPage(7), {
+    left: 0,
+    bottom: 720,
+    right: 612,
+    top: 792
+  });
   const copiedPages = await outDoc.copyPages(
     srcDoc,
     Array.from({ length: srcPageCount }, (_, i) => i)
@@ -178,6 +184,7 @@ export async function generateBankPIPCPDF(
     sirhClean,
     ejercicioClean,
     domicilioFull,
+    v15HeaderEmbed,
     embedImage: (url) => embedImageAuto(outDoc, url)
   };
 

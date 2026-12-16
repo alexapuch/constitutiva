@@ -1,4 +1,4 @@
-import { PDFDocument, PDFPage, PDFFont, PDFImage, rgb } from 'pdf-lib';
+import { PDFDocument, PDFPage, PDFFont, PDFImage, PDFEmbeddedPage, rgb } from 'pdf-lib';
 
 export const BANAMEX_TEAL = rgb(0, 70 / 255, 80 / 255); // #004650
 export const BANAMEX_TEAL_LIGHT = rgb(0.08, 0.36, 0.41);
@@ -18,6 +18,7 @@ export interface PageTrackRef {
   page: PDFPage;
   y: number;
   pages: PDFPage[];
+  v15HeaderEmbed?: PDFEmbeddedPage;
   headerMeta: {
     sectionLabel: string;
     sucursal: string;
@@ -74,10 +75,38 @@ export function createBanamexPage(
   fonts: BankFonts,
   sectionLabel: string,
   sucursal: string,
-  ejercicio: string
+  ejercicio: string,
+  v15HeaderEmbed?: PDFEmbeddedPage
 ): PDFPage {
   const page = outDoc.addPage([612, 792]);
-  // Encabezado corporativo Banamex V15
+  if (v15HeaderEmbed) {
+    // Encabezado vectorial original del V15 con el logo oficial de Banamex arriba a la izquierda
+    page.drawPage(v15HeaderEmbed, { x: 0, y: 720 });
+    page.drawRectangle({ x: 410, y: 740, width: 165, height: 16, color: rgb(1, 1, 1) });
+    const rightHeader = `${cleanPdfText(sucursal)} / ${cleanPdfText(ejercicio)}`;
+    const rw = fonts.bold.widthOfTextAtSize(rightHeader, 8);
+    page.drawText(rightHeader, {
+      x: Math.max(300, 568 - rw),
+      y: 745,
+      size: 8,
+      font: fonts.bold,
+      color: BANAMEX_DARK_TEXT
+    });
+    if (sectionLabel) {
+      page.drawRectangle({ x: 260, y: 728, width: 315, height: 12, color: rgb(1, 1, 1) });
+      const sw = fonts.bold.widthOfTextAtSize(sectionLabel, 7.5);
+      page.drawText(sectionLabel, {
+        x: Math.max(265, 568 - sw),
+        y: 731,
+        size: 7.5,
+        font: fonts.bold,
+        color: BANAMEX_RED
+      });
+    }
+    return page;
+  }
+
+  // Respaldo si no se pasó el encabezado embebido
   page.drawText('Banamex', {
     x: 44,
     y: 750,
@@ -187,7 +216,8 @@ export function drawParagraphs(
           fonts,
           ref.headerMeta.sectionLabel,
           ref.headerMeta.sucursal,
-          ref.headerMeta.ejercicio
+          ref.headerMeta.ejercicio,
+          ref.v15HeaderEmbed
         );
         ref.pages.push(nextP);
         ref.page = nextP;
@@ -248,7 +278,8 @@ export function drawCorporateTable(
       fonts,
       ref.headerMeta.sectionLabel,
       ref.headerMeta.sucursal,
-      ref.headerMeta.ejercicio
+      ref.headerMeta.ejercicio,
+      ref.v15HeaderEmbed
     );
     ref.pages.push(nextP);
     ref.page = nextP;
@@ -270,7 +301,8 @@ export function drawCorporateTable(
         fonts,
         ref.headerMeta.sectionLabel,
         ref.headerMeta.sucursal,
-        ref.headerMeta.ejercicio
+        ref.headerMeta.ejercicio,
+        ref.v15HeaderEmbed
       );
       ref.pages.push(nextP);
       ref.page = nextP;

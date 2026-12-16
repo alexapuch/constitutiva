@@ -1,4 +1,4 @@
-import { PDFDocument, PDFPage, PDFImage, rgb } from 'pdf-lib';
+import { PDFDocument, PDFPage, PDFImage, PDFEmbeddedPage, rgb } from 'pdf-lib';
 import { BankPIPCData } from './pipcBankTypes';
 import {
   BANAMEX_CARD_BG,
@@ -26,6 +26,7 @@ export interface DynamicRenderCtx {
   sirhClean: string;
   ejercicioClean: string;
   domicilioFull: string;
+  v15HeaderEmbed?: PDFEmbeddedPage;
   embedImage: (dataUrl?: string) => Promise<PDFImage | null>;
 }
 
@@ -34,13 +35,15 @@ function makeRef(
   fonts: BankFonts,
   sectionLabel: string,
   sucursalClean: string,
-  ejercicioClean: string
+  ejercicioClean: string,
+  v15HeaderEmbed?: PDFEmbeddedPage
 ): PageTrackRef {
-  const first = createBanamexPage(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean);
+  const first = createBanamexPage(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
   return {
     page: first,
     y: 702,
     pages: [first],
+    v15HeaderEmbed,
     headerMeta: { sectionLabel, sucursal: sucursalClean, ejercicio: ejercicioClean }
   };
 }
@@ -370,8 +373,8 @@ export async function renderFachadaExterior(ctx: DynamicRenderCtx): Promise<PDFP
 
 /** Pág. 15 — Condiciones Físicas de Accesibilidad (Tabla 3 filas × 2 columnas) */
 export async function renderAccesibilidadP15(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
-  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, embedImage } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Accesibilidad para rescate', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Accesibilidad para rescate', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
@@ -855,8 +858,8 @@ export function renderRiesgoIncendio(ctx: DynamicRenderCtx): PDFPage[] {
 
 /** Págs. 56–59 — Riesgos Circundantes (Croquis 200m + Tabla de riesgos) */
 export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean, embedImage } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
@@ -982,8 +985,8 @@ export async function renderCroquisLayerPage(
 
 /** Págs. 72–73 — Inventario y Fichas Técnicas de Extintores */
 export function renderExtintoresP72(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Extintores', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Extintores', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
@@ -1019,8 +1022,8 @@ export function renderExtintoresP72(ctx: DynamicRenderCtx): PDFPage[] {
 
 /** Págs. 76–77 — Inventario de Botiquines Fijos y Portátiles */
 export function renderBotiquinesP76(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Botiquines', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Botiquines', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
