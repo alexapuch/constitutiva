@@ -53,6 +53,7 @@ const CroquisRiesgosModal = lazy(() => import('../components/admin/CroquisRiesgo
 const CroquisSeñaleticaModal = lazy(() => import('../components/admin/CroquisSeñaleticaModal'));
 const ManualCalendarioModal = lazy(() => import('../components/admin/ManualCalendarioModal'));
 const PIPCModal = lazy(() => import('../components/admin/PIPCModal'));
+const BankPIPCModal = lazy(() => import('../components/admin/BankPIPCModal'));
 import { generateDC3PDF } from '../utils/generateDC3PDF';
 import { generateCalendarioPDF } from '../utils/generateCalendarioPDF';
 import { Menu } from 'lucide-react';
@@ -150,6 +151,7 @@ export default function AdminView() {
   const [showCroquisSeñaleticaModal, setShowCroquisSeñaleticaModal] = useState(false);
   const [showCalendarioModal, setShowCalendarioModal] = useState(false);
   const [showPIPCModal, setShowPIPCModal] = useState(false);
+  const [showBankPIPCModal, setShowBankPIPCModal] = useState(false);
   const [turnosSimulacro, setTurnosSimulacro] = useState<'M' | 'MV' | 'MVN'>('MV');
   const [editingEmpId, setEditingEmpId] = useState<number | null>(null);
   const [editingEmpName, setEditingEmpName] = useState('');
@@ -164,13 +166,13 @@ export default function AdminView() {
 
 
   useEffect(() => {
-    if (showQuickModal || showDC3Modal || showOrganigramaModal || showCaratulasModal || showQuoteDrawer || showSideMenu || showCartaResponsiva || previewUrl || showGeoRiesgosModal || showIncendioModal || showRiesgosModal || showCroquisRiesgosModal || showCroquisSeñaleticaModal) {
+    if (showQuickModal || showDC3Modal || showOrganigramaModal || showCaratulasModal || showQuoteDrawer || showSideMenu || showCartaResponsiva || previewUrl || showGeoRiesgosModal || showIncendioModal || showRiesgosModal || showCroquisRiesgosModal || showCroquisSeñaleticaModal || showBankPIPCModal) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
     }
     return () => { document.body.style.overflow = ''; };
-  }, [showQuickModal, showDC3Modal, showOrganigramaModal, showCaratulasModal, showQuoteDrawer, showSideMenu, showCartaResponsiva, previewUrl, showGeoRiesgosModal, showIncendioModal, showRiesgosModal, showCroquisRiesgosModal, showCroquisSeñaleticaModal]);
+  }, [showQuickModal, showDC3Modal, showOrganigramaModal, showCaratulasModal, showQuoteDrawer, showSideMenu, showCartaResponsiva, previewUrl, showGeoRiesgosModal, showIncendioModal, showRiesgosModal, showCroquisRiesgosModal, showCroquisSeñaleticaModal, showBankPIPCModal]);
 
 
 
@@ -573,6 +575,7 @@ export default function AdminView() {
         onOpenCroquisRiesgos={() => setShowCroquisRiesgosModal(true)}
         onOpenCroquisSeñaletica={() => setShowCroquisSeñaleticaModal(true)}
         onOpenCalendario={() => setShowCalendarioModal(true)}
+        onOpenBankPIPC={() => setShowBankPIPCModal(true)}
         onOpenOSRS={() => navigate('/osrs')}
         onLogout={async () => {
           clearAdminSession();
@@ -1607,6 +1610,18 @@ export default function AdminView() {
           setPreviewUrl(url);
           setPreviewName(name);
           setPreviewType('PIPC 2026');
+        }}
+      />
+
+      <BankPIPCModal
+        isOpen={showBankPIPCModal}
+        onClose={() => setShowBankPIPCModal(false)}
+        docInfo={docInfo}
+        employees={employees}
+        onPreview={(url, name) => {
+          setPreviewUrl(url);
+          setPreviewName(name);
+          setPreviewType('PIPC Bancario');
         }}
       />
 

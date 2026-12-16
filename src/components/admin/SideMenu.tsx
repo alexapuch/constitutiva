@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Home, BarChart3, ClipboardList, Calculator, FileSignature, ShieldCheck, Sun, Moon, LogOut, GitBranch, BookOpen, FilePen, Award, Map } from 'lucide-react';
+import { X, Home, BarChart3, ClipboardList, Calculator, FileSignature, ShieldCheck, Sun, Moon, LogOut, GitBranch, BookOpen, FilePen, Award, Map, Landmark } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 
 interface SideMenuProps {
@@ -22,6 +22,7 @@ interface SideMenuProps {
   onOpenCroquisRiesgos: () => void;
   onOpenCroquisSeñaletica: () => void;
   onOpenCalendario: () => void;
+  onOpenBankPIPC: () => void;
   onOpenOSRS: () => void;
   onLogout: () => void;
   onNavigateHome: () => void;
@@ -30,7 +31,7 @@ interface SideMenuProps {
 export default function SideMenu({
   isOpen, onClose, quotesCount,
   onOpenQuoteHistory, onOpenNewQuote, onOpenManualConstancia, onOpenManualDC3, onOpenOrganigrama,
-  onOpenCaratulas, onOpenCartaResponsiva, onOpenConstanciasHistory, onOpenActaBlank, onOpenGeoRiesgos, onOpenIncendio, onOpenRiesgos, onOpenCroquisRiesgos, onOpenCroquisSeñaletica, onOpenCalendario, onOpenOSRS, onLogout, onNavigateHome
+  onOpenCaratulas, onOpenCartaResponsiva, onOpenConstanciasHistory, onOpenActaBlank, onOpenGeoRiesgos, onOpenIncendio, onOpenRiesgos, onOpenCroquisRiesgos, onOpenCroquisSeñaletica, onOpenCalendario, onOpenBankPIPC, onOpenOSRS, onLogout, onNavigateHome
 }: SideMenuProps) {
   const { theme, toggleTheme } = useTheme();
 
@@ -197,6 +198,14 @@ export default function SideMenu({
               >
                 <ClipboardList className="w-5 h-5 text-orange-600" />
                 Calendario de Actividades
+              </button>
+
+              <button
+                onClick={() => { onClose(); onOpenBankPIPC(); }}
+                className="w-full flex items-center gap-3 px-5 py-3 text-[#0f294a] hover:bg-blue-50 hover:text-[#0f294a] dark:text-blue-300 dark:hover:bg-blue-950/30 transition-colors font-bold text-left"
+              >
+                <Landmark className="w-5 h-5 text-[#0f294a] dark:text-blue-300" />
+                PIPC Bancario (Banamex)
               </button>
 
               <button

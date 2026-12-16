@@ -41,14 +41,6 @@ import {
 } from '../../utils/pipcBotiquines';
 import PIPCBotiquinesPanel from './PIPCBotiquinesPanel';
 import {
-  BankPIPCData,
-  createDefaultBankPIPCData,
-  fetchBankPIPCFromServer,
-  loadBankPIPCFromLocal,
-  saveBankPIPCToLocal
-} from '../../utils/pipcBankTypes';
-const BankPIPCModalSection = React.lazy(() => import('./BankPIPCModalSection'));
-import {
   generateActividadEconomicaText,
   generateRiesgosInternosSection,
   InternalRisksSection,
@@ -178,20 +170,6 @@ export default function PIPCModal({
   const [activeCroquisRotation, setActiveCroquisRotation] = useState<number>(0);
   const [selectedCroquisSignId, setSelectedCroquisSignId] = useState<string | null>(null);
   const [botiquinesData, setBotiquinesData] = useState<BotiquinesSectionData>({ items: [] });
-  const [isBankMode, setIsBankMode] = useState<boolean>(false);
-  const [bankData, setBankData] = useState<BankPIPCData | null>(null);
-  const [bankMapsApiKey, setBankMapsApiKey] = useState<string>('');
-
-  useEffect(() => {
-    if (isBankMode && !bankMapsApiKey) {
-      fetch('/api/maps-key')
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          if (d?.key) setBankMapsApiKey(d.key);
-        })
-        .catch(() => {});
-    }
-  }, [isBankMode, bankMapsApiKey]);
   const croquisContainerRef = useRef<HTMLDivElement>(null);
   const croquisDragRef = useRef<{
     id: string;
@@ -526,19 +504,6 @@ export default function PIPCModal({
       });
     }
 
-    // Cargar datos de PIPC Bancario (Banamex) si existen
-    const savedBank = loadBankPIPCFromLocal(targetDoc.id);
-    setBankData(savedBank || createDefaultBankPIPCData(targetDoc, employees));
-    setIsBankMode(/banamex|banco\s+nacional/i.test(targetDoc.commercial_name || ''));
-    if (targetDoc.id) {
-      const activeDocId = targetDoc.id;
-      fetchBankPIPCFromServer(activeDocId).then((cloudBank) => {
-        if (cloudBank) {
-          setBankData(cloudBank);
-        }
-      });
-    }
-
     // Resetear cuadrícula del calendario y archivos de ZIP
     setCalendarioGrid(buildDefaultCalendarioGrid(targetDoc.date));
     setZipConstanciasFiles([]);
@@ -835,55 +800,6 @@ export default function PIPCModal({
     }
   });
 
-  const handlePreviewBankPIPC = async () => {
-    if (!bankData) return;
-    setGenerating(true);
-    setProgressText('Iniciando armado de PIPC Bancario...');
-    setProgressPercent(2);
-    try {
-      const { generateBankPIPCPDF } = await import('../../utils/generateBankPIPCPDF');
-      const res = await generateBankPIPCPDF(bankData, {
-        preview: true,
-        docDate: docInfo?.date,
-        onProgress: (txt, pct) => {
-          setProgressText(txt);
-          setProgressPercent(pct);
-        }
-      });
-      if (res.blobUrl) {
-        const pdfName = generatePdfName(
-          `PIPC BANAMEX ${bankData.sucursal || ''} SIRH ${bankData.sirh || ''}`,
-          bankData.sucursal || nombreComercial,
-          docInfo?.date
-        );
-        onPreview(res.blobUrl, pdfName);
-      }
-    } finally {
-      setGenerating(false);
-    }
-  };
-
-  const handleDownloadBankPIPC = async () => {
-    if (!bankData) return;
-    setGenerating(true);
-    setProgressText('Iniciando armado de PIPC Bancario...');
-    setProgressPercent(2);
-    try {
-      const { generateBankPIPCPDF } = await import('../../utils/generateBankPIPCPDF');
-      await generateBankPIPCPDF(bankData, {
-        preview: false,
-        docDate: docInfo?.date,
-        onProgress: (txt, pct) => {
-          setProgressText(txt);
-          setProgressPercent(pct);
-        }
-      });
-      hasCompletedRef.current = true;
-    } finally {
-      setGenerating(false);
-    }
-  };
-
   const handlePreviewPIPC = async (overrideDesignId?: PIPCDesignId) => {
     setGenerating(true);
     setProgressText('Iniciando armado del PIPC...');
@@ -1044,63 +960,9 @@ export default function PIPCModal({
                     </h4>
                   </div>
                   <span className="text-[11px] font-semibold text-slate-500 dark:text-gray-400">
-                    Elige la modalidad o plantilla visual antes de generar el PDF
+                    Elige la plantilla visual antes de generar el PDF
                   </span>
                 </div>
-
-                {/* Selector de modalidad: PIPC General vs PIPC Bancario (Banamex Mérida) */}
-                <div className="flex flex-wrap gap-2 pb-1">
-                  <button
-                    type="button"
-                    onClick={() => setIsBankMode(false)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border transition-colors ${
-                      !isBankMode
-                        ? 'bg-[#132949] text-white border-[#132949]'
-                        : 'bg-white dark:bg-gray-900 text-slate-700 dark:text-gray-300 border-slate-200'
-                    }`}
-                  >
-                    PIPC General (Clásico / Institucional)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsBankMode(true);
-                      if (!bankData && docInfo) {
-                        setBankData(createDefaultBankPIPCData(docInfo, employees));
-                      }
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border transition-colors ${
-                      isBankMode
-                        ? 'bg-[#0f294a] text-white border-[#0f294a]'
-                        : 'bg-white dark:bg-gray-900 text-slate-700 dark:text-gray-300 border-slate-200'
-                    }`}
-                  >
-                    🏦 PIPC Bancario (Banamex · Mérida V15)
-                  </button>
-                </div>
-
-                {isBankMode && bankData ? (
-                  <React.Suspense
-                    fallback={
-                      <div className="p-6 text-center text-xs text-slate-500">
-                        Cargando módulo PIPC Bancario...
-                      </div>
-                    }
-                  >
-                    <BankPIPCModalSection
-                      data={bankData}
-                      onChange={(nextBank) => {
-                        setBankData(nextBank);
-                        saveBankPIPCToLocal(docInfo?.id, nextBank);
-                      }}
-                      mapsApiKey={bankMapsApiKey}
-                      onCompressFile={(file) => fileToDataUrl(file, false)}
-                      onPreviewPDF={handlePreviewBankPIPC}
-                      onDownloadPDF={handleDownloadBankPIPC}
-                      generating={generating}
-                    />
-                  </React.Suspense>
-                ) : (
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {(['clasico', 'institucional'] as PIPCDesignId[]).map((id) => {
@@ -1226,7 +1088,6 @@ export default function PIPCModal({
                     );
                   })}
                 </div>
-                )}
               </div>
 
               <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-3 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
