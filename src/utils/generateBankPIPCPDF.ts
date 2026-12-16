@@ -3,41 +3,29 @@ import {
   BANK_PROFILES,
   BankDocSlotId,
   BankPIPCData,
-  PIPC_BANAMEX_MERIDA_V15_URL
+  PIPC_BANAMEX_MERIDA_V15_URL,
+  computeBankFireRiskFromM2,
+  translatePlaceToSpanishCategory
 } from './pipcBankTypes';
 import { generatePdfName } from './pdfNameGenerator';
 import { savePdf } from './savePdf';
 import {
+  BANAMEX_CARD_BG,
   BANAMEX_DARK_TEXT,
   BANAMEX_MUTED,
+  BANAMEX_RED,
+  BANAMEX_ROW_ALT,
+  BANAMEX_TEAL,
   cleanPdfText,
-  stampBanamexFooterAndPageNum
+  stampBanamexFooterAndPageNum,
+  wrapTextLines
 } from './bankPdfPrimitives';
 import {
   DynamicRenderCtx,
   renderAccesibilidadP15,
   renderBotiquinesP76,
-  renderCartaResponsabilidadP18,
-  renderContinuidadP126,
-  renderCroquisLayerPage,
-  renderDatosGeneralesYAreas,
-  renderDiagnosticoInmueble,
-  renderDirectorioP36,
-  renderEntornoSalidasP16,
-  renderEquipoIdentificacionP83,
-  renderEvidenciaGeneral,
   renderExtintoresP72,
-  renderFachadaExterior,
-  renderMatricesRiesgos,
-  renderOrganigramaP24,
-  renderPortadaPage,
-  renderRecursosMaterialesP37,
-  renderRiesgoIncendio,
-  renderRiesgosCircundantes,
-  renderRiesgosInternosP60,
-  renderSenalizacionP65,
-  renderVistaSatelital,
-  renderZonasPrincipalesP17
+  renderRiesgosCircundantes
 } from './bankDynamicPages';
 
 export interface BankPDFResult {
@@ -56,6 +44,60 @@ async function embedImageAuto(doc: PDFDocument, dataUrl?: string) {
   } catch {
     return null;
   }
+}
+
+function drawMaskedText(
+  page: PDFPage,
+  text: string,
+  x: number,
+  y: number,
+  maskW: number,
+  maskH: number,
+  font: import('pdf-lib').PDFFont,
+  size: number,
+  color = BANAMEX_DARK_TEXT,
+  maskYOffset = -3,
+  maxWidth?: number,
+  maskBgColor = rgb(1, 1, 1)
+) {
+  page.drawRectangle({
+    x: x - 2,
+    y: y + maskYOffset,
+    width: maskW,
+    height: maskH,
+    color: maskBgColor
+  });
+  const safe = cleanPdfText(text);
+  if (!safe) return;
+  if (maxWidth && maxWidth > 20) {
+    const lines = wrapTextLines(safe, font, size, maxWidth);
+    let cy = y;
+    for (const ln of lines.slice(0, 4)) {
+      page.drawText(ln, { x, y: cy, size, font, color });
+      cy -= size * 1.2;
+    }
+    return;
+  }
+  page.drawText(safe, { x, y, size, font, color });
+}
+
+function drawImageFitted(
+  page: PDFPage,
+  img: import('pdf-lib').PDFImage,
+  x: number,
+  y: number,
+  maxW: number,
+  maxH: number
+) {
+  const scale = Math.min(maxW / img.width, maxH / img.height);
+  const w = img.width * scale;
+  const h = img.height * scale;
+  page.drawImage(img, {
+    x: x + (maxW - w) / 2,
+    y: y + (maxH - h) / 2,
+    width: w,
+    height: h
+  });
 }
 
 export async function generateBankPIPCPDF(
@@ -121,8 +163,8 @@ export async function generateBankPIPCPDF(
     135: { slotId: 'reporte_fotografico' }
   };
 
-  // Páginas absorbidas por secciones reconstruidas multi-página
-  const absorbedPages = new Set([9, 12, 46, 55, 57, 58, 59, 73, 75, 77, 127]);
+  // Páginas absorbidas únicamente por las tablas multi-página dinámicas (riesgos circundantes, extintores, botiquines)
+  const absorbedPages = new Set([57, 58, 59, 73, 77]);
 
   const v15ToFinalPage = new Map<number, number>();
   const finalPagesMeta: { page: PDFPage; isStaticV15?: boolean; skipFrame?: boolean }[] = [];
@@ -192,183 +234,21 @@ export async function generateBankPIPCPDF(
 
     if (absorbedPages.has(pNum)) continue;
 
-    // Categoría B — Páginas Dinámicas Reconstruidas en Código
-    if (pNum === 1) {
-      pushDynamicPages(1, renderPortadaPage(ctx), true);
-      continue;
-    }
-    if (pNum === 8) {
-      pushDynamicPages(8, renderDatosGeneralesYAreas(ctx));
-      continue;
-    }
-    if (pNum === 10) {
-      pushDynamicPages(10, await renderEvidenciaGeneral(ctx));
-      continue;
-    }
-    if (pNum === 11) {
-      pushDynamicPages(11, renderDiagnosticoInmueble(ctx));
-      continue;
-    }
-    if (pNum === 13) {
-      pushDynamicPages(13, await renderVistaSatelital(ctx));
-      continue;
-    }
-    if (pNum === 14) {
-      pushDynamicPages(14, await renderFachadaExterior(ctx));
-      continue;
-    }
+    // Páginas reconstruidas únicamente para tablas multi-página dinámicas y P15 accesibilidad 3x2
     if (pNum === 15) {
       pushDynamicPages(15, await renderAccesibilidadP15(ctx));
-      continue;
-    }
-    if (pNum === 16) {
-      pushDynamicPages(16, await renderEntornoSalidasP16(ctx));
-      continue;
-    }
-    if (pNum === 17) {
-      pushDynamicPages(17, await renderZonasPrincipalesP17(ctx));
-      continue;
-    }
-    if (pNum === 18) {
-      pushDynamicPages(18, renderCartaResponsabilidadP18(ctx));
-      continue;
-    }
-    if (pNum === 24) {
-      pushDynamicPages(24, renderOrganigramaP24(ctx));
-      continue;
-    }
-    if (pNum === 36) {
-      pushDynamicPages(36, renderDirectorioP36(ctx));
-      continue;
-    }
-    if (pNum === 37) {
-      pushDynamicPages(37, renderRecursosMaterialesP37(ctx));
-      continue;
-    }
-    if (pNum === 45) {
-      pushDynamicPages(45, renderMatricesRiesgos(ctx));
-      continue;
-    }
-    if (pNum === 54) {
-      pushDynamicPages(54, renderRiesgoIncendio(ctx));
       continue;
     }
     if (pNum === 56) {
       pushDynamicPages(56, await renderRiesgosCircundantes(ctx));
       continue;
     }
-    if (pNum === 60) {
-      pushDynamicPages(60, await renderRiesgosInternosP60(ctx));
-      continue;
-    }
-    if (pNum === 65) {
-      pushDynamicPages(65, await renderSenalizacionP65(ctx));
-      continue;
-    }
-    if (pNum === 66) {
-      pushDynamicPages(
-        66,
-        await renderCroquisLayerPage(
-          ctx,
-          'PREVENCIÓN | Croquis señalización',
-          'CROQUIS DE SEÑALIZACIÓN DE SEGURIDAD',
-          'Ubicación de señaléticas informativas, preventivas, prohibitivas y de emergencia.',
-          data.exportedLayerImages.senalizacion
-        )
-      );
-      continue;
-    }
-    if (pNum === 71) {
-      pushDynamicPages(
-        71,
-        await renderCroquisLayerPage(
-          ctx,
-          'PREVENCIÓN | Croquis equipos',
-          'CROQUIS DE EQUIPOS DE EMERGENCIA',
-          'Distribución de extintores, botiquines y equipos de respuesta en la sucursal.',
-          data.exportedLayerImages.equipos_emergencia
-        )
-      );
-      continue;
-    }
     if (pNum === 72) {
       pushDynamicPages(72, renderExtintoresP72(ctx));
       continue;
     }
-    if (pNum === 74) {
-      pushDynamicPages(
-        74,
-        await renderCroquisLayerPage(
-          ctx,
-          'PREVENCIÓN | Salidas y rutas',
-          'CROQUIS DE RUTAS DE EVACUACIÓN, SALIDAS Y ESCALERAS',
-          'Trayectorias seguras de evacuación hacia el exterior y características de salidas.',
-          data.exportedLayerImages.evacuacion,
-          {
-            headers: ['Elemento', 'Descripción / Ubicación', 'Condición'],
-            rows: [
-              ...data.exitDoors.map((d) => ['Salida de emergencia', `${d.name} (${d.dimensions || '—'})`, d.signalAndStatus || 'Libre']),
-              ...data.stairsList.map((s) => ['Escalera', `${s.name} (${s.dimensions || '—'})`, s.description || 'Operativa'])
-            ],
-            colWidths: [130, 274, 120]
-          }
-        )
-      );
-      continue;
-    }
     if (pNum === 76) {
       pushDynamicPages(76, renderBotiquinesP76(ctx));
-      continue;
-    }
-    if (pNum === 78) {
-      pushDynamicPages(
-        78,
-        await renderCroquisLayerPage(
-          ctx,
-          'PREVENCIÓN | Punto de reunión',
-          'PUNTO DE REUNIÓN EXTERIOR',
-          'Ubicación segura de concentración ante evacuación de la sucursal.',
-          data.exportedLayerImages.punto_reunion,
-          {
-            headers: ['Concepto', 'Especificación'],
-            rows: [
-              ['Ubicación', data.meetingPointLocation || 'Por confirmar'],
-              ['Características', data.meetingPointCharacteristics || '—'],
-              ['Dimensiones aproximadas', data.meetingPointDimensions || '—']
-            ],
-            colWidths: [160, 364]
-          }
-        )
-      );
-      continue;
-    }
-    if (pNum === 79) {
-      pushDynamicPages(
-        79,
-        await renderCroquisLayerPage(
-          ctx,
-          'PREVENCIÓN | Detectores de humo',
-          'UBICACIÓN Y REGISTRO DE DETECTORES DE HUMO',
-          'Dispositivos de detección temprana instalados en áreas operativas.',
-          data.exportedLayerImages.detectores_humo,
-          {
-            headers: ['Tipo', 'Ubicación', 'Estado'],
-            rows:
-              data.smokeDetectors.length > 0
-                ? data.smokeDetectors.map((sd) => [sd.detectorType || 'Fotoeléctrico', sd.area || '—', sd.status || 'Operativo'])
-                : [['—', 'Sin detectores registrados', '—']],
-            colWidths: [140, 274, 110]
-          }
-        )
-      );
-      continue;
-    }
-    if (pNum === 83) {
-      pushDynamicPages(83, await renderEquipoIdentificacionP83(ctx));
-      continue;
-    }
-    if (pNum === 126) {
-      pushDynamicPages(126, renderContinuidadP126(ctx));
       continue;
     }
 
@@ -423,11 +303,259 @@ export async function generateBankPIPCPDF(
       }
     }
 
-    // Categoría A — Página permanente del V15
+    // Categoría A — Página original del V15 (con su logo Banamex y diseño exacto) + inserción de datos en coordenadas exactas
     const page = copiedPages[srcIdx];
     outDoc.addPage(page);
     v15ToFinalPage.set(pNum, finalPagesMeta.length + 1);
-    finalPagesMeta.push({ page, isStaticV15: true });
+    finalPagesMeta.push({ page, isStaticV15: true, skipFrame: pNum === 1 });
+
+    if (pNum === 1) {
+      drawMaskedText(page, `DOCUMENTO TÉCNICO / ${ejercicioClean}`, 44, 622.9, 240, 16, fontBold, 11, rgb(1, 1, 1), -3, undefined, BANAMEX_TEAL);
+      drawMaskedText(page, sucursalClean, 44, 430.3, 520, 24, fontBold, 19, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
+      drawMaskedText(page, `SIRH ${sirhClean}`, 44, 398.3, 300, 22, fontBold, 16, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
+      drawMaskedText(page, data.domicilio || '', 57, 269, 490, 14, fontRegular, 10, BANAMEX_DARK_TEXT, -3, 490, BANAMEX_CARD_BG);
+      drawMaskedText(page, `${data.municipio}, ${data.estado}`, 57, 256.3, 420, 13, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_CARD_BG);
+    } else if (pNum === 8) {
+      drawMaskedText(page, commercialName, 212, 616.4, 348, 15, fontBold, 10, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, domicilioFull, 212, 449.9, 348, 28, fontRegular, 9, BANAMEX_DARK_TEXT, -15, 345, rgb(1, 1, 1));
+      drawMaskedText(page, data.propietario || 'Banco Nacional de México, S.A.', 212, 369.2, 348, 15, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, `${data.capacidadMaxima || '0'} personas`, 212, 270.3, 220, 14, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, `${data.capacidadHabitual || '0'} personas`, 212, 249.7, 220, 14, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, rgb(1, 1, 1));
+      drawMaskedText(page, `${data.poblacionFija || '0'} personas`, 212, 229, 220, 14, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, `${data.poblacionFlotante || '0'} personas`, 212, 208.4, 220, 14, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, rgb(1, 1, 1));
+      drawMaskedText(page, `${data.superficieTotal || '0'} m²`, 212, 187.7, 220, 14, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, `${data.superficieConstruida || '0'} m²`, 212, 167.1, 220, 14, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, rgb(1, 1, 1));
+    } else if (pNum === 9) {
+      drawMaskedText(page, `Áreas adicionales o particularidades: ${data.areasAdicionales || 'Ninguna adicional.'}`, 44, 191.3, 520, 24, fontRegular, 9.5, BANAMEX_DARK_TEXT, -10, 515);
+    } else if (pNum === 10 && data.generalEvidenceImages.length > 0) {
+      const im1 = await embedImageAuto(outDoc, data.generalEvidenceImages[0]?.dataUrl);
+      if (im1) {
+        page.drawRectangle({ x: 50, y: 405, width: 510, height: 195, color: rgb(1, 1, 1) });
+        drawImageFitted(page, im1, 55, 415, 240, 175);
+      }
+      if (data.generalEvidenceImages[1]) {
+        const im2 = await embedImageAuto(outDoc, data.generalEvidenceImages[1].dataUrl);
+        if (im2) drawImageFitted(page, im2, 315, 415, 240, 175);
+      }
+    } else if (pNum === 11) {
+      drawMaskedText(page, `${data.capacidadMaxima || '0'} personas`, 212, 561.4, 200, 14, fontBold, 9.5);
+    } else if (pNum === 12) {
+      drawMaskedText(page, data.salidasDescripcion, 222, 589.4, 340, 26, fontRegular, 9, BANAMEX_DARK_TEXT, -14, 335);
+      drawMaskedText(page, data.escalerasDescripcion, 222, 544.4, 340, 26, fontRegular, 9, BANAMEX_DARK_TEXT, -14, 335);
+      drawMaskedText(page, `${data.numNiveles || '1'} nivel(es)`, 222, 384.2, 240, 15, fontRegular, 9.5);
+    } else if (pNum === 13) {
+      const satIm = await embedImageAuto(outDoc, data.sateliteMapDataUrl);
+      if (satIm) {
+        page.drawRectangle({ x: 46, y: 295, width: 520, height: 295, color: rgb(1, 1, 1) });
+        drawImageFitted(page, satIm, 50, 300, 512, 285);
+      }
+      drawMaskedText(page, commercialName, 53, 247, 275, 14, fontBold, 9);
+      drawMaskedText(page, domicilioFull, 53, 234, 275, 22, fontRegular, 8.5, BANAMEX_DARK_TEXT, -10, 270);
+    } else if (pNum === 14) {
+      const facIm = await embedImageAuto(outDoc, data.facadePhotoDataUrl);
+      if (facIm) {
+        page.drawRectangle({ x: 46, y: 315, width: 520, height: 280, color: rgb(1, 1, 1) });
+        drawImageFitted(page, facIm, 50, 320, 512, 270);
+      }
+      drawMaskedText(page, commercialName, 53, 266.7, 275, 14, fontBold, 9);
+      drawMaskedText(page, domicilioFull, 53, 254.1, 275, 20, fontRegular, 8.5, BANAMEX_DARK_TEXT, -10, 270);
+      drawMaskedText(page, 'Fachada de la sucursal', 341.2, 266.7, 220, 14, fontRegular, 8.5);
+      drawMaskedText(page, commercialName, 44, 227.4, 480, 13, fontBold, 8.5);
+      drawMaskedText(page, data.razonSocial, 44, 214.8, 480, 13, fontRegular, 8.5);
+      drawMaskedText(page, `Dirección: ${domicilioFull}`, 44, 202.1, 510, 13, fontRegular, 8.5);
+    } else if (pNum === 16) {
+      const ys = [605.7, 587.1, 568.4, 549.8, 531.1, 512.5];
+      for (let i = 0; i < 6; i++) {
+        const pl = data.nearbySixPlaces[i];
+        const catEs = pl
+          ? /—/.test(pl.category || '')
+            ? pl.category
+            : translatePlaceToSpanishCategory(pl.category ? [pl.category] : [], pl.category, pl.name)
+          : '—';
+        drawMaskedText(page, pl?.name || '—', 178.8, ys[i], 235, 14, fontRegular, 8.2);
+        drawMaskedText(page, catEs, 422, ys[i], 145, 16, fontRegular, 7.2, BANAMEX_DARK_TEXT, -4, 142);
+      }
+      const exitImg = await embedImageAuto(outDoc, data.exportedLayerImages.salidas_exterior || data.planLevels[0]?.imageDataUrl);
+      if (exitImg) {
+        page.drawRectangle({ x: 52, y: 376, width: 235, height: 115, color: rgb(1, 1, 1) });
+        drawImageFitted(page, exitImg, 54, 378, 230, 110);
+      }
+      drawMaskedText(
+        page,
+        `El inmueble cuenta con ${data.numSalidas || '1'} salida(s) hacia el exterior del banco, identificada(s) en el croquis.`,
+        312,
+        427.3,
+        245,
+        45,
+        fontRegular,
+        9,
+        BANAMEX_DARK_TEXT,
+        -30,
+        240
+      );
+      drawMaskedText(page, `${data.numNiveles || '1'} nivel(es). ${data.escalerasResumen}`, 148.5, 183.5, 415, 15, fontRegular, 9);
+    } else if (pNum === 17) {
+      const zImg = await embedImageAuto(outDoc, data.exportedLayerImages.zonas_principales || data.planLevels[0]?.imageDataUrl);
+      if (zImg) {
+        page.drawRectangle({ x: 48, y: 325, width: 516, height: 300, color: rgb(1, 1, 1) });
+        drawImageFitted(page, zImg, 52, 328, 508, 294);
+      }
+    } else if (pNum === 18) {
+      drawMaskedText(page, `Mérida, Yucatán, a ${data.fechaElaboracion}.`, 357.7, 639, 215, 14, fontRegular, 10, BANAMEX_DARK_TEXT, -3);
+      drawMaskedText(page, `${commercialName}`, 312.4, 529.1, 256, 14, fontBold, 9.5, BANAMEX_DARK_TEXT, -3);
+      drawMaskedText(
+        page,
+        `cuyo giro comercial es servicios públicos de banca y crédito, con domicilio en ${domicilioFull}, son verídicos.`,
+        44,
+        516.4,
+        525,
+        28,
+        fontRegular,
+        9.5,
+        BANAMEX_DARK_TEXT,
+        -15,
+        522
+      );
+    } else if (pNum === 24) {
+      const byRole = (r: string) =>
+        data.personnel.filter((p) => p.brigadeRole === r).map((p) => p.name).filter(Boolean).join(', ') || 'Por asignar';
+      const titularName = (data.titularNombre || '').trim() || byRole('titular');
+      const suplenteName = (data.suplenteNombre || '').trim() || byRole('suplente');
+      const evacMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('evacuacion');
+      const auxMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('primeros_auxilios');
+      const fireMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('incendios');
+      const compMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('complementaria');
+
+      drawMaskedText(page, titularName, 314, 578.8, 250, 15, fontBold, 9);
+      drawMaskedText(page, suplenteName, 314, 552.2, 250, 15, fontRegular, 9, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, evacMembers, 314, 525.5, 250, 15, fontRegular, 9);
+      drawMaskedText(page, auxMembers, 314, 498.9, 250, 15, fontRegular, 9, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, fireMembers, 314, 472.2, 250, 15, fontRegular, 9);
+      drawMaskedText(page, compMembers, 314, 445.6, 250, 15, fontRegular, 9, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+
+      page.drawRectangle({ x: 44, y: 66, width: 524, height: 326, color: rgb(1, 1, 1) });
+      const drawNode = (cx: number, topY: number, w: number, h: number, title: string, body: string, fillCol: ReturnType<typeof rgb>) => {
+        const left = cx - w / 2;
+        page.drawRectangle({ x: left, y: topY - h, width: w, height: h, color: rgb(1, 1, 1), borderColor: fillCol, borderWidth: 1.4 });
+        page.drawRectangle({ x: left, y: topY - 16, width: w, height: 16, color: fillCol });
+        const tw = fontBold.widthOfTextAtSize(title, 7.5);
+        page.drawText(title, { x: cx - Math.min(tw, w - 8) / 2, y: topY - 11.5, size: 7.5, font: fontBold, color: rgb(1, 1, 1) });
+        const lines = (body || 'Por asignar').split(/,\s*/).filter(Boolean).slice(0, 4);
+        let ly = topY - 27;
+        for (const ln of lines) {
+          const clipped = ln.length > 28 ? `${ln.slice(0, 26)}…` : ln;
+          const lw = fontRegular.widthOfTextAtSize(clipped, 7.2);
+          page.drawText(clipped, { x: cx - Math.min(lw, w - 8) / 2, y: ly, size: 7.2, font: fontRegular, color: BANAMEX_DARK_TEXT });
+          ly -= 10;
+        }
+      };
+      drawNode(306, 382, 220, 42, 'JEFE DE INMUEBLE / TITULAR UIPC', titularName, BANAMEX_TEAL);
+      page.drawLine({ start: { x: 306, y: 340 }, end: { x: 306, y: 326 }, thickness: 1.2, color: BANAMEX_TEAL });
+      drawNode(306, 326, 220, 40, 'SUPLENTE DEL JEFE DE INMUEBLE', suplenteName, rgb(0.15, 0.25, 0.3));
+      page.drawLine({ start: { x: 306, y: 286 }, end: { x: 306, y: 268 }, thickness: 1.2, color: BANAMEX_TEAL });
+      if (data.brigadeMode === 'multifuncional') {
+        drawNode(306, 268, 340, 76, 'BRIGADA MULTIFUNCIONAL (EVACUACIÓN · AUXILIOS · INCENDIOS)', byRole('multifuncional'), BANAMEX_RED);
+      } else {
+        page.drawLine({ start: { x: 112, y: 268 }, end: { x: 500, y: 268 }, thickness: 1.2, color: BANAMEX_TEAL });
+        for (const b of [
+          { cx: 112, title: 'EVACUACIÓN', body: evacMembers, col: rgb(0.09, 0.52, 0.28) },
+          { cx: 241, title: 'PRIMEROS AUXILIOS', body: auxMembers, col: rgb(0.08, 0.35, 0.65) },
+          { cx: 370, title: 'INCENDIOS', body: fireMembers, col: BANAMEX_RED },
+          { cx: 499, title: 'COMPLEMENTARIA', body: compMembers, col: BANAMEX_TEAL }
+        ]) {
+          page.drawLine({ start: { x: b.cx, y: 268 }, end: { x: b.cx, y: 254 }, thickness: 1.2, color: BANAMEX_TEAL });
+          drawNode(b.cx, 254, 120, 86, b.title, b.body, b.col);
+        }
+      }
+    } else if (pNum === 36) {
+      const directoryList = [
+        ...(data.titularNombre?.trim()
+          ? [{ puesto: data.titularPuesto || 'GERENTE / TITULAR UIPC', name: data.titularNombre.trim(), officePhone: data.telefonoInstitucional, authorizedPhone: data.telefonoInstitucional }]
+          : []),
+        ...(data.suplenteNombre?.trim()
+          ? [{ puesto: data.suplentePuesto || 'SUPLENTE UIPC', name: data.suplenteNombre.trim(), officePhone: data.telefonoInstitucional, authorizedPhone: data.telefonoInstitucional }]
+          : []),
+        ...data.personnel
+      ];
+      const rowYs = [534.9, 506.2, 477.6, 449, 420.3, 391.7, 363, 334.4];
+      directoryList.slice(0, rowYs.length).forEach((per, idx) => {
+        const ry = rowYs[idx];
+        drawMaskedText(page, per.puesto || 'Brigadista', 53, ry, 120, 15, fontRegular, 8.5);
+        drawMaskedText(page, per.name || '—', 178.8, ry, 162, 15, fontBold, 8.5);
+        drawMaskedText(page, per.officePhone || data.telefonoInstitucional, 346.4, ry, 110, 15, fontRegular, 8.5);
+        drawMaskedText(page, per.authorizedPhone || data.telefonoInstitucional, 461.7, ry, 100, 15, fontRegular, 8.5);
+      });
+    } else if (pNum === 54) {
+      drawMaskedText(page, `A.1 Evaluación del Nivel de Riesgo de Incendio en las Instalaciones de ${data.razonSocial} · ${commercialName}`, 44, 636.2, 524, 15, fontBold, 9.5);
+    } else if (pNum === 55) {
+      const autoFire = computeBankFireRiskFromM2(data.superficieConstruida || data.superficieTotal);
+      const gas = data.fireGasLiters && data.fireGasLiters !== '0' ? data.fireGasLiters : autoFire.fireGasLiters;
+      const flamm = data.fireFlammableLiqLiters && data.fireFlammableLiqLiters !== '0' ? data.fireFlammableLiqLiters : autoFire.fireFlammableLiqLiters;
+      const comb = data.fireCombustibleLiqLiters && data.fireCombustibleLiqLiters !== '0' ? data.fireCombustibleLiqLiters : autoFire.fireCombustibleLiqLiters;
+      const solids = data.fireSolidsKg && data.fireSolidsKg !== '0' ? data.fireSolidsKg : autoFire.fireSolidsKg;
+      const pyro = data.firePyrophoricKg && data.firePyrophoricKg !== '0' ? data.firePyrophoricKg : autoFire.firePyrophoricKg;
+      const grade = data.superficieConstruida ? autoFire.fireRiskGrade : data.fireRiskGrade || autoFire.fireRiskGrade;
+
+      drawMaskedText(page, `${data.superficieConstruida || '0'} m²`, 419.8, 633.4, 130, 14, fontBold, 9.5);
+      drawMaskedText(page, `${gas} litros`, 419.8, 604.7, 130, 14, fontRegular, 9.5);
+      drawMaskedText(page, `${flamm} litros`, 419.8, 576.1, 130, 14, fontRegular, 9.5);
+      drawMaskedText(page, `${comb} litros`, 419.8, 547.4, 130, 14, fontRegular, 9.5);
+      drawMaskedText(page, `${solids} kg`, 419.8, 518.8, 130, 14, fontRegular, 9.5);
+      drawMaskedText(page, `${pyro} kg`, 419.8, 490.1, 130, 14, fontRegular, 9.5);
+      drawMaskedText(page, `Resultado: Riesgo ${grade}.`, 44, 461.5, 220, 15, fontBold, 10, BANAMEX_TEAL);
+    } else if (pNum === 66) {
+      const im = await embedImageAuto(outDoc, data.exportedLayerImages.senalizacion || data.planLevels[0]?.imageDataUrl);
+      if (im) {
+        page.drawRectangle({ x: 48, y: 240, width: 516, height: 360, color: rgb(1, 1, 1) });
+        drawImageFitted(page, im, 52, 244, 508, 352);
+      }
+    } else if (pNum === 71) {
+      const im = await embedImageAuto(outDoc, data.exportedLayerImages.equipos_emergencia || data.planLevels[0]?.imageDataUrl);
+      if (im) {
+        page.drawRectangle({ x: 48, y: 240, width: 516, height: 360, color: rgb(1, 1, 1) });
+        drawImageFitted(page, im, 52, 244, 508, 352);
+      }
+    } else if (pNum === 74) {
+      const im = await embedImageAuto(outDoc, data.exportedLayerImages.evacuacion || data.planLevels[0]?.imageDataUrl);
+      if (im) {
+        page.drawRectangle({ x: 48, y: 240, width: 516, height: 360, color: rgb(1, 1, 1) });
+        drawImageFitted(page, im, 52, 244, 508, 352);
+      }
+    } else if (pNum === 78) {
+      const im = await embedImageAuto(outDoc, data.exportedLayerImages.punto_reunion || data.planLevels[0]?.imageDataUrl);
+      if (im) {
+        page.drawRectangle({ x: 48, y: 280, width: 516, height: 320, color: rgb(1, 1, 1) });
+        drawImageFitted(page, im, 52, 284, 508, 312);
+      }
+    } else if (pNum === 79) {
+      const im = await embedImageAuto(outDoc, data.exportedLayerImages.detectores_humo || data.planLevels[0]?.imageDataUrl);
+      if (im) {
+        page.drawRectangle({ x: 48, y: 280, width: 516, height: 320, color: rgb(1, 1, 1) });
+        drawImageFitted(page, im, 52, 284, 508, 312);
+      }
+    } else if (pNum === 126) {
+      if (data.alternateBranchName) {
+        drawMaskedText(
+          page,
+          `Sede alterna sugerida (sujeta a autorización institucional): ${data.alternateBranchName} (${data.alternateBranchDistance || 'cercana'}).`,
+          44,
+          584,
+          520,
+          16,
+          fontBold,
+          8.8
+        );
+      }
+      const contRows = [
+        { puesto: data.titularPuesto || 'Titular UIPC / Gerente', name: data.titularNombre?.trim() || 'Por asignar' },
+        { puesto: data.suplentePuesto || 'Suplente UIPC', name: data.suplenteNombre?.trim() || 'Por asignar' },
+        { puesto: data.personnel[0]?.puesto || 'Brigadista', name: data.personnel[0]?.name || 'Por asignar' }
+      ];
+      [419.9, 397.2, 374.6].forEach((cy, idx) => {
+        drawMaskedText(page, contRows[idx].puesto, 50, cy, 150, 14, fontRegular, 8.5);
+        drawMaskedText(page, contRows[idx].name, 210, cy, 340, 14, fontBold, 8.5);
+      });
+    }
   }
 
   // Estampar encabezados, pies dinámicos y numeración real corrida

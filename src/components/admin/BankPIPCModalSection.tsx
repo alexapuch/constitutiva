@@ -26,7 +26,9 @@ import {
   BankMunicipalityId,
   BankPIPCData,
   MUNICIPALITY_PROFILES,
+  computeBankFireRiskFromM2,
   duplicateBankPIPCForNewYear,
+  translatePlaceToSpanishCategory,
   validateBankPIPCData
 } from '../../utils/pipcBankTypes';
 import {
@@ -88,7 +90,11 @@ export default function BankPIPCModalSection({
       const risks = await discoverSurroundingRisksForCoords(data.lat, data.lng, mapsApiKey);
       const six = risks.slice(0, 6).map((r) => ({
         name: r.name,
-        category: (r as { riskType?: string; type?: string; types?: string[] }).riskType || (r as { type?: string }).type || (r.types && r.types[0]) || 'Comercio / Servicio'
+        category: translatePlaceToSpanishCategory(
+          r.types,
+          (r as { riskType?: string; type?: string }).riskType || (r as { type?: string }).type,
+          r.name
+        )
       }));
       const croqUrl = await generateCroquis250mDataUrl({
         lat: data.lat,
@@ -376,11 +382,31 @@ export default function BankPIPCModalSection({
               </div>
               <div>
                 <label className="block text-[11px] font-bold mb-1">Superficie total (m²) *</label>
-                <input type="number" value={data.superficieTotal} onChange={(e) => patch({ superficieTotal: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+                <input
+                  type="number"
+                  value={data.superficieTotal}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (!data.superficieConstruida) {
+                      patch({ superficieTotal: v, ...computeBankFireRiskFromM2(v) });
+                    } else {
+                      patch({ superficieTotal: v });
+                    }
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs"
+                />
               </div>
               <div>
                 <label className="block text-[11px] font-bold mb-1">Sup. construida (m²) *</label>
-                <input type="number" value={data.superficieConstruida} onChange={(e) => patch({ superficieConstruida: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+                <input
+                  type="number"
+                  value={data.superficieConstruida}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    patch({ superficieConstruida: v, ...computeBankFireRiskFromM2(v) });
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs"
+                />
               </div>
               <div>
                 <label className="block text-[11px] font-bold mb-1">Niveles</label>

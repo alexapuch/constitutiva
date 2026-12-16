@@ -900,3 +900,113 @@ export async function fetchBankPIPCFromServer(
   }
   return null;
 }
+
+const GOOGLE_TYPE_ES: Record<string, string> = {
+  restaurant: 'Restaurante — Establecimiento de preparación y venta de alimentos.',
+  cafe: 'Cafetería — Expendio de bebidas y alimentos ligeros.',
+  bakery: 'Panadería — Elaboración y venta de pan y repostería.',
+  bar: 'Bar / Cantina — Expendio de bebidas con servicio al público.',
+  bank: 'Institución bancaria — Servicios financieros y atención a clientes.',
+  atm: 'Cajero automático — Terminal de autoservicio bancario.',
+  pharmacy: 'Farmacia — Venta de medicamentos y productos de salud.',
+  hospital: 'Hospital / Clínica — Atención médica y servicios de urgencias.',
+  doctor: 'Consultorio médico — Atención clínica ambulatoria.',
+  dentist: 'Consultorio dental — Servicios odontológicos.',
+  veterinary_care: 'Veterinaria — Atención clínica para mascotas.',
+  gas_station: 'Gasolinera — Estación de servicio y despacho de combustibles.',
+  convenience_store: 'Tienda de conveniencia — Venta minorista de abarrotes.',
+  supermarket: 'Supermercado — Tienda de autoservicio y víveres.',
+  grocery_or_supermarket: 'Tienda de abarrotes / Supermercado — Venta de víveres.',
+  shopping_mall: 'Centro comercial — Plaza con locales comerciales y afluencia pública.',
+  department_store: 'Tienda departamental — Comercio de artículos variados.',
+  clothing_store: 'Tienda de ropa — Venta minorista de prendas de vestir.',
+  shoe_store: 'Zapatería — Venta de calzado al público.',
+  hardware_store: 'Ferretería — Venta de herramientas y materiales.',
+  electronics_store: 'Tienda de electrónica — Venta de equipos electrónicos.',
+  furniture_store: 'Mueblería — Exhibición y venta de mobiliario.',
+  home_goods_store: 'Artículos para el hogar — Comercio minorista.',
+  store: 'Comercio / Local comercial — Venta de productos al público.',
+  lodging: 'Hotel / Hospedaje — Alojamiento temporal de huéspedes.',
+  school: 'Escuela / Centro educativo — Impartición de enseñanza.',
+  university: 'Universidad — Institución de educación superior.',
+  church: 'Templo / Centro religioso — Reunión de feligreses.',
+  gym: 'Gimnasio — Centro de acondicionamiento físico.',
+  beauty_salon: 'Salón de belleza — Servicios de estética personal.',
+  hair_care: 'Estética / Peluquería — Servicios de cuidado personal.',
+  car_repair: 'Taller mecánico — Mantenimiento y reparación automotriz.',
+  car_wash: 'Autolavado — Servicio de limpieza vehicular.',
+  parking: 'Estacionamiento — Resguardo temporal de vehículos.',
+  office: 'Oficinas — Actividades administrativas y atención corporativa.',
+  local_government_office: 'Oficina gubernamental — Atención ciudadana y trámites.',
+  post_office: 'Oficina postal — Servicios de mensajería y paquetería.',
+  police: 'Seguridad pública — Estación o módulo policial.',
+  fire_station: 'Estación de bomberos — Atención a emergencias contra incendio.',
+  park: 'Parque / Área verde — Espacio público recreativo.',
+  real_estate_agency: 'Inmobiliaria — Gestión y venta de bienes raíces.',
+  insurance_agency: 'Aseguradora — Venta y gestión de pólizas de seguro.',
+  accounting: 'Despacho contable — Servicios administrativos y fiscales.',
+  lawyer: 'Despacho jurídico — Servicios legales y asesoría.',
+  travel_agency: 'Agencia de viajes — Servicios turísticos y reservaciones.',
+  laundry: 'Lavandería — Servicio de lavado y planchado de ropa.'
+};
+
+export function translatePlaceToSpanishCategory(
+  types?: string[],
+  fallbackType?: string,
+  placeName?: string
+): string {
+  const candidates = [...(types || []), ...(fallbackType ? [fallbackType] : [])]
+    .map((t) => String(t || '').toLowerCase().trim())
+    .filter((t) => t && t !== 'point_of_interest' && t !== 'establishment');
+
+  for (const c of candidates) {
+    if (GOOGLE_TYPE_ES[c]) return GOOGLE_TYPE_ES[c];
+  }
+  const combined = `${candidates.join(' ')} ${(placeName || '').toLowerCase()}`;
+  if (/oxxo|7-eleven|extra|super|abarr|mini/.test(combined)) {
+    return 'Tienda de conveniencia — Comercio minorista de abarrotes y bebidas.';
+  }
+  if (/farmac|similares|del ahorro|benavides|yza/.test(combined)) {
+    return 'Farmacia — Venta de medicamentos y productos de salud.';
+  }
+  if (/banamex|bbva|santander|hsbc|scotiabank|banorte|banco/.test(combined)) {
+    return 'Institución bancaria — Servicios financieros y atención al público.';
+  }
+  if (/restaur|taquer|caf|pizza|burger|comida|cocina/.test(combined)) {
+    return 'Restaurante / Alimentos — Preparación y venta de alimentos.';
+  }
+  if (/gasolin|pemex|bp|shell|mobil/.test(combined)) {
+    return 'Gasolinera — Estación de servicio y despacho de combustibles.';
+  }
+  if (/hotel|posada|hostal/.test(combined)) {
+    return 'Hotel / Hospedaje — Alojamiento temporal de huéspedes.';
+  }
+  return 'Comercio / Servicio — Establecimiento comercial o de atención al público.';
+}
+
+/**
+ * Calcula automáticamente los parámetros de riesgo de incendio conforme a NOM-002-STPS-2010
+ * para una sucursal bancaria con base en su superficie construida (m²).
+ */
+export function computeBankFireRiskFromM2(m2Input: string | number): {
+  fireGasLiters: string;
+  fireFlammableLiqLiters: string;
+  fireCombustibleLiqLiters: string;
+  fireSolidsKg: string;
+  firePyrophoricKg: string;
+  fireRiskGrade: 'Ordinario' | 'Alto';
+} {
+  const m2 = Math.max(0, parseFloat(String(m2Input || '0').replace(/,/g, '')) || 0);
+  // En una sucursal bancaria no se almacenan gases, líquidos inflamables ni pirofóricos;
+  // la carga sólida corresponde a papelería, archivo y mobiliario (~1.5 kg/m²).
+  const solidsKg = m2 > 0 ? Math.round(m2 * 1.5) : 0;
+  const isHigh = m2 >= 3000 || solidsKg >= 15000;
+  return {
+    fireGasLiters: '0',
+    fireFlammableLiqLiters: '0',
+    fireCombustibleLiqLiters: '0',
+    fireSolidsKg: String(solidsKg),
+    firePyrophoricKg: '0',
+    fireRiskGrade: isHigh ? 'Alto' : 'Ordinario'
+  };
+}

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Upload,
   ClipboardPaste,
@@ -176,6 +176,25 @@ export default function BankPlanEditor({
       setDraftElements(null);
     }
   };
+
+  // Auto-exportar la capa activa cada vez que cambian los elementos o el plano (para que P17, P66, P71, P74, etc. nunca falten en el PDF)
+  useEffect(() => {
+    if (!currentLevel) return;
+    const t = window.setTimeout(() => {
+      exportSingleLayer(activeLayer).then((url) => {
+        if (url && data.exportedLayerImages[activeLayer] !== url) {
+          onChange({
+            exportedLayerImages: {
+              ...data.exportedLayerImages,
+              [activeLayer]: url
+            }
+          });
+        }
+      });
+    }, 350);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLayer, activeLevelIdx, data.planElements, data.planLevels]);
 
   const exportSingleLayer = async (layerId: PlanLayerId): Promise<string | null> => {
     if (!currentLevel) return null;
