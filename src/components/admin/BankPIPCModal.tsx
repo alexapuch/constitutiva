@@ -1,12 +1,46 @@
-import React, { useEffect, useState } from 'react';
-import { Landmark, X, Eye, Download } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Landmark,
+  X,
+  Eye,
+  Download,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  ChevronLeft,
+  ChevronRight,
+  CheckCircle2,
+  Clock,
+  AlertTriangle,
+  CircleDashed,
+  ArrowLeft,
+  Maximize2,
+  Minimize2,
+  Play,
+  Building2,
+  ShieldAlert,
+  Layers,
+  FolderArchive,
+  ClipboardCheck
+} from 'lucide-react';
+import {
+  BANK_PROFILES,
   BankPIPCData,
+  MUNICIPALITY_PROFILES,
   createDefaultBankPIPCData,
   fetchBankPIPCFromServer,
   loadBankPIPCFromLocal,
   saveBankPIPCToLocal
 } from '../../utils/pipcBankTypes';
+import {
+  BANK_WORKSPACE_BLOCKS,
+  BankBlockId,
+  BankBlockStatus,
+  computeWorkspaceProgress,
+  loadLastBankStep,
+  saveLastBankStep
+} from '../../utils/bankPIPCProgress';
 import { generatePdfName } from '../../utils/pdfNameGenerator';
 
 async function compressImageFile(file: File): Promise<string> {
@@ -62,6 +96,40 @@ interface BankPIPCModalProps {
   onPreview: (url: string, name: string) => void;
 }
 
+const BLOCK_ICONS: Record<BankBlockId, React.ComponentType<{ className?: string }>> = {
+  sucursal: Building2,
+  riesgos: ShieldAlert,
+  planos: Layers,
+  documentos: FolderArchive,
+  revision: ClipboardCheck
+};
+
+const STATUS_BADGE: Record<
+  BankBlockStatus,
+  { label: string; cls: string; icon: React.ComponentType<{ className?: string }> }
+> = {
+  completo: {
+    label: 'Completo',
+    cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
+    icon: CheckCircle2
+  },
+  en_proceso: {
+    label: 'En proceso',
+    cls: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800',
+    icon: Clock
+  },
+  revision: {
+    label: 'Revisar',
+    cls: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
+    icon: AlertTriangle
+  },
+  pendiente: {
+    label: 'Pendiente',
+    cls: 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700',
+    icon: CircleDashed
+  }
+};
+
 export default function BankPIPCModal({
   isOpen,
   onClose,
@@ -75,16 +143,39 @@ export default function BankPIPCModal({
   const [progressText, setProgressText] = useState<string>('');
   const [progressPercent, setProgressPercent] = useState<number>(0);
 
+  // Navegación Workspace
+  const [activeBlockId, setActiveBlockId] = useState<BankBlockId>('sucursal');
+  const [activeSubId, setActiveSubId] = useState<number>(1);
+  const [mobileScreen, setMobileScreen] = useState<'home' | 'block'>('home');
+  const [showSidebar, setShowSidebar] = useState<boolean>(true);
+  const [showSummaryPanel, setShowSummaryPanel] = useState<boolean>(false);
+  const [mobileFullscreen, setMobileFullscreen] = useState<boolean>(false);
+
+  // Estado real de guardado
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const saveTimerRef = useRef<number | null>(null);
+
   const activeKey = docInfo?.id || 'standalone_banamex';
-  const hasEditedRef = React.useRef<boolean>(false);
+  const hasEditedRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (!isOpen) {
       hasEditedRef.current = false;
+      setMobileFullscreen(false);
       return;
     }
     const saved = loadBankPIPCFromLocal(activeKey);
     setBankData(saved || createDefaultBankPIPCData(docInfo || {}, employees || []));
+    setSaveState('idle');
+
+    const lastStep = loadLastBankStep(activeKey);
+    if (lastStep) {
+      setActiveBlockId(lastStep.blockId);
+      setActiveSubId(lastStep.subId);
+    } else {
+      setActiveBlockId('sucursal');
+      setActiveSubId(1);
+    }
 
     if (docInfo?.id) {
       fetchBankPIPCFromServer(docInfo.id).then((cloudBank) => {
@@ -108,7 +199,51 @@ export default function BankPIPCModal({
     }
   }, [isOpen, mapsApiKey]);
 
+  const progress = useMemo(
+    () => (bankData ? computeWorkspaceProgress(bankData) : null),
+    [bankData]
+  );
+
   if (!isOpen) return null;
+
+  const navigateTo = (blockId: BankBlockId, subId: number, openMobileDetail = true) => {
+    setActiveBlockId(blockId);
+    setActiveSubId(subId);
+    saveLastBankStep(activeKey, blockId, subId);
+    if (openMobileDetail) setMobileScreen('block');
+  };
+
+  const navigateToSubId = (subId: number) => {
+    const foundBlock = BANK_WORKSPACE_BLOCKS.find((b) => b.subSections.some((s) => s.id === subId));
+    if (foundBlock) {
+      navigateTo(foundBlock.id, subId, true);
+    }
+  };
+
+  const allFlatSubIds = BANK_WORKSPACE_BLOCKS.flatMap((b) =>
+    b.subSections.map((s) => ({ blockId: b.id, subId: s.id, label: s.label }))
+  );
+  const currentFlatIdx = allFlatSubIds.findIndex((x) => x.subId === activeSubId);
+  const prevStep = currentFlatIdx > 0 ? allFlatSubIds[currentFlatIdx - 1] : null;
+  const nextStep =
+    currentFlatIdx >= 0 && currentFlatIdx < allFlatSubIds.length - 1
+      ? allFlatSubIds[currentFlatIdx + 1]
+      : null;
+
+  const handleDataChange = (nextBank: BankPIPCData) => {
+    hasEditedRef.current = true;
+    setBankData(nextBank);
+    setSaveState('saving');
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    try {
+      saveBankPIPCToLocal(activeKey, nextBank);
+      saveTimerRef.current = window.setTimeout(() => {
+        setSaveState('saved');
+      }, 350);
+    } catch {
+      setSaveState('error');
+    }
+  };
 
   const handlePreviewPDF = async () => {
     if (!bankData) return;
@@ -158,17 +293,28 @@ export default function BankPIPCModal({
     }
   };
 
+  const activeBlock =
+    BANK_WORKSPACE_BLOCKS.find((b) => b.id === activeBlockId) || BANK_WORKSPACE_BLOCKS[0];
+  const activeSub =
+    activeBlock.subSections.find((s) => s.id === activeSubId) || activeBlock.subSections[0];
+  const bankLabel = bankData ? BANK_PROFILES[bankData.bankId]?.name || 'Banamex' : 'Banamex';
+  const munLabel = bankData ? MUNICIPALITY_PROFILES[bankData.municipalityId]?.name || 'Mérida' : 'Mérida';
+
   return (
     <div
-      className="fixed inset-0 z-[10000] bg-black/65 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[10000] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-0 md:p-3"
       onClick={generating ? undefined : onClose}
     >
       <div
-        className="bg-white dark:bg-gray-900 w-full h-[100dvh] sm:h-[92dvh] sm:max-w-5xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-gray-200 dark:border-gray-800"
+        className={`bg-white dark:bg-gray-950 flex flex-col overflow-hidden border border-slate-200 dark:border-gray-800 shadow-2xl transition-all ${
+          mobileFullscreen
+            ? 'w-screen h-[100dvh] rounded-none'
+            : 'w-full h-[100dvh] md:w-[96vw] md:h-[94dvh] md:max-w-[1440px] md:rounded-2xl'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         <style>{`
-          @media (max-width: 639px) {
+          @media (max-width: 767px) {
             .bank-pipc-scope input,
             .bank-pipc-scope select,
             .bank-pipc-scope textarea {
@@ -176,101 +322,448 @@ export default function BankPIPCModal({
             }
           }
         `}</style>
-        {/* Header */}
-        <div
-          className="px-4 sm:px-6 py-3.5 bg-gradient-to-r from-[#0f294a] to-[#1a3e6e] text-white flex items-center justify-between gap-3 shrink-0"
-          style={{ paddingTop: 'max(0.875rem, env(safe-area-inset-top))' }}
+
+        {/* Encabezado compacto estilo Linear / Notion */}
+        <header
+          className="px-3 sm:px-5 py-2.5 bg-white dark:bg-gray-950 border-b border-slate-200 dark:border-gray-800 flex items-center justify-between gap-2 shrink-0"
+          style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top))' }}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-              <Landmark className="w-5 h-5 text-white" />
+            {/* Botón regresar en móvil cuando está dentro de un bloque */}
+            {mobileScreen === 'block' && !mobileFullscreen && (
+              <button
+                type="button"
+                onClick={() => setMobileScreen('home')}
+                className="md:hidden inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-200 text-xs font-bold touch-manipulation"
+              >
+                <ArrowLeft className="w-4 h-4" /> Bloques
+              </button>
+            )}
+
+            {/* Toggle sidebar en Desktop */}
+            <button
+              type="button"
+              onClick={() => setShowSidebar((s) => !s)}
+              className="hidden md:inline-flex p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800"
+              title={showSidebar ? 'Ocultar menú lateral' : 'Mostrar menú lateral'}
+            >
+              {showSidebar ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
+            </button>
+
+            <div className="w-8 h-8 rounded-lg bg-[#004650] text-white flex items-center justify-center shrink-0">
+              <Landmark className="w-4 h-4" />
             </div>
+
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-extrabold tracking-tight truncate">
-                PIPC Bancario — Banamex · Mérida (V15)
-              </h2>
-              <p className="text-[11px] text-blue-100 truncate">
-                {bankData?.sucursal
-                  ? `BANAMEX SUC. ${bankData.sucursal.toUpperCase()} SIRH ${bankData.sirh || '---'}`
-                  : 'Machote Bancario 135 páginas · Arquitectura multi-banco'}
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                  {bankData?.sucursal?.trim()
+                    ? `${bankLabel} · ${bankData.sucursal.toUpperCase()}`
+                    : `PIPC Bancario · ${bankLabel}`}
+                </h2>
+                {bankData?.sirh && (
+                  <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded bg-slate-100 dark:bg-gray-800 text-[10px] font-bold text-slate-600 dark:text-gray-300">
+                    SIRH {bankData.sirh}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-gray-400 truncate">
+                {munLabel} · Ejercicio {bankData?.ejercicio || '2026'}
+                {progress ? ` · Avance ${progress.overallPercent}%` : ''}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={generating}
-            className="p-2 rounded-lg hover:bg-white/15 transition-colors disabled:opacity-50"
-            title="Cerrar"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="bank-pipc-scope flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5 bg-slate-50 dark:bg-gray-950">
-          {bankData ? (
-            <React.Suspense
-              fallback={
-                <div className="p-8 text-center text-xs text-slate-500">
-                  Cargando módulo PIPC Bancario...
-                </div>
-              }
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Indicador real de guardado */}
+            <span
+              className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium ${
+                saveState === 'saving'
+                  ? 'text-blue-700 bg-blue-50 dark:bg-blue-950/30 dark:text-blue-300'
+                  : saveState === 'error'
+                    ? 'text-red-700 bg-red-50 dark:bg-red-950/30 dark:text-red-300'
+                    : 'text-slate-500 bg-slate-100 dark:bg-gray-800 dark:text-gray-400'
+              }`}
             >
-              <BankPIPCModalSection
-                data={bankData}
-                onChange={(nextBank) => {
-                  hasEditedRef.current = true;
-                  setBankData(nextBank);
-                  saveBankPIPCToLocal(activeKey, nextBank);
-                }}
-                mapsApiKey={mapsApiKey}
-                onCompressFile={compressImageFile}
-                onPreviewPDF={handlePreviewPDF}
-                onDownloadPDF={handleDownloadPDF}
-                generating={generating}
-              />
-            </React.Suspense>
-          ) : null}
+              {saveState === 'saving'
+                ? 'Guardando...'
+                : saveState === 'error'
+                  ? 'Error de guardado'
+                  : saveState === 'saved'
+                    ? 'Cambios guardados'
+                    : 'Listo'}
+            </span>
+
+            {/* Pantalla completa móvil para planos/mapas */}
+            {mobileScreen === 'block' && (
+              <button
+                type="button"
+                onClick={() => setMobileFullscreen((f) => !f)}
+                className="md:hidden p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                title="Pantalla completa"
+              >
+                {mobileFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+            )}
+
+            {/* Toggle resumen derecho en Desktop */}
+            <button
+              type="button"
+              onClick={() => setShowSummaryPanel((s) => !s)}
+              className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800"
+              title={showSummaryPanel ? 'Ocultar resumen' : 'Mostrar resumen'}
+            >
+              {showSummaryPanel ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={generating}
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800 disabled:opacity-40"
+              title="Cerrar"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </header>
+
+        {/* Cuerpo Principal: Desktop Workspace + Móvil Dedicado */}
+        <div className="flex-1 flex min-h-0 overflow-hidden bg-slate-50/70 dark:bg-gray-950">
+          {/* DESKTOP: Sidebar izquierdo de 5 bloques */}
+          {showSidebar && (
+            <aside className="hidden md:flex flex-col w-64 shrink-0 border-r border-slate-200 dark:border-gray-800 bg-white dark:bg-gray-900/60 overflow-y-auto p-3 space-y-3">
+              {progress && (
+                <div className="px-2 py-2 rounded-xl bg-slate-50 dark:bg-gray-800/70 border border-slate-200/80 dark:border-gray-800 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-gray-300">
+                    <span>Avance general</span>
+                    <span className="font-bold text-[#004650] dark:text-teal-300">{progress.overallPercent}%</span>
+                  </div>
+                  <div className="w-full h-1.5 bg-slate-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#004650] transition-all duration-300"
+                      style={{ width: `${progress.overallPercent}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <nav className="space-y-2">
+                {BANK_WORKSPACE_BLOCKS.map((blk) => {
+                  const Icon = BLOCK_ICONS[blk.id];
+                  const blkProg = progress?.blocks[blk.id];
+                  const st = blkProg ? STATUS_BADGE[blkProg.status] : STATUS_BADGE.pendiente;
+                  const isBlkActive = activeBlockId === blk.id;
+                  return (
+                    <div key={blk.id} className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => navigateTo(blk.id, blk.subSections[0].id, true)}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left transition-colors ${
+                          isBlkActive
+                            ? 'bg-slate-100 dark:bg-gray-800 text-slate-900 dark:text-white'
+                            : 'text-slate-600 dark:text-gray-300 hover:bg-slate-50 dark:hover:bg-gray-800/50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Icon className="w-4 h-4 shrink-0 text-[#004650] dark:text-teal-300" />
+                          <span className="text-xs font-bold truncate">{blk.title}</span>
+                        </div>
+                        <span className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold border ${st.cls}`}>
+                          {st.label}
+                        </span>
+                      </button>
+
+                      <div className="pl-6 space-y-0.5">
+                        {blk.subSections.map((sub) => {
+                          const isSubActive = activeSubId === sub.id;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              onClick={() => navigateTo(blk.id, sub.id, true)}
+                              className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors ${
+                                isSubActive
+                                  ? 'bg-[#004650] text-white font-semibold'
+                                  : 'text-slate-500 dark:text-gray-400 hover:text-slate-800 hover:bg-slate-100/80 dark:hover:bg-gray-800/50'
+                              }`}
+                            >
+                              {sub.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </nav>
+            </aside>
+          )}
+
+          {/* MÓVIL HOME: 5 tarjetas + Progreso + Continuar edición */}
+          {mobileScreen === 'home' && (
+            <div className="md:hidden flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-3">
+              {progress && (
+                <div className="p-4 rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-bold text-slate-500">Progreso del proyecto</div>
+                      <div className="text-xl font-extrabold text-slate-900 dark:text-white">
+                        {progress.overallPercent}% completado
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo(activeBlockId, activeSubId, true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#004650] text-white text-xs font-bold touch-manipulation"
+                    >
+                      <Play className="w-3.5 h-3.5" /> Continuar edición
+                    </button>
+                  </div>
+                  <div className="w-full h-2 bg-slate-100 dark:bg-gray-800 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#004650] transition-all duration-300"
+                      style={{ width: `${progress.overallPercent}%` }}
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 pt-1 text-center">
+                    <div className="p-2 rounded-xl bg-slate-50 dark:bg-gray-800/60">
+                      <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                        {progress.stats.peopleCount}
+                      </div>
+                      <div className="text-[10px] text-slate-500">Personas</div>
+                    </div>
+                    <div className="p-2 rounded-xl bg-slate-50 dark:bg-gray-800/60">
+                      <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                        {progress.stats.photosCount}
+                      </div>
+                      <div className="text-[10px] text-slate-500">Fotos</div>
+                    </div>
+                    <div className="p-2 rounded-xl bg-slate-50 dark:bg-gray-800/60">
+                      <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                        {progress.stats.docsCount}
+                      </div>
+                      <div className="text-[10px] text-slate-500">Anexos</div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2.5">
+                {BANK_WORKSPACE_BLOCKS.map((blk) => {
+                  const Icon = BLOCK_ICONS[blk.id];
+                  const blkProg = progress?.blocks[blk.id];
+                  const st = blkProg ? STATUS_BADGE[blkProg.status] : STATUS_BADGE.pendiente;
+                  const StIcon = st.icon;
+                  return (
+                    <button
+                      key={blk.id}
+                      type="button"
+                      onClick={() => navigateTo(blk.id, blk.subSections[0].id, true)}
+                      className="w-full text-left p-3.5 rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 shadow-2xs flex items-center justify-between gap-3 active:scale-[0.99] transition-transform touch-manipulation"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-gray-800 flex items-center justify-center shrink-0 text-[#004650] dark:text-teal-300">
+                          <Icon className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                            {blk.title}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-gray-400 truncate">
+                            {blkProg?.summaryText || blk.subtitle}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border ${st.cls}`}>
+                          <StIcon className="w-3 h-3" />
+                          {st.label}
+                        </span>
+                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ÁREA CENTRAL (Desktop siempre visible; Móvil visible cuando mobileScreen === 'block') */}
+          <main
+            className={`bank-pipc-scope flex-1 flex flex-col min-w-0 overflow-hidden ${
+              mobileScreen === 'home' ? 'hidden md:flex' : 'flex'
+            }`}
+          >
+            {/* Pestañas internas de subsecciones (Móvil siempre si hay >1; Desktop breadcrumb limpio) */}
+            <div className="px-3 sm:px-6 py-2.5 bg-white/80 dark:bg-gray-900/50 border-b border-slate-200 dark:border-gray-800 shrink-0 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-slate-400 truncate">
+                    {activeBlock.title}
+                  </div>
+                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                    {activeSub.label}
+                  </h3>
+                </div>
+                <span className="hidden sm:inline-block text-[11px] text-slate-500 truncate max-w-xs">
+                  {activeSub.description}
+                </span>
+              </div>
+
+              {activeBlock.subSections.length > 1 && (
+                <div className="flex flex-nowrap overflow-x-auto gap-1.5 pb-0.5">
+                  {activeBlock.subSections.map((sub) => {
+                    const isSub = sub.id === activeSubId;
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => navigateTo(activeBlock.id, sub.id, true)}
+                        className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors touch-manipulation ${
+                          isSub
+                            ? 'bg-[#004650] text-white'
+                            : 'bg-slate-100 dark:bg-gray-800 text-slate-600 dark:text-gray-300 hover:bg-slate-200'
+                        }`}
+                      >
+                        {sub.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Contenido de la subsección activa */}
+            <div className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6">
+              <div className="max-w-5xl mx-auto">
+                {bankData ? (
+                  <React.Suspense
+                    fallback={
+                      <div className="p-10 text-center text-xs text-slate-500">
+                        Cargando herramienta...
+                      </div>
+                    }
+                  >
+                    <BankPIPCModalSection
+                      data={bankData}
+                      onChange={handleDataChange}
+                      mapsApiKey={mapsApiKey}
+                      onCompressFile={compressImageFile}
+                      onPreviewPDF={handlePreviewPDF}
+                      onDownloadPDF={handleDownloadPDF}
+                      generating={generating}
+                      controlledSubSection={activeSubId}
+                      onNavigateSubSection={navigateToSubId}
+                    />
+                  </React.Suspense>
+                ) : null}
+              </div>
+            </div>
+          </main>
+
+          {/* DESKTOP: Panel derecho de resumen plegable */}
+          {showSummaryPanel && progress && (
+            <aside className="hidden lg:flex flex-col w-72 shrink-0 border-l border-slate-200 dark:border-gray-800 bg-white dark:bg-gray-900/60 p-4 overflow-y-auto space-y-4">
+              <div>
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                  Resumen de sucursal
+                </h4>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-gray-800 border border-slate-200/70 dark:border-gray-700">
+                    <div className="text-base font-extrabold text-slate-900 dark:text-white">
+                      {progress.stats.peopleCount}
+                    </div>
+                    <div className="text-[11px] text-slate-500">Personal registrado</div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-gray-800 border border-slate-200/70 dark:border-gray-700">
+                    <div className="text-base font-extrabold text-slate-900 dark:text-white">
+                      {progress.stats.photosCount}
+                    </div>
+                    <div className="text-[11px] text-slate-500">Fotografías</div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-gray-800 border border-slate-200/70 dark:border-gray-700">
+                    <div className="text-base font-extrabold text-slate-900 dark:text-white">
+                      {progress.stats.docsCount}
+                    </div>
+                    <div className="text-[11px] text-slate-500">Anexos cargados</div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-gray-800 border border-slate-200/70 dark:border-gray-700">
+                    <div className="text-base font-extrabold text-slate-900 dark:text-white">
+                      {progress.stats.pendingIssuesCount}
+                    </div>
+                    <div className="text-[11px] text-slate-500">Observaciones</div>
+                  </div>
+                </div>
+              </div>
+
+              {progress.issues.length > 0 && (
+                <div className="space-y-1.5">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                    Por atender
+                  </h4>
+                  {progress.issues.slice(0, 5).map((iss, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => navigateToSubId(11)}
+                      className="w-full text-left p-2 rounded-lg bg-slate-50 dark:bg-gray-800 hover:bg-slate-100 text-[11px] text-slate-700 dark:text-gray-300 border border-slate-200/60 dark:border-gray-700"
+                    >
+                      <span className="font-bold">{iss.section}:</span> {iss.message}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </aside>
+          )}
         </div>
 
-        {/* Progress Bar */}
+        {/* Barra de progreso al ensamblar PDF */}
         {generating && (
-          <div className="px-4 sm:px-6 py-2.5 bg-blue-50 dark:bg-gray-800 border-t border-blue-200 dark:border-gray-700 space-y-1.5 shrink-0">
-            <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#0f294a] dark:text-blue-300">
+          <div className="px-4 sm:px-6 py-2 bg-teal-50 dark:bg-gray-800 border-t border-teal-200 dark:border-gray-700 space-y-1 shrink-0">
+            <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#004650] dark:text-teal-300">
               <span className="truncate">{progressText}</span>
               <span className="shrink-0">{progressPercent}%</span>
             </div>
-            <div className="w-full h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+            <div className="w-full h-1.5 bg-slate-200 dark:bg-gray-700 rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#0f294a] transition-all duration-300"
+                className="h-full bg-[#004650] transition-all duration-300"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
           </div>
         )}
 
-        {/* Footer */}
-        <div
-          className="px-3.5 sm:px-5 pt-3 bg-gray-50 dark:bg-gray-800/95 border-t border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 shrink-0"
-          style={{ paddingBottom: 'max(0.875rem, env(safe-area-inset-bottom))' }}
+        {/* Barra inferior fija (navegación + guardado + acciones) */}
+        <footer
+          className="px-3 sm:px-5 pt-2.5 bg-white dark:bg-gray-950 border-t border-slate-200 dark:border-gray-800 flex items-center justify-between gap-2 shrink-0"
+          style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
         >
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={generating}
-            className="hidden sm:inline-flex items-center justify-center px-4 py-2 text-sm font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors disabled:opacity-50"
-          >
-            Cerrar
-          </button>
+          <div className="hidden sm:flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={!prevStep || generating}
+              onClick={() => prevStep && navigateTo(prevStep.blockId, prevStep.subId, true)}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-gray-700 text-xs font-bold text-slate-700 dark:text-gray-300 hover:bg-slate-50 disabled:opacity-40"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" /> Anterior
+            </button>
+            <button
+              type="button"
+              disabled={!nextStep || generating}
+              onClick={() => nextStep && navigateTo(nextStep.blockId, nextStep.subId, true)}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-gray-700 text-xs font-bold text-slate-700 dark:text-gray-300 hover:bg-slate-50 disabled:opacity-40"
+            >
+              Siguiente <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
           <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={handlePreviewPDF}
               disabled={generating || !bankData}
-              className="px-3 sm:px-4 py-2.5 sm:py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl sm:rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors disabled:opacity-50 min-h-[44px] touch-manipulation"
+              className="px-3 sm:px-4 py-2.5 sm:py-2 bg-slate-100 hover:bg-slate-200 dark:bg-gray-800 text-slate-900 dark:text-white rounded-xl sm:rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 min-h-[42px] touch-manipulation"
             >
               <Eye className="w-4 h-4 shrink-0" />
               <span className="truncate">{generating ? 'Ensamblando...' : 'Vista Previa'}</span>
@@ -279,13 +772,13 @@ export default function BankPIPCModal({
               type="button"
               onClick={handleDownloadPDF}
               disabled={generating || !bankData}
-              className="px-3 sm:px-5 py-2.5 sm:py-2 bg-[#0f294a] hover:bg-[#1a3e6e] text-white rounded-xl sm:rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-md transition-colors disabled:opacity-50 min-h-[44px] touch-manipulation"
+              className="px-3 sm:px-5 py-2.5 sm:py-2 bg-[#004650] hover:bg-[#005966] text-white rounded-xl sm:rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors disabled:opacity-50 min-h-[42px] touch-manipulation"
             >
               <Download className="w-4 h-4 shrink-0" />
-              <span className="truncate">{generating ? 'Generando...' : 'Descargar PIPC Bancario'}</span>
+              <span className="truncate">{generating ? 'Generando...' : 'Descargar PIPC'}</span>
             </button>
           </div>
-        </div>
+        </footer>
       </div>
     </div>
   );

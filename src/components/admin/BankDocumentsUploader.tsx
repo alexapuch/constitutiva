@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import JSZip from 'jszip';
 import {
   Upload,
@@ -41,6 +41,7 @@ export default function BankDocumentsUploader({
   onChange
 }: BankDocumentsUploaderProps) {
   const bulkInputRef = useRef<HTMLInputElement>(null);
+  const [filterMode, setFilterMode] = useState<'todos' | 'cargados' | 'pendientes'>('todos');
   const disabledSet = new Set(disabledSlots);
 
   const handleFiles = async (fileList: FileList | null, forcedSlotId?: BankDocSlotId) => {
@@ -148,9 +149,46 @@ export default function BankDocumentsUploader({
         />
       </div>
 
+      {/* Filtro rápido: Todos | Cargados | Pendientes */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(
+          [
+            { id: 'todos', label: `Todos (${BANK_DOCUMENT_SLOTS.length})` },
+            { id: 'cargados', label: `Cargados (${filledSlots})` },
+            {
+              id: 'pendientes',
+              label: `Pendientes (${
+                BANK_DOCUMENT_SLOTS.filter(
+                  (s) => !disabledSet.has(s.id) && !documents.some((d) => d.slotId === s.id)
+                ).length
+              })`
+            }
+          ] as const
+        ).map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            onClick={() => setFilterMode(f.id)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors touch-manipulation ${
+              filterMode === f.id
+                ? 'bg-[#0f294a] text-white border-[#0f294a]'
+                : 'bg-white dark:bg-gray-900 text-slate-600 dark:text-gray-300 border-slate-200 dark:border-gray-700 hover:bg-slate-50'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
       {/* Carpetas específicas para cada documento */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-        {BANK_DOCUMENT_SLOTS.map((slot) => {
+        {BANK_DOCUMENT_SLOTS.filter((slot) => {
+          const isEnabled = !disabledSet.has(slot.id);
+          const hasFiles = documents.some((d) => d.slotId === slot.id);
+          if (filterMode === 'cargados') return hasFiles;
+          if (filterMode === 'pendientes') return isEnabled && !hasFiles;
+          return true;
+        }).map((slot) => {
           const isEnabled = !disabledSet.has(slot.id);
           const slotDocs = documents.filter((d) => d.slotId === slot.id);
           const hasFiles = slotDocs.length > 0;

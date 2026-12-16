@@ -32,6 +32,10 @@ import {
   validateBankPIPCData
 } from '../../utils/pipcBankTypes';
 import {
+  BANK_WORKSPACE_BLOCKS,
+  mapIssueToBlockAndSub
+} from '../../utils/bankPIPCProgress';
+import {
   discoverSurroundingRisksForCoords,
   generateCroquis250mDataUrl
 } from '../../utils/generateCroquis250mImage';
@@ -49,6 +53,8 @@ interface BankPIPCModalSectionProps {
   onPreviewPDF: () => void;
   onDownloadPDF: () => void;
   generating: boolean;
+  controlledSubSection?: number;
+  onNavigateSubSection?: (subId: number) => void;
 }
 
 export default function BankPIPCModalSection({
@@ -58,10 +64,14 @@ export default function BankPIPCModalSection({
   onCompressFile,
   onPreviewPDF,
   onDownloadPDF,
-  generating
+  generating,
+  controlledSubSection,
+  onNavigateSubSection
 }: BankPIPCModalSectionProps) {
   const [openSec, setOpenSec] = useState<number>(1);
   const [busyGeo, setBusyGeo] = useState(false);
+  const isControlled = typeof controlledSubSection === 'number';
+  const activeSec = controlledSubSection ?? openSec;
 
   const patch = (p: Partial<BankPIPCData>) => onChange({ ...data, ...p });
   const toggleSec = (n: number) => setOpenSec((cur) => (cur === n ? 0 : n));
@@ -144,36 +154,38 @@ export default function BankPIPCModalSection({
     title: string;
     icon: any;
     badge?: string;
-  }) => (
-    <button
-      type="button"
-      onClick={() => toggleSec(num)}
-      className="w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-gray-800/80 hover:bg-slate-100 dark:hover:bg-gray-800 text-left transition-colors"
-    >
-      <div className="flex items-center gap-2.5">
-        <span className="w-6 h-6 rounded-full bg-[#0f294a] text-white text-xs font-extrabold flex items-center justify-center">
-          {num}
-        </span>
-        <Icon className="w-4 h-4 text-[#0f294a] dark:text-blue-300" />
-        <span className="text-xs sm:text-sm font-extrabold text-[#0f294a] dark:text-blue-100">
-          {title}
-        </span>
-      </div>
-      <div className="flex items-center gap-2">
-        {badge && (
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
-            {badge}
+  }) =>
+    isControlled ? null : (
+      <button
+        type="button"
+        onClick={() => toggleSec(num)}
+        className="w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-gray-800/80 hover:bg-slate-100 dark:hover:bg-gray-800 text-left transition-colors"
+      >
+        <div className="flex items-center gap-2.5">
+          <span className="w-6 h-6 rounded-full bg-[#0f294a] text-white text-xs font-extrabold flex items-center justify-center">
+            {num}
           </span>
-        )}
-        {openSec === num ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-      </div>
-    </button>
-  );
+          <Icon className="w-4 h-4 text-[#0f294a] dark:text-blue-300" />
+          <span className="text-xs sm:text-sm font-extrabold text-[#0f294a] dark:text-blue-100">
+            {title}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          {badge && (
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+              {badge}
+            </span>
+          )}
+          {activeSec === num ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+        </div>
+      </button>
+    );
 
   return (
     <div className="space-y-3">
       {/* Selector de institución bancaria y perfil municipal */}
-      <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+      {(!isControlled || activeSec === 1) && (
+      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-gray-900 border border-slate-200 dark:border-gray-800 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
         <div>
           <label className="block text-[11px] font-bold text-[#0f294a] dark:text-blue-200 mb-1">
             Institución bancaria
@@ -217,16 +229,18 @@ export default function BankPIPCModalSection({
         <button
           type="button"
           onClick={handleDuplicateYear}
-          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-blue-300 text-[#0f294a] dark:text-blue-200 text-xs font-bold hover:bg-blue-100"
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 dark:border-gray-700 text-slate-700 dark:text-blue-200 text-xs font-bold hover:bg-slate-100"
         >
           <CopyPlus className="w-3.5 h-3.5" /> Duplicar para nuevo ejercicio
         </button>
       </div>
+      )}
 
       {/* 1. Datos generales */}
-      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+      {(!isControlled || activeSec === 1) && (
+      <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
         <SecHeader num={1} title="Datos generales" icon={Building2} badge={`SIRH ${data.sirh || '—'}`} />
-        {openSec === 1 && (
+        {activeSec === 1 && (
           <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div className="sm:col-span-2">
@@ -357,11 +371,13 @@ export default function BankPIPCModalSection({
           </div>
         )}
       </div>
+      )}
 
       {/* 2. Características del inmueble */}
-      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+      {(!isControlled || activeSec === 2) && (
+      <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
         <SecHeader num={2} title="Características del inmueble" icon={Building2} />
-        {openSec === 2 && (
+        {activeSec === 2 && (
           <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
@@ -439,11 +455,13 @@ export default function BankPIPCModalSection({
           </div>
         )}
       </div>
+      )}
 
       {/* 3. Google Maps y riesgos circundantes */}
-      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+      {(!isControlled || activeSec === 3) && (
+      <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
         <SecHeader num={3} title="Google Maps y riesgos circundantes" icon={MapPin} badge={`${data.nearbySixPlaces.length} lugares`} />
-        {openSec === 3 && (
+        {activeSec === 3 && (
           <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
             <div className="flex flex-col sm:flex-row gap-2 items-end">
               <div className="flex-1">
@@ -536,11 +554,13 @@ export default function BankPIPCModalSection({
           </div>
         )}
       </div>
+      )}
 
       {/* 4. Accesibilidad y fotografías exteriores */}
-      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
-        <SecHeader num={4} title="Accesibilidad y fotografías exteriores (Pág. 10, 14, 15)" icon={Camera} />
-        {openSec === 4 && (
+      {(!isControlled || activeSec === 4) && (
+      <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={4} title="Accesibilidad y fotografías exteriores" icon={Camera} />
+        {activeSec === 4 && (
           <div className="p-4 space-y-4 border-t border-slate-200 dark:border-gray-700">
             <BankAccessibilityEditor
               data={data}
@@ -559,11 +579,13 @@ export default function BankPIPCModalSection({
           </div>
         )}
       </div>
+      )}
 
       {/* 5. Personal y brigadas */}
-      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
-        <SecHeader num={5} title="Personal y brigadas (Pág. 24, 36, 126)" icon={Users} badge={`${data.personnel.length} personas`} />
-        {openSec === 5 && (
+      {(!isControlled || activeSec === 5) && (
+      <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={5} title="Personal y brigadas" icon={Users} badge={`${data.personnel.length} personas`} />
+        {activeSec === 5 && (
           <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
             {/* Jefe de Inmueble / Titular UIPC y Suplente */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/20 border border-teal-200 dark:border-teal-800">
@@ -722,21 +744,25 @@ export default function BankPIPCModalSection({
           </div>
         )}
       </div>
+      )}
 
       {/* 6. Editor de planos y croquis */}
-      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
-        <SecHeader num={6} title="Editor de planos y croquis por capas (Pág. 16, 17, 60, 66, 71, 74, 78, 79)" icon={Layers} />
-        {openSec === 6 && (
+      {(!isControlled || activeSec === 6) && (
+      <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={6} title="Editor de planos y croquis por capas" icon={Layers} />
+        {activeSec === 6 && (
           <div className="p-4 border-t border-slate-200 dark:border-gray-700">
             <BankPlanEditor data={data} onChange={patch} onCompressFile={onCompressFile} />
           </div>
         )}
       </div>
+      )}
 
       {/* 7. Inventarios y botiquines */}
-      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
-        <SecHeader num={7} title="Inventarios, extintores, detectores y botiquines (Pág. 37, 65, 72–79, 83)" icon={HeartPulse} />
-        {openSec === 7 && (
+      {(!isControlled || activeSec === 7) && (
+      <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={7} title="Inventarios, extintores, detectores y botiquines" icon={HeartPulse} />
+        {activeSec === 7 && (
           <div className="p-4 space-y-5 border-t border-slate-200 dark:border-gray-700">
             <PIPCBotiquinesPanel
               data={data.botiquines}
@@ -823,11 +849,13 @@ export default function BankPIPCModalSection({
           </div>
         )}
       </div>
+      )}
 
       {/* 8. Matrices de riesgos */}
-      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
-        <SecHeader num={8} title="Matrices de riesgos y riesgo de incendio (Pág. 45–55, 60)" icon={ShieldAlert} />
-        {openSec === 8 && (
+      {(!isControlled || activeSec === 8) && (
+      <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={8} title="Matrices de riesgos y riesgo de incendio" icon={ShieldAlert} />
+        {activeSec === 8 && (
           <div className="p-4 space-y-4 border-t border-slate-200 dark:border-gray-700">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
@@ -895,11 +923,13 @@ export default function BankPIPCModalSection({
           </div>
         )}
       </div>
+      )}
 
       {/* 9. Evidencias fotográficas */}
-      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
-        <SecHeader num={9} title="Evidencias fotográficas directas (Pág. 38 y Pág. 96)" icon={Camera} badge={`${data.pastedEvidenceP38.length} pág. 38`} />
-        {openSec === 9 && (
+      {(!isControlled || activeSec === 9) && (
+      <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={9} title="Evidencias fotográficas directas" icon={Camera} badge={`${data.pastedEvidenceP38.length} imágenes`} />
+        {activeSec === 9 && (
           <div className="p-4 space-y-4 border-t border-slate-200 dark:border-gray-700">
             <BankImagePasteGrid
               title="Pegado directo de evidencias de señaléticas y equipos (Pág. 38)"
@@ -919,11 +949,13 @@ export default function BankPIPCModalSection({
           </div>
         )}
       </div>
+      )}
 
       {/* 10. Documentos y anexos */}
-      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+      {(!isControlled || activeSec === 10) && (
+      <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
         <SecHeader num={10} title="Documentos y anexos (PDF / ZIP)" icon={FolderArchive} badge={`${data.documents.length} archivos`} />
-        {openSec === 10 && (
+        {activeSec === 10 && (
           <div className="p-4 border-t border-slate-200 dark:border-gray-700">
             <BankDocumentsUploader
               documents={data.documents}
@@ -939,38 +971,63 @@ export default function BankPIPCModalSection({
           </div>
         )}
       </div>
+      )}
 
       {/* 11. Revisión y generación */}
-      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+      {(!isControlled || activeSec === 11) && (
+      <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
         <SecHeader
           num={11}
           title="Revisión y generación del PIPC Bancario"
           icon={CheckCircle2}
           badge={errorCount > 0 ? `${errorCount} obligatorios` : `${issues.length} avisos`}
         />
-        {openSec === 11 && (
+        {activeSec === 11 && (
           <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
             {issues.length === 0 ? (
               <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4" /> Todas las validaciones principales están completas.
               </div>
             ) : (
-              <div className="space-y-1.5 max-h-56 overflow-y-auto">
-                {issues.map((iss, idx) => (
-                  <div
-                    key={idx}
-                    className={`p-2 rounded-lg text-xs flex items-start gap-2 border ${
-                      iss.severity === 'error'
-                        ? 'bg-red-50 border-red-200 text-red-800'
-                        : 'bg-amber-50 border-amber-200 text-amber-800'
-                    }`}
-                  >
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                    <span>
-                      <strong>{iss.section}:</strong> {iss.message}
-                    </span>
-                  </div>
-                ))}
+              <div className="space-y-2 max-h-[340px] overflow-y-auto">
+                {BANK_WORKSPACE_BLOCKS.map((blk) => {
+                  const blkIssues = issues.filter((iss) => mapIssueToBlockAndSub(iss).blockId === blk.id);
+                  if (blkIssues.length === 0) return null;
+                  return (
+                    <div key={blk.id} className="space-y-1">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                        {blk.title}
+                      </div>
+                      {blkIssues.map((iss, idx) => {
+                        const target = mapIssueToBlockAndSub(iss);
+                        return (
+                          <div
+                            key={`${blk.id}-${idx}`}
+                            className={`p-2.5 rounded-xl text-xs flex items-center justify-between gap-2 border ${
+                              iss.severity === 'error'
+                                ? 'bg-red-50/80 border-red-200 text-red-900'
+                                : 'bg-amber-50/80 border-amber-200 text-amber-900'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2 min-w-0">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span>{iss.message}</span>
+                            </div>
+                            {onNavigateSubSection && (
+                              <button
+                                type="button"
+                                onClick={() => onNavigateSubSection(target.subId)}
+                                className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[#0f294a] text-[11px] font-bold hover:bg-slate-50 touch-manipulation"
+                              >
+                                Corregir →
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -995,6 +1052,7 @@ export default function BankPIPCModalSection({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
