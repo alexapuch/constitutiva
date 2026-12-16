@@ -539,6 +539,48 @@ export default function BankPIPCModalSection({
         <SecHeader num={5} title="Personal y brigadas (Pág. 24, 36, 126)" icon={Users} badge={`${data.personnel.length} personas`} />
         {openSec === 5 && (
           <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
+            {/* Jefe de Inmueble / Titular UIPC y Suplente */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/20 border border-teal-200 dark:border-teal-800">
+              <div>
+                <label className="block text-[11px] font-extrabold text-[#004650] dark:text-teal-200 mb-1">
+                  Jefe de Inmueble / Titular UIPC
+                </label>
+                <input
+                  type="text"
+                  value={data.titularNombre ?? (data.personnel.find((p) => p.brigadeRole === 'titular')?.name || '')}
+                  onChange={(e) => patch({ titularNombre: e.target.value })}
+                  placeholder="Nombre completo del Titular / Gerente"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
+                />
+                <input
+                  type="text"
+                  value={data.titularPuesto ?? 'GERENTE DE SUCURSAL'}
+                  onChange={(e) => patch({ titularPuesto: e.target.value })}
+                  placeholder="Puesto (ej. GERENTE DE SUCURSAL)"
+                  className="w-full mt-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-[11px]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-extrabold text-[#004650] dark:text-teal-200 mb-1">
+                  Suplente del Jefe de Inmueble
+                </label>
+                <input
+                  type="text"
+                  value={data.suplenteNombre ?? (data.personnel.find((p) => p.brigadeRole === 'suplente')?.name || '')}
+                  onChange={(e) => patch({ suplenteNombre: e.target.value })}
+                  placeholder="Nombre completo del Suplente"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
+                />
+                <input
+                  type="text"
+                  value={data.suplentePuesto ?? 'SUBGERENTE / EJECUTIVO'}
+                  onChange={(e) => patch({ suplentePuesto: e.target.value })}
+                  placeholder="Puesto (ej. SUBGERENTE)"
+                  className="w-full mt-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-[11px]"
+                />
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-3 text-xs">
                 <label className="flex items-center gap-1.5 font-bold">

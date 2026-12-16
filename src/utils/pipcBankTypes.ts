@@ -453,6 +453,10 @@ export interface BankPIPCData {
 
   // Personal y brigadas (P24, P36, P126)
   brigadeMode: 'multifuncional' | 'independientes';
+  titularNombre?: string;
+  titularPuesto?: string;
+  suplenteNombre?: string;
+  suplentePuesto?: string;
   personnel: BankPersonnelMember[];
 
   // Editor de planos (P16, P17, P60, P66, P71, P74, P78, P79)

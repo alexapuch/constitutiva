@@ -13,6 +13,12 @@ export interface BankPDFResult {
   totalPages: number;
 }
 
+const BANAMEX_TEAL = rgb(0, 70 / 255, 80 / 255); // #004650
+const BANAMEX_RED = rgb(215 / 255, 25 / 255, 70 / 255); // #d71946
+const BANAMEX_CARD_BG = rgb(238 / 255, 244 / 255, 244 / 255); // #eef4f4
+const BANAMEX_ROW_ALT = rgb(234 / 255, 240 / 255, 241 / 255); // #eaf0f1
+const BANAMEX_DARK_TEXT = rgb(20 / 255, 38 / 255, 51 / 255); // #142633
+
 function drawMaskedText(
   page: PDFPage,
   text: string,
@@ -24,14 +30,15 @@ function drawMaskedText(
   size: number,
   color = rgb(0.06, 0.16, 0.29),
   maskYOffset = -3,
-  maxWidth?: number
+  maxWidth?: number,
+  maskBgColor = rgb(1, 1, 1)
 ) {
   page.drawRectangle({
     x: x - 2,
     y: y + maskYOffset,
     width: maskW,
     height: maskH,
-    color: rgb(1, 1, 1)
+    color: maskBgColor
   });
   const safe = (text || '').replace(/\r?\n/g, ' ').trim();
   if (!safe) return;
@@ -253,21 +260,86 @@ export async function generateBankPIPCPDF(
 
     // Aplicar sustituciones específicas por número de página V15
     if (pNum === 1) {
-      drawMaskedText(page, `DOCUMENTO TÉCNICO / ${ejercicioClean}`, 44, 623, 280, 18, fontBold, 11, rgb(0.06, 0.16, 0.29));
-      drawMaskedText(page, sucursalClean, 44, 430, 500, 26, fontBold, 20, rgb(0.06, 0.16, 0.29));
-      drawMaskedText(page, `SIRH ${sirhClean}`, 44, 398, 260, 20, fontBold, 14, rgb(0.75, 0.12, 0.16));
-      drawMaskedText(page, data.domicilio || '', 57, 269, 490, 16, fontRegular, 10, rgb(0.15, 0.2, 0.28), -3, 490);
-      drawMaskedText(page, `${data.municipio}, ${data.estado}`, 57, 256, 400, 14, fontRegular, 10, rgb(0.15, 0.2, 0.28));
+      drawMaskedText(
+        page,
+        `DOCUMENTO TÉCNICO / ${ejercicioClean}`,
+        44,
+        622.9,
+        240,
+        16,
+        fontBold,
+        11,
+        rgb(1, 1, 1),
+        -3,
+        undefined,
+        BANAMEX_TEAL
+      );
+      drawMaskedText(
+        page,
+        sucursalClean,
+        44,
+        430.3,
+        520,
+        24,
+        fontBold,
+        19,
+        rgb(1, 1, 1),
+        -4,
+        undefined,
+        BANAMEX_TEAL
+      );
+      drawMaskedText(
+        page,
+        `SIRH ${sirhClean}`,
+        44,
+        398.3,
+        300,
+        22,
+        fontBold,
+        16,
+        rgb(1, 1, 1),
+        -4,
+        undefined,
+        BANAMEX_TEAL
+      );
+      drawMaskedText(
+        page,
+        data.domicilio || '',
+        57,
+        269,
+        490,
+        14,
+        fontRegular,
+        10,
+        BANAMEX_DARK_TEXT,
+        -3,
+        490,
+        BANAMEX_CARD_BG
+      );
+      drawMaskedText(
+        page,
+        `${data.municipio}, ${data.estado}`,
+        57,
+        256.3,
+        420,
+        13,
+        fontRegular,
+        10,
+        BANAMEX_DARK_TEXT,
+        -3,
+        undefined,
+        BANAMEX_CARD_BG
+      );
     } else if (pNum === 8) {
-      drawMaskedText(page, commercialName, 212, 616, 355, 16, fontBold, 10);
-      drawMaskedText(page, domicilioFull, 212, 450, 355, 28, fontRegular, 9.5, rgb(0.1, 0.15, 0.22), -14, 350);
-      drawMaskedText(page, data.propietario || 'Banco Nacional de México, S.A.', 212, 369, 355, 15, fontRegular, 9.5);
-      drawMaskedText(page, `${data.capacidadMaxima || '0'} personas`, 212, 270, 200, 14, fontRegular, 9.5);
-      drawMaskedText(page, `${data.capacidadHabitual || '0'} personas`, 212, 250, 200, 14, fontRegular, 9.5);
-      drawMaskedText(page, `${data.poblacionFija || '0'} personas`, 212, 229, 200, 14, fontRegular, 9.5);
-      drawMaskedText(page, `${data.poblacionFlotante || '0'} personas`, 212, 208, 200, 14, fontRegular, 9.5);
-      drawMaskedText(page, `${data.superficieTotal || '0'} m²`, 212, 188, 200, 14, fontRegular, 9.5);
-      drawMaskedText(page, `${data.superficieConstruida || '0'} m²`, 212, 167, 200, 14, fontRegular, 9.5);
+      drawMaskedText(page, commercialName, 212, 616.4, 348, 15, fontBold, 10, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, domicilioFull, 212, 449.9, 348, 28, fontRegular, 9, BANAMEX_DARK_TEXT, -15, 345, rgb(1, 1, 1));
+      drawMaskedText(page, data.propietario || 'Banco Nacional de México, S.A.', 212, 369.2, 348, 15, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, `${data.capacidadMaxima || '0'} personas`, 212, 270.3, 220, 14, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, `${data.capacidadHabitual || '0'} personas`, 212, 249.7, 220, 14, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, rgb(1, 1, 1));
+      drawMaskedText(page, `${data.poblacionFija || '0'} personas`, 212, 229, 220, 14, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, `${data.poblacionFlotante || '0'} personas`, 212, 208.4, 220, 14, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, rgb(1, 1, 1));
+      drawMaskedText(page, `${data.superficieTotal || '0'} m²`, 212, 187.7, 220, 14, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, `${data.superficieConstruida || '0'} m²`, 212, 167.1, 220, 14, fontRegular, 9.5, BANAMEX_DARK_TEXT, -3, undefined, rgb(1, 1, 1));
     } else if (pNum === 9) {
       drawMaskedText(
         page,
@@ -396,19 +468,20 @@ export async function generateBankPIPCPDF(
       drawMaskedText(page, commercialName, 52, 130, 305, 16, fontBold, 9.5);
       drawMaskedText(page, domicilioFull, 52, 105, 305, 22, fontRegular, 8.5, rgb(0.1, 0.15, 0.22), -10, 300);
     } else if (pNum === 18) {
-      drawMaskedText(page, `Mérida, Yucatán, a ${data.fechaElaboracion}.`, 320, 639, 245, 16, fontRegular, 10);
+      drawMaskedText(page, `Mérida, Yucatán, a ${data.fechaElaboracion}.`, 357.7, 639, 215, 14, fontRegular, 10, BANAMEX_DARK_TEXT, -3);
+      drawMaskedText(page, `${commercialName}`, 312.4, 529.1, 256, 14, fontBold, 9.5, BANAMEX_DARK_TEXT, -3);
       drawMaskedText(
         page,
-        `${data.razonSocial}, de nombre comercial ${commercialName}, con domicilio en ${domicilioFull}, son verídicos.`,
+        `cuyo giro comercial es servicios públicos de banca y crédito, con domicilio en ${domicilioFull}, son verídicos.`,
         44,
-        542,
-        520,
-        42,
+        516.4,
+        525,
+        28,
         fontRegular,
         9.5,
-        rgb(0.1, 0.15, 0.22),
-        -28,
-        515
+        BANAMEX_DARK_TEXT,
+        -15,
+        522
       );
     } else if (pNum === 21) {
       drawMaskedText(
@@ -431,38 +504,74 @@ export async function generateBankPIPCPDF(
           .map((p) => p.name)
           .filter(Boolean)
           .join(', ') || 'Por asignar';
-      drawMaskedText(page, byRole('titular'), 314, 579, 250, 16, fontBold, 9);
-      drawMaskedText(page, byRole('suplente'), 314, 552, 250, 16, fontRegular, 9);
+      const titularName = (data.titularNombre || '').trim() || byRole('titular');
+      const suplenteName = (data.suplenteNombre || '').trim() || byRole('suplente');
+      const evacMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('evacuacion');
+      const auxMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('primeros_auxilios');
+      const fireMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('incendios');
+
+      drawMaskedText(page, titularName, 314, 578.8, 250, 15, fontBold, 9);
+      drawMaskedText(page, suplenteName, 314, 552.2, 250, 15, fontRegular, 9, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, evacMembers, 314, 525.5, 250, 15, fontRegular, 9);
+      drawMaskedText(page, auxMembers, 314, 498.9, 250, 15, fontRegular, 9, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_ROW_ALT);
+      drawMaskedText(page, fireMembers, 314, 472.2, 250, 15, fontRegular, 9);
       drawMaskedText(
         page,
-        data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('evacuacion'),
+        data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('complementaria'),
         314,
-        526,
+        445.6,
         250,
-        16,
+        15,
         fontRegular,
-        9
+        9,
+        BANAMEX_DARK_TEXT,
+        -3,
+        undefined,
+        BANAMEX_ROW_ALT
       );
-      drawMaskedText(
-        page,
-        data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('primeros_auxilios'),
-        314,
-        499,
-        250,
-        16,
-        fontRegular,
-        9
-      );
-      drawMaskedText(
-        page,
-        data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('incendios'),
-        314,
-        472,
-        250,
-        16,
-        fontRegular,
-        9
-      );
+
+      // Dibujar Organigrama dinámico automático en la zona inferior (y=68..390)
+      page.drawRectangle({ x: 44, y: 66, width: 524, height: 326, color: rgb(1, 1, 1) });
+      const drawNode = (cx: number, topY: number, w: number, h: number, title: string, body: string, fillCol: ReturnType<typeof rgb>) => {
+        const left = cx - w / 2;
+        const bottom = topY - h;
+        page.drawRectangle({ x: left, y: bottom, width: w, height: h, color: rgb(1, 1, 1), borderColor: fillCol, borderWidth: 1.4 });
+        page.drawRectangle({ x: left, y: topY - 16, width: w, height: 16, color: fillCol });
+        const tw = fontBold.widthOfTextAtSize(title, 7.5);
+        page.drawText(title, { x: cx - Math.min(tw, w - 8) / 2, y: topY - 11.5, size: 7.5, font: fontBold, color: rgb(1, 1, 1) });
+        const lines = (body || 'Por asignar').split(/,\s*/).filter(Boolean).slice(0, 4);
+        let ly = topY - 27;
+        for (const ln of lines) {
+          const clipped = ln.length > 28 ? `${ln.slice(0, 26)}…` : ln;
+          const lw = fontRegular.widthOfTextAtSize(clipped, 7.2);
+          page.drawText(clipped, { x: cx - Math.min(lw, w - 8) / 2, y: ly, size: 7.2, font: fontRegular, color: BANAMEX_DARK_TEXT });
+          ly -= 10;
+        }
+      };
+
+      // Nivel 1: Titular UIPC / Jefe de Inmueble
+      drawNode(306, 382, 220, 42, 'JEFE DE INMUEBLE / TITULAR UIPC', titularName, BANAMEX_TEAL);
+      page.drawLine({ start: { x: 306, y: 340 }, end: { x: 306, y: 326 }, thickness: 1.2, color: BANAMEX_TEAL });
+      // Nivel 2: Suplente
+      drawNode(306, 326, 220, 40, 'SUPLENTE DEL JEFE DE INMUEBLE', suplenteName, rgb(0.15, 0.25, 0.3));
+      page.drawLine({ start: { x: 306, y: 286 }, end: { x: 306, y: 268 }, thickness: 1.2, color: BANAMEX_TEAL });
+
+      if (data.brigadeMode === 'multifuncional') {
+        const multiList = data.personnel.filter((p) => p.brigadeRole === 'multifuncional').map((p) => p.name).filter(Boolean).join(', ') || 'Por asignar';
+        drawNode(306, 268, 340, 76, 'BRIGADA MULTIFUNCIONAL (EVACUACIÓN · AUXILIOS · INCENDIOS)', multiList, BANAMEX_RED);
+      } else {
+        page.drawLine({ start: { x: 112, y: 268 }, end: { x: 500, y: 268 }, thickness: 1.2, color: BANAMEX_TEAL });
+        const branches = [
+          { cx: 112, title: 'EVACUACIÓN', body: evacMembers, col: rgb(0.09, 0.52, 0.28) },
+          { cx: 241, title: 'PRIMEROS AUXILIOS', body: auxMembers, col: rgb(0.08, 0.35, 0.65) },
+          { cx: 370, title: 'INCENDIOS', body: fireMembers, col: BANAMEX_RED },
+          { cx: 499, title: 'COMPLEMENTARIA', body: byRole('complementaria'), col: BANAMEX_TEAL }
+        ];
+        for (const b of branches) {
+          page.drawLine({ start: { x: b.cx, y: 268 }, end: { x: b.cx, y: 254 }, thickness: 1.2, color: BANAMEX_TEAL });
+          drawNode(b.cx, 254, 120, 86, b.title, b.body, b.col);
+        }
+      }
       drawMaskedText(
         page,
         data.brigadeMode === 'multifuncional' ? 'Brigada multifuncional integrada' : 'Brigadas independientes',
@@ -476,13 +585,22 @@ export async function generateBankPIPCPDF(
     } else if (pNum === 34) {
       drawMaskedText(page, `CRONOGRAMA DE ACTIVIDADES ${ejercicioClean}`, 44, 629, 320, 18, fontBold, 11);
     } else if (pNum === 36) {
-      const rowYs = [535, 506, 478, 450, 422, 394, 366, 338];
-      data.personnel.slice(0, rowYs.length).forEach((per, idx) => {
+      const directoryList = [
+        ...(data.titularNombre?.trim()
+          ? [{ puesto: data.titularPuesto || 'GERENTE / TITULAR UIPC', name: data.titularNombre.trim(), officePhone: data.telefonoInstitucional, authorizedPhone: data.telefonoInstitucional }]
+          : []),
+        ...(data.suplenteNombre?.trim()
+          ? [{ puesto: data.suplentePuesto || 'SUPLENTE UIPC', name: data.suplenteNombre.trim(), officePhone: data.telefonoInstitucional, authorizedPhone: data.telefonoInstitucional }]
+          : []),
+        ...data.personnel
+      ];
+      const rowYs = [534.9, 506.2, 477.6, 449, 420.3, 391.7, 363, 334.4];
+      directoryList.slice(0, rowYs.length).forEach((per, idx) => {
         const ry = rowYs[idx];
-        drawMaskedText(page, per.puesto || 'Brigadista', 53, ry, 120, 16, fontRegular, 8.5);
-        drawMaskedText(page, per.name || '—', 179, ry, 160, 16, fontBold, 8.5);
-        drawMaskedText(page, per.officePhone || data.telefonoInstitucional, 346, ry, 110, 16, fontRegular, 8.5);
-        drawMaskedText(page, per.authorizedPhone || data.telefonoInstitucional, 462, ry, 100, 16, fontRegular, 8.5);
+        drawMaskedText(page, per.puesto || 'Brigadista', 53, ry, 120, 15, fontRegular, 8.5);
+        drawMaskedText(page, per.name || '—', 178.8, ry, 162, 15, fontBold, 8.5);
+        drawMaskedText(page, per.officePhone || data.telefonoInstitucional, 346.4, ry, 110, 15, fontRegular, 8.5);
+        drawMaskedText(page, per.authorizedPhone || data.telefonoInstitucional, 461.7, ry, 100, 15, fontRegular, 8.5);
       });
     } else if (pNum === 41) {
       drawMaskedText(page, `${commercialName} · ${domicilioFull}`, 44, 520, 510, 22, fontRegular, 9.5);
@@ -564,17 +682,29 @@ export async function generateBankPIPCPDF(
       drawMaskedText(page, data.idEquipmentLocation, 180, 520, 360, 16, fontBold, 9.5);
     } else if (pNum === 93) {
       drawMaskedText(page, `Calendario de simulacros ${ejercicioClean}`, 44, 680, 360, 20, fontBold, 14);
-    } else if (pNum === 126 && data.alternateBranchName) {
-      drawMaskedText(
-        page,
-        `Sede alterna sugerida (sujeta a autorización institucional): ${data.alternateBranchName} (${data.alternateBranchDistance || 'cercana'}).`,
-        44,
-        584,
-        520,
-        16,
-        fontBold,
-        8.8
-      );
+    } else if (pNum === 126) {
+      if (data.alternateBranchName) {
+        drawMaskedText(
+          page,
+          `Sede alterna sugerida (sujeta a autorización institucional): ${data.alternateBranchName} (${data.alternateBranchDistance || 'cercana'}).`,
+          44,
+          584,
+          520,
+          16,
+          fontBold,
+          8.8
+        );
+      }
+      const contRows = [
+        { puesto: data.titularPuesto || 'Titular UIPC / Gerente', name: data.titularNombre?.trim() || 'Por asignar' },
+        { puesto: data.suplentePuesto || 'Suplente UIPC', name: data.suplenteNombre?.trim() || 'Por asignar' },
+        { puesto: data.personnel[0]?.puesto || 'Brigadista', name: data.personnel[0]?.name || 'Por asignar' }
+      ];
+      const contYs = [419.9, 397.2, 374.6];
+      contRows.forEach((cr, idx) => {
+        drawMaskedText(page, cr.puesto, 50, contYs[idx], 150, 14, fontRegular, 8.5);
+        drawMaskedText(page, cr.name, 210, contYs[idx], 340, 14, fontBold, 8.5);
+      });
     } else if (pNum === 130) {
       drawMaskedText(page, commercialName, 44, 520, 420, 18, fontBold, 10);
     }
