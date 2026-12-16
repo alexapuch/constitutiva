@@ -208,6 +208,7 @@ export async function syncBranchToServer(
     const res = await fetch(`/api/bank-branches/${encodeURIComponent(record.id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
       body: JSON.stringify({ record: slimRecord })
     });
     if (!res.ok) return 'error';

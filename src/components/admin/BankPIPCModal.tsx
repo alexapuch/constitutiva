@@ -167,8 +167,35 @@ export default function BankPIPCModal({
   // Estado real de guardado
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'local_only' | 'error'>('idle');
   const saveTimerRef = useRef<number | null>(null);
+  const pendingSyncRef = useRef<BankBranchRecord | null>(null);
   const activeBranchIdRef = useRef<string | null>(null);
   activeBranchIdRef.current = activeBranchId;
+
+  const flushPendingSync = () => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const pending = pendingSyncRef.current;
+    if (pending) {
+      pendingSyncRef.current = null;
+      saveBranchLocal(pending);
+      syncBranchToServer(pending).then((res) => setSaveState(res)).catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flushPendingSync();
+    };
+    window.addEventListener('pagehide', flushPendingSync);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', flushPendingSync);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -315,8 +342,10 @@ export default function BankPIPCModal({
       const updatedList = saveBranchLocal(recordToSave);
       setBranches(updatedList);
       const savedRec = updatedList.find((r) => r.id === branchId) || recordToSave;
+      pendingSyncRef.current = savedRec;
 
       saveTimerRef.current = window.setTimeout(async () => {
+        pendingSyncRef.current = null;
         const res = await syncBranchToServer(savedRec);
         setSaveState(res);
       }, 900);
@@ -380,10 +409,15 @@ export default function BankPIPCModal({
   const bankLabel = bankData ? BANK_PROFILES[bankData.bankId]?.name || 'Banamex' : 'Banamex';
   const munLabel = bankData ? MUNICIPALITY_PROFILES[bankData.municipalityId]?.name || 'Mérida' : 'Mérida';
 
+  const handleSafeClose = () => {
+    if (generating) return;
+    flushPendingSync();
+    onClose();
+  };
+
   return (
     <div
       className="fixed inset-0 z-[10000] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-0 md:p-3"
-      onClick={generating ? undefined : onClose}
     >
       <div
         className={`bg-white dark:bg-gray-950 flex flex-col overflow-hidden border border-slate-200 dark:border-gray-800 shadow-2xl transition-all ${
@@ -414,6 +448,7 @@ export default function BankPIPCModal({
               <button
                 type="button"
                 onClick={() => {
+                  flushPendingSync();
                   setActiveBranchId(null);
                   setBankData(null);
                 }}
@@ -527,7 +562,7 @@ export default function BankPIPCModal({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleSafeClose}
               disabled={generating}
               className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800 disabled:opacity-40"
               title="Cerrar"
