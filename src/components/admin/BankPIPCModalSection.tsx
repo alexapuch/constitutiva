@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -26,8 +26,10 @@ import {
   BankMunicipalityId,
   BankPIPCData,
   MUNICIPALITY_PROFILES,
+  computeBankCapacities,
   computeBankFireRiskFromM2,
   duplicateBankPIPCForNewYear,
+  getRegisteredFixedPopulation,
   translatePlaceToSpanishCategory,
   validateBankPIPCData
 } from '../../utils/pipcBankTypes';
@@ -55,6 +57,38 @@ interface BankPIPCModalSectionProps {
   generating: boolean;
   controlledSubSection?: number;
   onNavigateSubSection?: (subId: number) => void;
+}
+
+function AutoExpandTextarea({
+  value,
+  onChange,
+  placeholder,
+  className = ''
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  placeholder?: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(120, el.scrollHeight)}px`;
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      rows={4}
+      className={`w-full min-h-[120px] px-3 py-2.5 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm leading-relaxed resize-none overflow-hidden focus:outline-none focus:ring-2 focus:ring-[#004650]/25 ${className}`}
+    />
+  );
 }
 
 export default function BankPIPCModalSection({
@@ -401,78 +435,247 @@ export default function BankPIPCModalSection({
       <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
         <SecHeader num={2} title="Características del inmueble" icon={Building2} />
         {activeSec === 2 && (
-          <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Capacidad máxima</label>
-                <input type="number" value={data.capacidadMaxima} onChange={(e) => patch({ capacidadMaxima: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+          <div className="p-4 sm:p-5 space-y-5 border-t border-slate-200 dark:border-gray-700">
+            {/* Bloque 1: Superficies */}
+            <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-gray-800/40 border border-slate-200 dark:border-gray-700 space-y-3">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-[#004650] dark:text-teal-300">
+                Superficies
               </div>
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Capacidad habitual</label>
-                <input type="number" value={data.capacidadHabitual} onChange={(e) => patch({ capacidadHabitual: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Población fija</label>
-                <input type="number" value={data.poblacionFija} onChange={(e) => patch({ poblacionFija: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Población flotante</label>
-                <input type="number" value={data.poblacionFlotante} onChange={(e) => patch({ poblacionFlotante: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Superficie total (m²) *</label>
-                <input
-                  type="number"
-                  value={data.superficieTotal}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    if (!data.superficieConstruida) {
-                      patch({ superficieTotal: v, ...computeBankFireRiskFromM2(v) });
-                    } else {
-                      patch({ superficieTotal: v });
-                    }
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Sup. construida (m²) *</label>
-                <input
-                  type="number"
-                  value={data.superficieConstruida}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    patch({ superficieConstruida: v, ...computeBankFireRiskFromM2(v) });
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Niveles</label>
-                <input type="text" value={data.numNiveles} onChange={(e) => patch({ numNiveles: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Número de salidas</label>
-                <input type="number" value={data.numSalidas} onChange={(e) => patch({ numSalidas: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
+                    Superficie total (m²) *
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={data.superficieTotal}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const clean = raw === '' ? '' : String(Math.max(0, parseFloat(raw) || 0));
+                      patch({ superficieTotal: clean });
+                    }}
+                    placeholder="Ej. 350"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
+                    Superficie construida (m²) *
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={data.superficieConstruida}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const clean = raw === '' ? '' : String(Math.max(0, parseFloat(raw) || 0));
+                      const munCfg = MUNICIPALITY_PROFILES[data.municipalityId] || MUNICIPALITY_PROFILES.merida;
+                      const bankCfg = BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex;
+                      const regFixed = getRegisteredFixedPopulation(data);
+                      const currentFixed =
+                        data.poblacionFija !== '' && parseInt(data.poblacionFija, 10) >= 0
+                          ? data.poblacionFija
+                          : String(regFixed);
+                      const caps = computeBankCapacities({
+                        superficieConstruida: clean || '0',
+                        poblacionFija: currentFixed,
+                        m2PerPerson: munCfg.ocupacionM2PorPersona,
+                        habitualFactor: bankCfg.ocupacionHabitualFactor
+                      });
+                      patch({
+                        superficieConstruida: clean,
+                        ...caps,
+                        ...computeBankFireRiskFromM2(clean || '0')
+                      });
+                    }}
+                    placeholder="Ej. 280"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-semibold"
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Salidas al exterior (Pág. 12)</label>
-                <textarea rows={2} value={data.salidasDescripcion} onChange={(e) => patch({ salidasDescripcion: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+            {/* Bloque 2: Capacidades y población */}
+            <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-gray-800/40 border border-slate-200 dark:border-gray-700 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-[#004650] dark:text-teal-300">
+                  Capacidades y población
+                </span>
+                {getRegisteredFixedPopulation(data) > 0 && (
+                  <span className="text-[11px] text-slate-500">
+                    Personal registrado: <strong>{getRegisteredFixedPopulation(data)}</strong>
+                  </span>
+                )}
               </div>
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Escaleras interiores y exteriores (Pág. 12 y 16)</label>
-                <textarea rows={2} value={data.escalerasDescripcion} onChange={(e) => patch({ escalerasDescripcion: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
+                    Capacidad máxima
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={data.capacidadMaxima}
+                    onChange={(e) => {
+                      const maxNum = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value, 10) || 0);
+                      const bankCfg = BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex;
+                      const habNum = Math.max(0, Math.floor(maxNum * bankCfg.ocupacionHabitualFactor));
+                      const fixedNum = Math.max(0, parseInt(data.poblacionFija || '0', 10) || 0);
+                      const floatNum = Math.max(0, habNum - fixedNum);
+                      patch({
+                        capacidadMaxima: e.target.value === '' ? '' : String(maxNum),
+                        capacidadHabitual: String(habNum),
+                        poblacionFlotante: String(floatNum)
+                      });
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
+                    Capacidad habitual
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={data.capacidadHabitual}
+                    onChange={(e) => {
+                      const maxNum = Math.max(0, parseInt(data.capacidadMaxima || '0', 10) || 0);
+                      const rawHab = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value, 10) || 0);
+                      const habNum = maxNum > 0 ? Math.min(rawHab, maxNum) : rawHab;
+                      const fixedNum = Math.max(0, parseInt(data.poblacionFija || '0', 10) || 0);
+                      const floatNum = Math.max(0, habNum - fixedNum);
+                      patch({
+                        capacidadHabitual: e.target.value === '' ? '' : String(habNum),
+                        poblacionFlotante: String(floatNum)
+                      });
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
+                    Población fija
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={data.poblacionFija}
+                    onChange={(e) => {
+                      const habNum = Math.max(0, parseInt(data.capacidadHabitual || '0', 10) || 0);
+                      const rawFixed = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value, 10) || 0);
+                      const floatNum = Math.max(0, habNum - rawFixed);
+                      patch({
+                        poblacionFija: e.target.value === '' ? '' : String(rawFixed),
+                        poblacionFlotante: String(floatNum)
+                      });
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
+                    Población flotante
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={data.poblacionFlotante}
+                    onChange={(e) => {
+                      const rawFloat = e.target.value === '' ? '' : String(Math.max(0, parseInt(e.target.value, 10) || 0));
+                      patch({ poblacionFlotante: rawFloat });
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-semibold"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Alarmas Pág. 12 (precargado)</label>
-                <textarea rows={2} value={data.alarmasP12} onChange={(e) => patch({ alarmasP12: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              <p className="text-[11px] text-slate-500 dark:text-gray-400">
+                La capacidad máxima sugerida deberá confirmarse considerando las condiciones de evacuación y el aforo autorizado de la sucursal, cuando exista.
+              </p>
+            </div>
+
+            {/* Bloque 3: Accesos y evacuación */}
+            <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-gray-800/40 border border-slate-200 dark:border-gray-700 space-y-3.5">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-[#004650] dark:text-teal-300">
+                Accesos y evacuación
               </div>
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Alarmas Pág. 16 (precargado)</label>
-                <textarea rows={2} value={data.alarmasP16} onChange={(e) => patch({ alarmasP16: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
+                    Número de niveles
+                  </label>
+                  <input
+                    type="text"
+                    value={data.numNiveles}
+                    onChange={(e) => patch({ numNiveles: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
+                    Número de salidas
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={data.numSalidas}
+                    onChange={(e) => {
+                      const raw = e.target.value === '' ? '' : String(Math.max(0, parseInt(e.target.value, 10) || 0));
+                      patch({ numSalidas: raw });
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-semibold"
+                  />
+                </div>
+              </div>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
+                    Descripción de salidas al exterior
+                  </label>
+                  <AutoExpandTextarea
+                    value={data.salidasDescripcion}
+                    onChange={(val) => patch({ salidasDescripcion: val })}
+                    placeholder="Describe número, ubicación y características de las salidas hacia el exterior..."
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
+                    Escaleras interiores y exteriores
+                  </label>
+                  <AutoExpandTextarea
+                    value={data.escalerasDescripcion}
+                    onChange={(val) => patch({ escalerasDescripcion: val })}
+                    placeholder="Describe si existen escaleras interiores o exteriores, material, barandales..."
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Bloque 4: Sistemas de alarma */}
+            <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-gray-800/40 border border-slate-200 dark:border-gray-700 space-y-3.5">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-[#004650] dark:text-teal-300">
+                Sistemas de alarma
+              </div>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
+                    Descripción precargada — Diagnóstico del inmueble (Pág. 12)
+                  </label>
+                  <AutoExpandTextarea
+                    value={data.alarmasP12}
+                    onChange={(val) => patch({ alarmasP12: val })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
+                    Descripción precargada — Entorno y sistemas de aviso (Pág. 16)
+                  </label>
+                  <AutoExpandTextarea
+                    value={data.alarmasP16}
+                    onChange={(val) => patch({ alarmasP16: val })}
+                  />
+                </div>
               </div>
             </div>
           </div>

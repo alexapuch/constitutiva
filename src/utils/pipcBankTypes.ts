@@ -22,6 +22,7 @@ export interface BankInstitutionProfile {
   alarmasP16Default: string;
   emergencyAccessNoteDefault: string;
   surroundingsCaptionDefault: string;
+  ocupacionHabitualFactor: number;
 }
 
 export interface MunicipalityProfile {
@@ -31,6 +32,7 @@ export interface MunicipalityProfile {
   available: boolean;
   templateAssetUrl?: string;
   normativeNote: string;
+  ocupacionM2PorPersona: number;
 }
 
 export const PIPC_BANAMEX_MERIDA_V15_URL =
@@ -131,7 +133,8 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
       'Se cuenta con 2 alarmas ubicadas en el interior de cajas y en la sala de espera de la sucursal y de igual forma cuenta con el sistema de alarmas integrado de la sucursal que es monitoreado remotamente.',
     emergencyAccessNoteDefault:
       'El inmueble no cuenta con acceso para vehículos de emergencia, por lo que tendrán que permanecer en la puerta de acceso.',
-    surroundingsCaptionDefault: 'Vista desde las afueras de la sucursal.'
+    surroundingsCaptionDefault: 'Vista desde las afueras de la sucursal.',
+    ocupacionHabitualFactor: 0.70
   },
   bbva: {
     id: 'bbva',
@@ -150,7 +153,8 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
     alarmasP12Default: '',
     alarmasP16Default: '',
     emergencyAccessNoteDefault: '',
-    surroundingsCaptionDefault: 'Vista desde las afueras de la sucursal.'
+    surroundingsCaptionDefault: 'Vista desde las afueras de la sucursal.',
+    ocupacionHabitualFactor: 0.70
   }
 };
 
@@ -162,28 +166,32 @@ export const MUNICIPALITY_PROFILES: Record<BankMunicipalityId, MunicipalityProfi
     available: true,
     templateAssetUrl: PIPC_BANAMEX_MERIDA_V15_URL,
     normativeNote:
-      'Ley de Protección Civil del Estado de Yucatán y Reglamento de Protección Civil del Municipio de Mérida.'
+      'Ley de Protección Civil del Estado de Yucatán y Reglamento de Protección Civil del Municipio de Mérida.',
+    ocupacionM2PorPersona: 9.3
   },
   playa_del_carmen: {
     id: 'playa_del_carmen',
     name: 'Playa del Carmen (Próximamente)',
     state: 'Quintana Roo',
     available: false,
-    normativeNote: 'Reglamento Municipal de Protección Civil de Solidaridad.'
+    normativeNote: 'Reglamento Municipal de Protección Civil de Solidaridad.',
+    ocupacionM2PorPersona: 9.3
   },
   cancun: {
     id: 'cancun',
     name: 'Cancún (Próximamente)',
     state: 'Quintana Roo',
     available: false,
-    normativeNote: 'Reglamento Municipal de Protección Civil de Benito Juárez.'
+    normativeNote: 'Reglamento Municipal de Protección Civil de Benito Juárez.',
+    ocupacionM2PorPersona: 9.3
   },
   tulum: {
     id: 'tulum',
     name: 'Tulum (Próximamente)',
     state: 'Quintana Roo',
     available: false,
-    normativeNote: 'Reglamento Municipal de Protección Civil de Tulum.'
+    normativeNote: 'Reglamento Municipal de Protección Civil de Tulum.',
+    ocupacionM2PorPersona: 9.3
   }
 };
 
@@ -1008,5 +1016,44 @@ export function computeBankFireRiskFromM2(m2Input: string | number): {
     fireSolidsKg: String(solidsKg),
     firePyrophoricKg: '0',
     fireRiskGrade: isHigh ? 'Alto' : 'Ordinario'
+  };
+}
+
+export function getRegisteredFixedPopulation(data: BankPIPCData): number {
+  const uniqueNames = new Set<string>();
+  if (data.titularNombre?.trim()) uniqueNames.add(data.titularNombre.trim().toUpperCase());
+  if (data.suplenteNombre?.trim()) uniqueNames.add(data.suplenteNombre.trim().toUpperCase());
+  for (const p of data.personnel || []) {
+    if (p.name?.trim()) uniqueNames.add(p.name.trim().toUpperCase());
+  }
+  return uniqueNames.size;
+}
+
+export function computeBankCapacities(params: {
+  superficieConstruida: string | number;
+  poblacionFija: string | number;
+  m2PerPerson?: number;
+  habitualFactor?: number;
+}): {
+  capacidadMaxima: string;
+  capacidadHabitual: string;
+  poblacionFija: string;
+  poblacionFlotante: string;
+} {
+  const m2 = Math.max(0, parseFloat(String(params.superficieConstruida || '0').replace(/,/g, '')) || 0);
+  const factorM2 = params.m2PerPerson && params.m2PerPerson > 0 ? params.m2PerPerson : 9.3;
+  const factorHab =
+    params.habitualFactor && params.habitualFactor > 0 && params.habitualFactor <= 1
+      ? params.habitualFactor
+      : 0.7;
+  const maxCap = m2 > 0 ? Math.max(0, Math.ceil(m2 / factorM2)) : 0;
+  const habCap = Math.max(0, Math.floor(maxCap * factorHab));
+  const fixed = Math.max(0, parseInt(String(params.poblacionFija || '0'), 10) || 0);
+  const floating = Math.max(0, habCap - fixed);
+  return {
+    capacidadMaxima: String(maxCap),
+    capacidadHabitual: String(habCap),
+    poblacionFija: String(fixed),
+    poblacionFlotante: String(floating)
   };
 }
