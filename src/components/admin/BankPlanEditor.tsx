@@ -54,6 +54,8 @@ export default function BankPlanEditor({
   const [redoStack, setRedoStack] = useState<PlanPlacedElement[][]>([]);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [draftElements, setDraftElements] = useState<PlanPlacedElement[] | null>(null);
+  const draftElementsRef = useRef<PlanPlacedElement[] | null>(null);
+  draftElementsRef.current = draftElements;
   const [exporting, setExporting] = useState(false);
 
   const canvasBoxRef = useRef<HTMLDivElement>(null);
@@ -156,30 +158,42 @@ export default function BankPlanEditor({
     setSelectedElId(el.id);
   };
 
-  const handlePointerMove = (e: React.PointerEvent) => {
-    if (!draggingId || !canvasBoxRef.current) return;
-    const rect = canvasBoxRef.current.getBoundingClientRect();
-    const xPct = Math.max(3, Math.min(97, ((e.clientX - rect.left) / rect.width) * 100));
-    const yPct = Math.max(3, Math.min(97, ((e.clientY - rect.top) / rect.height) * 100));
-    const source = draftElements ?? data.planElements;
-    setDraftElements(
-      source.map((el) => (el.id === draggingId ? { ...el, xPct, yPct } : el))
-    );
-  };
-
-  const commitDrag = () => {
-    if (draggingId) {
-      if (draftElements) {
-        onChange({ planElements: draftElements });
+  // Listeners globales de puntero mientras se arrastra un elemento (funciona en PC, iPhone Safari y Chrome sin trabarse)
+  useEffect(() => {
+    if (!draggingId) return;
+    const onMove = (ev: PointerEvent) => {
+      if (!canvasBoxRef.current) return;
+      const rect = canvasBoxRef.current.getBoundingClientRect();
+      const xPct = Math.max(3, Math.min(97, ((ev.clientX - rect.left) / rect.width) * 100));
+      const yPct = Math.max(3, Math.min(97, ((ev.clientY - rect.top) / rect.height) * 100));
+      const source = draftElementsRef.current ?? data.planElements;
+      const next = source.map((el) => (el.id === draggingId ? { ...el, xPct, yPct } : el));
+      draftElementsRef.current = next;
+      setDraftElements(next);
+    };
+    const onUp = () => {
+      const finalEls = draftElementsRef.current;
+      if (finalEls) {
+        onChange({ planElements: finalEls });
       }
+      draftElementsRef.current = null;
       setDraggingId(null);
       setDraftElements(null);
-    }
-  };
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draggingId]);
 
   // Auto-exportar la capa activa cada vez que cambian los elementos o el plano (para que P17, P66, P71, P74, etc. nunca falten en el PDF)
   useEffect(() => {
-    if (!currentLevel) return;
+    if (!currentLevel || draggingId) return;
     const t = window.setTimeout(() => {
       exportSingleLayer(activeLayer).then((url) => {
         if (url && data.exportedLayerImages[activeLayer] !== url) {
@@ -194,7 +208,7 @@ export default function BankPlanEditor({
     }, 350);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLayer, activeLevelIdx, data.planElements, data.planLevels]);
+  }, [activeLayer, activeLevelIdx, data.planElements, data.planLevels, draggingId]);
 
   const exportSingleLayer = async (layerId: PlanLayerId): Promise<string | null> => {
     if (!currentLevel) return null;
@@ -580,16 +594,15 @@ export default function BankPlanEditor({
         ) : (
           <div
             ref={canvasBoxRef}
-            onPointerMove={handlePointerMove}
-            onPointerUp={commitDrag}
-            onPointerCancel={commitDrag}
+            onDragStart={(e) => e.preventDefault()}
             style={{ width: `${Math.round(100 * zoom)}%` }}
             className="relative mx-auto bg-white shadow select-none touch-none"
           >
             <img
               src={currentLevel.imageDataUrl}
               alt={currentLevel.name}
-              className="w-full h-auto block pointer-events-none"
+              draggable={false}
+              className="w-full h-auto block pointer-events-none select-none"
             />
             {layerElements.map((el) => {
               const isSel = selectedElId === el.id;
@@ -598,8 +611,8 @@ export default function BankPlanEditor({
                 <div
                   key={el.id}
                   onPointerDown={(e) => {
+                    e.preventDefault();
                     e.stopPropagation();
-                    e.currentTarget.setPointerCapture?.(e.pointerId);
                     setSelectedElId(el.id);
                     setDraggingId(el.id);
                   }}
@@ -608,10 +621,10 @@ export default function BankPlanEditor({
                     top: `${el.yPct}%`,
                     transform: `translate(-50%, -50%) rotate(${el.rotation || 0}deg) scale(${el.scale || 1})`
                   }}
-                  className={`absolute cursor-move ${isSel ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`}
+                  className={`absolute cursor-move touch-none select-none ${isSel ? 'ring-2 ring-amber-400 ring-offset-1 z-20' : 'z-10'}`}
                 >
                   {el.kind === 'label' && (
-                    <div className="px-1.5 py-0.5 bg-white border-2 border-blue-700 text-[#0f294a] text-[9px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs">
+                    <div className="px-1.5 py-0.5 bg-white border-2 border-blue-700 text-[#0f294a] text-[9px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs pointer-events-none">
                       {el.label}
                     </div>
                   )}
@@ -620,7 +633,7 @@ export default function BankPlanEditor({
                       width="34"
                       height="24"
                       viewBox="0 0 34 24"
-                      className="drop-shadow-[0_1px_1px_rgba(255,255,255,0.95)]"
+                      className="drop-shadow-[0_1px_1px_rgba(255,255,255,0.95)] pointer-events-none"
                     >
                       <polygon
                         points="2,8 20,8 20,2 32,12 20,22 20,16 2,16"
@@ -632,10 +645,15 @@ export default function BankPlanEditor({
                   )}
                   {el.kind === 'signal' && (
                     sigMeta?.imgUrl ? (
-                      <img src={sigMeta.imgUrl} alt={sigMeta.label} className="w-7 h-7 object-contain bg-white p-0.5 rounded shadow" />
+                      <img
+                        src={sigMeta.imgUrl}
+                        alt={sigMeta.label}
+                        draggable={false}
+                        className="w-8 h-8 sm:w-7 sm:h-7 object-contain bg-white p-0.5 rounded shadow pointer-events-none select-none"
+                      />
                     ) : (
                       <div
-                        className="w-7 h-7 rounded-full border-2 border-white text-white text-[9px] font-black flex items-center justify-center shadow"
+                        className="w-8 h-8 sm:w-7 sm:h-7 rounded-full border-2 border-white text-white text-[9px] font-black flex items-center justify-center shadow pointer-events-none select-none"
                         style={{ backgroundColor: sigMeta?.badgeColor || '#16a34a' }}
                       >
                         {el.signalType === 'detector_humo' ? 'DH' : 'PR'}
