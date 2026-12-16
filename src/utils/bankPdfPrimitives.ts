@@ -1,0 +1,378 @@
+import { PDFDocument, PDFPage, PDFFont, PDFImage, rgb } from 'pdf-lib';
+
+export const BANAMEX_TEAL = rgb(0, 70 / 255, 80 / 255); // #004650
+export const BANAMEX_TEAL_LIGHT = rgb(0.08, 0.36, 0.41);
+export const BANAMEX_RED = rgb(215 / 255, 25 / 255, 70 / 255); // #d71946
+export const BANAMEX_CARD_BG = rgb(238 / 255, 244 / 255, 244 / 255); // #eef4f4
+export const BANAMEX_ROW_ALT = rgb(234 / 255, 240 / 255, 241 / 255); // #eaf0f1
+export const BANAMEX_BORDER = rgb(0.78, 0.84, 0.86);
+export const BANAMEX_DARK_TEXT = rgb(20 / 255, 38 / 255, 51 / 255); // #142633
+export const BANAMEX_MUTED = rgb(0.35, 0.42, 0.48);
+
+export interface BankFonts {
+  regular: PDFFont;
+  bold: PDFFont;
+}
+
+export interface PageTrackRef {
+  page: PDFPage;
+  y: number;
+  pages: PDFPage[];
+  headerMeta: {
+    sectionLabel: string;
+    sucursal: string;
+    ejercicio: string;
+  };
+}
+
+export function cleanPdfText(text: unknown): string {
+  return String(text ?? '')
+    .replace(/\r?\n/g, ' ')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim();
+}
+
+export function wrapTextLines(
+  text: string,
+  font: PDFFont,
+  size: number,
+  maxWidth: number
+): string[] {
+  const safe = cleanPdfText(text);
+  if (!safe) return ['—'];
+  const words = safe.split(/\s+/);
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const candidate = cur ? `${cur} ${w}` : w;
+    if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
+      cur = candidate;
+    } else {
+      if (cur) lines.push(cur);
+      // Si una palabra sola excede maxWidth, recortar con seguridad
+      if (font.widthOfTextAtSize(w, size) > maxWidth) {
+        let part = '';
+        for (const ch of w) {
+          if (font.widthOfTextAtSize(part + ch, size) <= maxWidth) part += ch;
+          else {
+            if (part) lines.push(part);
+            part = ch;
+          }
+        }
+        cur = part;
+      } else {
+        cur = w;
+      }
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.length > 0 ? lines : ['—'];
+}
+
+export function createBanamexPage(
+  outDoc: PDFDocument,
+  fonts: BankFonts,
+  sectionLabel: string,
+  sucursal: string,
+  ejercicio: string
+): PDFPage {
+  const page = outDoc.addPage([612, 792]);
+  // Encabezado corporativo Banamex V15
+  page.drawText('Banamex', {
+    x: 44,
+    y: 750,
+    size: 18,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  page.drawText('PROGRAMA INTERNO DE PROTECCIÓN CIVIL', {
+    x: 44,
+    y: 737,
+    size: 7.5,
+    font: fonts.bold,
+    color: BANAMEX_MUTED
+  });
+  const rightHeader = `${cleanPdfText(sucursal)} / ${cleanPdfText(ejercicio)}`;
+  const rw = fonts.bold.widthOfTextAtSize(rightHeader, 8);
+  page.drawText(rightHeader, {
+    x: Math.max(300, 568 - rw),
+    y: 745,
+    size: 8,
+    font: fonts.bold,
+    color: BANAMEX_DARK_TEXT
+  });
+
+  // Etiqueta de sección
+  if (sectionLabel) {
+    const sw = fonts.bold.widthOfTextAtSize(sectionLabel, 7.5);
+    page.drawText(sectionLabel, {
+      x: Math.max(300, 568 - sw),
+      y: 734,
+      size: 7.5,
+      font: fonts.bold,
+      color: BANAMEX_RED
+    });
+  }
+
+  // Línea divisoria institucional (teal + acento rojo)
+  page.drawLine({
+    start: { x: 44, y: 724 },
+    end: { x: 568, y: 724 },
+    thickness: 1.5,
+    color: BANAMEX_TEAL
+  });
+  page.drawLine({
+    start: { x: 44, y: 724 },
+    end: { x: 118, y: 724 },
+    thickness: 2.5,
+    color: BANAMEX_RED
+  });
+
+  return page;
+}
+
+export function drawSectionHeading(
+  page: PDFPage,
+  fonts: BankFonts,
+  title: string,
+  y: number,
+  subtitle?: string
+): number {
+  page.drawRectangle({
+    x: 44,
+    y: y - 16,
+    width: 4,
+    height: 18,
+    color: BANAMEX_RED
+  });
+  page.drawText(cleanPdfText(title), {
+    x: 54,
+    y: y - 12,
+    size: 13,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  let nextY = y - 24;
+  if (subtitle) {
+    const lines = wrapTextLines(subtitle, fonts.regular, 9, 520);
+    for (const ln of lines) {
+      page.drawText(ln, {
+        x: 44,
+        y: nextY,
+        size: 9,
+        font: fonts.regular,
+        color: BANAMEX_MUTED
+      });
+      nextY -= 12;
+    }
+    nextY -= 4;
+  }
+  return nextY;
+}
+
+export function drawParagraphs(
+  outDoc: PDFDocument,
+  ref: PageTrackRef,
+  fonts: BankFonts,
+  paragraphs: string[],
+  fontSize = 9.5,
+  lineHeight = 13.2
+): void {
+  for (const para of paragraphs) {
+    const lines = wrapTextLines(para, fonts.regular, fontSize, 524);
+    for (const ln of lines) {
+      if (ref.y < 64) {
+        const nextP = createBanamexPage(
+          outDoc,
+          fonts,
+          ref.headerMeta.sectionLabel,
+          ref.headerMeta.sucursal,
+          ref.headerMeta.ejercicio
+        );
+        ref.pages.push(nextP);
+        ref.page = nextP;
+        ref.y = 702;
+      }
+      ref.page.drawText(ln, {
+        x: 44,
+        y: ref.y,
+        size: fontSize,
+        font: fonts.regular,
+        color: BANAMEX_DARK_TEXT
+      });
+      ref.y -= lineHeight;
+    }
+    ref.y -= 5;
+  }
+}
+
+export function drawCorporateTable(
+  outDoc: PDFDocument,
+  ref: PageTrackRef,
+  fonts: BankFonts,
+  headers: string[],
+  rows: string[][],
+  colWidths: number[],
+  options: { fontSize?: number; boldCol0?: boolean } = {}
+): void {
+  const fontSize = options.fontSize ?? 8.5;
+  const lineH = fontSize * 1.25;
+  const totalW = colWidths.reduce((a, b) => a + b, 0);
+
+  const drawHeaderRow = () => {
+    const h = 20;
+    ref.page.drawRectangle({
+      x: 44,
+      y: ref.y - h,
+      width: totalW,
+      height: h,
+      color: BANAMEX_TEAL
+    });
+    let cx = 44;
+    for (let i = 0; i < headers.length; i++) {
+      ref.page.drawText(cleanPdfText(headers[i]), {
+        x: cx + 6,
+        y: ref.y - 13.5,
+        size: fontSize,
+        font: fonts.bold,
+        color: rgb(1, 1, 1)
+      });
+      cx += colWidths[i];
+    }
+    ref.y -= h;
+  };
+
+  if (ref.y < 95) {
+    const nextP = createBanamexPage(
+      outDoc,
+      fonts,
+      ref.headerMeta.sectionLabel,
+      ref.headerMeta.sucursal,
+      ref.headerMeta.ejercicio
+    );
+    ref.pages.push(nextP);
+    ref.page = nextP;
+    ref.y = 702;
+  }
+  drawHeaderRow();
+
+  rows.forEach((row, rIdx) => {
+    const wrappedCells = row.map((cell, cIdx) => {
+      const f = cIdx === 0 && options.boldCol0 ? fonts.bold : fonts.regular;
+      return wrapTextLines(cell, f, fontSize, Math.max(20, colWidths[cIdx] - 12));
+    });
+    const maxLines = Math.max(1, ...wrappedCells.map((l) => l.length));
+    const rowH = Math.max(19, maxLines * lineH + 9);
+
+    if (ref.y - rowH < 58) {
+      const nextP = createBanamexPage(
+        outDoc,
+        fonts,
+        ref.headerMeta.sectionLabel,
+        ref.headerMeta.sucursal,
+        ref.headerMeta.ejercicio
+      );
+      ref.pages.push(nextP);
+      ref.page = nextP;
+      ref.y = 702;
+      drawHeaderRow();
+    }
+
+    const bg = rIdx % 2 === 0 ? BANAMEX_ROW_ALT : rgb(1, 1, 1);
+    ref.page.drawRectangle({
+      x: 44,
+      y: ref.y - rowH,
+      width: totalW,
+      height: rowH,
+      color: bg,
+      borderColor: BANAMEX_BORDER,
+      borderWidth: 0.5
+    });
+
+    let cx = 44;
+    for (let cIdx = 0; cIdx < wrappedCells.length; cIdx++) {
+      const f = cIdx === 0 && options.boldCol0 ? fonts.bold : fonts.regular;
+      let ty = ref.y - 12.5;
+      for (const ln of wrappedCells[cIdx]) {
+        ref.page.drawText(ln, {
+          x: cx + 6,
+          y: ty,
+          size: fontSize,
+          font: f,
+          color: BANAMEX_DARK_TEXT
+        });
+        ty -= lineH;
+      }
+      cx += colWidths[cIdx];
+    }
+    ref.y -= rowH;
+  });
+  ref.y -= 10;
+}
+
+export function drawFittedImageInBox(
+  page: PDFPage,
+  img: PDFImage,
+  x: number,
+  y: number,
+  maxW: number,
+  maxH: number,
+  borderColor = BANAMEX_BORDER
+) {
+  page.drawRectangle({
+    x,
+    y,
+    width: maxW,
+    height: maxH,
+    color: rgb(1, 1, 1),
+    borderColor,
+    borderWidth: 0.75
+  });
+  const pad = 4;
+  const bw = maxW - pad * 2;
+  const bh = maxH - pad * 2;
+  const scale = Math.min(bw / img.width, bh / img.height);
+  const w = img.width * scale;
+  const h = img.height * scale;
+  page.drawImage(img, {
+    x: x + pad + (bw - w) / 2,
+    y: y + pad + (bh - h) / 2,
+    width: w,
+    height: h
+  });
+}
+
+export function stampBanamexFooterAndPageNum(
+  page: PDFPage,
+  fonts: BankFonts,
+  sucursal: string,
+  sirh: string,
+  pageNum: number,
+  totalPages: number
+) {
+  const { width: pw } = page.getSize();
+  // Limpiar banda inferior para evitar numeraciones residuales
+  page.drawRectangle({ x: 30, y: 8, width: pw - 60, height: 22, color: rgb(1, 1, 1) });
+  page.drawLine({
+    start: { x: 44, y: 31 },
+    end: { x: pw - 44, y: 31 },
+    thickness: 0.6,
+    color: BANAMEX_BORDER
+  });
+  page.drawText(`${cleanPdfText(sucursal)} · SIRH ${cleanPdfText(sirh)}`, {
+    x: 44,
+    y: 16,
+    size: 8,
+    font: fonts.regular,
+    color: BANAMEX_MUTED
+  });
+  const numStr = `${String(pageNum).padStart(2, '0')} / ${String(totalPages).padStart(2, '0')}`;
+  const nw = fonts.bold.widthOfTextAtSize(numStr, 8.5);
+  page.drawText(numStr, {
+    x: pw - 44 - nw,
+    y: 16,
+    size: 8.5,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+}

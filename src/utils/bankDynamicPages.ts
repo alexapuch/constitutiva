@@ -1,0 +1,1146 @@
+import { PDFDocument, PDFPage, PDFImage, rgb } from 'pdf-lib';
+import { BankPIPCData } from './pipcBankTypes';
+import {
+  BANAMEX_CARD_BG,
+  BANAMEX_DARK_TEXT,
+  BANAMEX_MUTED,
+  BANAMEX_RED,
+  BANAMEX_TEAL,
+  BankFonts,
+  PageTrackRef,
+  cleanPdfText,
+  createBanamexPage,
+  drawCorporateTable,
+  drawFittedImageInBox,
+  drawParagraphs,
+  drawSectionHeading,
+  wrapTextLines
+} from './bankPdfPrimitives';
+
+export interface DynamicRenderCtx {
+  outDoc: PDFDocument;
+  fonts: BankFonts;
+  data: BankPIPCData;
+  commercialName: string;
+  sucursalClean: string;
+  sirhClean: string;
+  ejercicioClean: string;
+  domicilioFull: string;
+  embedImage: (dataUrl?: string) => Promise<PDFImage | null>;
+}
+
+function makeRef(
+  outDoc: PDFDocument,
+  fonts: BankFonts,
+  sectionLabel: string,
+  sucursalClean: string,
+  ejercicioClean: string
+): PageTrackRef {
+  const first = createBanamexPage(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean);
+  return {
+    page: first,
+    y: 702,
+    pages: [first],
+    headerMeta: { sectionLabel, sucursal: sucursalClean, ejercicio: ejercicioClean }
+  };
+}
+
+/** Pág. 1 — Portada institucional Banamex V15 reconstruida limpia */
+export function renderPortadaPage(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, sucursalClean, sirhClean, ejercicioClean } = ctx;
+  const page = outDoc.addPage([612, 792]);
+
+  // Fondo superior e izquierdo teal corporativo Banamex (#004650)
+  page.drawRectangle({ x: 0, y: 310, width: 612, height: 482, color: BANAMEX_TEAL });
+  // Franja roja Banamex (#d71946)
+  page.drawRectangle({ x: 0, y: 302, width: 612, height: 8, color: BANAMEX_RED });
+  // Fondo inferior claro
+  page.drawRectangle({ x: 0, y: 0, width: 612, height: 302, color: rgb(1, 1, 1) });
+
+  // Marca Banamex y ejercicio
+  page.drawText('Banamex', { x: 44, y: 724, size: 30, font: fonts.bold, color: rgb(1, 1, 1) });
+  page.drawText(`DOCUMENTO TÉCNICO / EJERCICIO ${ejercicioClean}`, {
+    x: 44,
+    y: 660,
+    size: 11,
+    font: fonts.bold,
+    color: rgb(0.82, 0.92, 0.94)
+  });
+
+  // Título principal
+  page.drawText('PROGRAMA INTERNO DE', { x: 44, y: 585, size: 24, font: fonts.bold, color: rgb(1, 1, 1) });
+  page.drawText('PROTECCIÓN CIVIL', { x: 44, y: 554, size: 24, font: fonts.bold, color: rgb(1, 1, 1) });
+  page.drawRectangle({ x: 44, y: 538, width: 88, height: 3.5, color: BANAMEX_RED });
+
+  // Nombre de sucursal y SIRH
+  const sucLines = wrapTextLines(sucursalClean, fonts.bold, 20, 520);
+  let sy = 486;
+  for (const ln of sucLines.slice(0, 2)) {
+    page.drawText(ln, { x: 44, y: sy, size: 20, font: fonts.bold, color: rgb(1, 1, 1) });
+    sy -= 25;
+  }
+  page.drawText(`SIRH ${sirhClean}`, {
+    x: 44,
+    y: sy - 4,
+    size: 16,
+    font: fonts.bold,
+    color: rgb(0.95, 0.85, 0.88)
+  });
+
+  page.drawText(cleanPdfText(data.razonSocial).toUpperCase(), {
+    x: 44,
+    y: 332,
+    size: 9.5,
+    font: fonts.bold,
+    color: rgb(0.84, 0.92, 0.94)
+  });
+
+  // Tarjeta de ubicación del establecimiento
+  page.drawRectangle({
+    x: 44,
+    y: 168,
+    width: 524,
+    height: 102,
+    color: BANAMEX_CARD_BG,
+    borderColor: BANAMEX_TEAL,
+    borderWidth: 1
+  });
+  page.drawRectangle({ x: 44, y: 168, width: 5, height: 102, color: BANAMEX_RED });
+  page.drawText('UBICACIÓN DEL ESTABLECIMIENTO', {
+    x: 58,
+    y: 248,
+    size: 9,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  const domLines = wrapTextLines(data.domicilio || 'Domicilio por confirmar', fonts.bold, 10.5, 495);
+  let dy = 228;
+  for (const ln of domLines.slice(0, 2)) {
+    page.drawText(ln, { x: 58, y: dy, size: 10.5, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+    dy -= 15;
+  }
+  page.drawText(`${cleanPdfText(data.municipio)}, ${cleanPdfText(data.estado)}`, {
+    x: 58,
+    y: 184,
+    size: 10,
+    font: fonts.regular,
+    color: BANAMEX_MUTED
+  });
+
+  // Pie institucional de portada
+  page.drawText(`Tel. institucional: ${data.telefonoInstitucional || '800 021 2345'}`, {
+    x: 44,
+    y: 72,
+    size: 9,
+    font: fonts.regular,
+    color: BANAMEX_MUTED
+  });
+  page.drawText(`Elaboración: ${cleanPdfText(data.fechaElaboracion)}`, {
+    x: 44,
+    y: 56,
+    size: 9,
+    font: fonts.regular,
+    color: BANAMEX_MUTED
+  });
+  return [page];
+}
+
+/** Págs. 8–9 — Datos Generales y Áreas del Establecimiento */
+export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Datos de la empresa', sucursalClean, ejercicioClean);
+
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'IDENTIFICACIÓN Y DATOS GENERALES DEL ESTABLECIMIENTO',
+    ref.y,
+    'Información corporativa y particular de la sucursal bancaria.'
+  );
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Concepto', 'Información registrada'],
+    [
+      ['Nombre comercial', commercialName],
+      ['Razón social', data.razonSocial],
+      ['Giro / Actividad', data.giro],
+      ['Descripción de actividades', data.descripcionActividades],
+      ['Domicilio completo', domicilioFull],
+      ['Coordenadas geográficas', `${data.lat.toFixed(6)}, ${data.lng.toFixed(6)}`],
+      ['Propietario del inmueble', data.propietario || 'Banco Nacional de México, S.A.'],
+      ['Representante legal', data.representanteLegal],
+      ['Responsable de elaboración', data.responsableElaboracion],
+      ['Teléfono institucional', data.telefonoInstitucional],
+      ['Horario de operación', data.horario],
+      ['Capacidad máxima / habitual', `${data.capacidadMaxima || '0'} personas / ${data.capacidadHabitual || '0'} personas`],
+      ['Población fija / flotante', `${data.poblacionFija || '0'} personas / ${data.poblacionFlotante || '0'} personas`],
+      ['Superficie total / construida', `${data.superficieTotal || '0'} m² / ${data.superficieConstruida || '0'} m²`]
+    ],
+    [175, 349],
+    { boldCol0: true, fontSize: 8.5 }
+  );
+
+  ref.y -= 6;
+  if (ref.y < 180) {
+    const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Áreas del establecimiento', sucursalClean, ejercicioClean);
+    ref.pages.push(p2);
+    ref.page = p2;
+    ref.y = 702;
+  }
+
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'ÁREAS DEL ESTABLECIMIENTO',
+    ref.y,
+    'Distribución funcional de espacios operativos y de atención al público.'
+  );
+
+  const activeAreas = data.areas.filter((a) => a.active);
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Área operativa', 'Descripción'],
+    activeAreas.map((a) => [a.name, a.description]),
+    [180, 344],
+    { boldCol0: true, fontSize: 8.5 }
+  );
+
+  if (data.areasAdicionales?.trim()) {
+    drawParagraphs(outDoc, ref, fonts, [`Áreas adicionales o particularidades: ${data.areasAdicionales}`]);
+  }
+  return ref.pages;
+}
+
+/** Pág. 10 — Evidencia general del establecimiento */
+export async function renderEvidenciaGeneral(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Evidencia general', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'EVIDENCIA GENERAL DEL ESTABLECIMIENTO',
+    ref.y,
+    'Fotografías representativas de las instalaciones, áreas operativas y actividades de la sucursal.'
+  );
+
+  if (data.generalEvidenceImages.length === 0) {
+    drawParagraphs(outDoc, ref, fonts, [
+      'No se adjuntaron fotografías generales adicionales en este apartado. Las evidencias exteriores y de accesibilidad se muestran en las secciones siguientes.'
+    ]);
+    return ref.pages;
+  }
+
+  for (let i = 0; i < data.generalEvidenceImages.length; i += 2) {
+    if (i > 0) {
+      const nextP = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Evidencia general', sucursalClean, ejercicioClean);
+      ref.pages.push(nextP);
+      ref.page = nextP;
+      ref.y = 702;
+    }
+    const items = [data.generalEvidenceImages[i], data.generalEvidenceImages[i + 1]].filter(Boolean);
+    let cy = ref.y - 10;
+    for (const item of items) {
+      const im = await embedImage(item.dataUrl);
+      if (im) {
+        drawFittedImageInBox(ref.page, im, 44, cy - 220, 524, 220);
+      }
+      const caption = `${cleanPdfText(item.area || 'Área general')} — ${cleanPdfText(item.description || 'Evidencia fotográfica del inmueble')}`;
+      ref.page.drawText(caption.slice(0, 95), {
+        x: 44,
+        y: cy - 234,
+        size: 8.5,
+        font: fonts.bold,
+        color: BANAMEX_DARK_TEXT
+      });
+      cy -= 265;
+    }
+  }
+  return ref.pages;
+}
+
+/** Págs. 11–12 — Diagnóstico y Características del Inmueble */
+export function renderDiagnosticoInmueble(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Diagnóstico del inmueble', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'DIAGNÓSTICO Y CARACTERÍSTICAS PARTICULARES DEL INMUEBLE',
+    ref.y,
+    'Condiciones estructurales, de evacuación, aforo y sistemas de alertamiento verificados.'
+  );
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Concepto', 'Condición registrada en la sucursal'],
+    [
+      ['Capacidad máxima estimada', `${data.capacidadMaxima || '0'} personas`],
+      ['Número de niveles', `${data.numNiveles || '1'} nivel(es)`],
+      ['Salidas al exterior', data.salidasDescripcion || `${data.numSalidas || '1'} salida(s) al exterior`],
+      ['Escaleras interiores / exteriores', data.escalerasDescripcion || data.escalerasResumen || 'Sin escaleras interiores'],
+      ['Sistemas de alarma y alertamiento', data.alarmasP12 || 'Alarma sonora/visual de emergencia']
+    ],
+    [185, 339],
+    { boldCol0: true, fontSize: 8.8 }
+  );
+
+  return ref.pages;
+}
+
+/** Pág. 13 — Vista Satelital Georreferenciada */
+export async function renderVistaSatelital(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Vista satelital', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'VISTA SATELITAL DEL ESTABLECIMIENTO',
+    ref.y,
+    'Ubicación georreferenciada mediante coordenadas de la sucursal.'
+  );
+
+  const satIm = await embedImage(data.sateliteMapDataUrl || data.accessibilitySateliteExportUrl);
+  if (satIm) {
+    drawFittedImageInBox(ref.page, satIm, 44, ref.y - 340, 524, 340);
+    ref.y -= 356;
+  } else {
+    drawParagraphs(outDoc, ref, fonts, ['Vista satelital pendiente de captura en el módulo de Google Maps.']);
+  }
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Dato geográfico', 'Valor'],
+    [
+      ['Establecimiento', commercialName],
+      ['Domicilio', domicilioFull],
+      ['Coordenadas', `${data.lat.toFixed(6)}, ${data.lng.toFixed(6)}`],
+      ['Descripción', 'Vista satelital georreferenciada del predio y vialidades colindantes.']
+    ],
+    [160, 364],
+    { boldCol0: true, fontSize: 8.8 }
+  );
+  return ref.pages;
+}
+
+/** Pág. 14 — Fotografía Exterior (Fachada) */
+export async function renderFachadaExterior(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Fotografía exterior', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'FOTOGRAFÍA EXTERIOR DE LA SUCURSAL (FACHADA)',
+    ref.y,
+    'Identificación visual del frente del establecimiento y acceso principal.'
+  );
+
+  const facIm = await embedImage(data.facadePhotoDataUrl);
+  if (facIm) {
+    drawFittedImageInBox(ref.page, facIm, 44, ref.y - 330, 524, 330);
+    ref.y -= 348;
+  } else {
+    drawParagraphs(outDoc, ref, fonts, ['Fotografía exterior pendiente de captura o carga manual.']);
+  }
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Campo', 'Información'],
+    [
+      ['Nombre comercial', commercialName],
+      ['Razón social', data.razonSocial],
+      ['Dirección', domicilioFull],
+      ['Elementos representados', 'Fachada principal y acceso de usuarios y personal']
+    ],
+    [160, 364],
+    { boldCol0: true, fontSize: 8.8 }
+  );
+  return ref.pages;
+}
+
+/** Pág. 15 — Condiciones Físicas de Accesibilidad (Tabla 3 filas × 2 columnas) */
+export async function renderAccesibilidadP15(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Accesibilidad para rescate', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'CONDICIONES FÍSICAS DE ACCESIBILIDAD PARA SERVICIOS DE RESCATE',
+    ref.y,
+    'Rutas de aproximación vehicular, fachada principal y entorno inmediato de la sucursal.'
+  );
+
+  const accessText = `El acceso a ${commercialName} se puede realizar ${
+    data.calleAcceso1Confirmed && data.calleAcceso1
+      ? `por la calle ${data.calleAcceso1}${
+          data.calleAcceso2Confirmed && data.calleAcceso2 ? ` y la calle ${data.calleAcceso2}` : ''
+        }.`
+      : 'por las vialidades principales adyacentes.'
+  }`;
+
+  const rows: { imgUrl?: string; title: string; desc: string }[] = [
+    {
+      imgUrl: data.accessibilitySateliteExportUrl || data.sateliteMapDataUrl,
+      title: '1. Vista satelital con rutas de acceso',
+      desc: accessText
+    },
+    {
+      imgUrl: data.facadePhotoDataUrl,
+      title: '2. Fotografía exterior de la sucursal',
+      desc: data.emergencyAccessNote
+    },
+    {
+      imgUrl: data.surroundingsPhotoDataUrl,
+      title: '3. Fotografía de los alrededores',
+      desc: data.surroundingsCaption || 'Vista desde las afueras de la sucursal.'
+    }
+  ];
+
+  // Header de tabla 3x2
+  ref.page.drawRectangle({ x: 44, y: ref.y - 20, width: 524, height: 20, color: BANAMEX_TEAL });
+  ref.page.drawText('Evidencia gráfica', { x: 52, y: ref.y - 13.5, size: 8.8, font: fonts.bold, color: rgb(1, 1, 1) });
+  ref.page.drawText('Descripción de accesibilidad', { x: 306, y: ref.y - 13.5, size: 8.8, font: fonts.bold, color: rgb(1, 1, 1) });
+  ref.y -= 20;
+
+  const rowH = 195;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const rowTop = ref.y;
+    const rowBot = rowTop - rowH;
+    ref.page.drawRectangle({
+      x: 44,
+      y: rowBot,
+      width: 524,
+      height: rowH,
+      color: i % 2 === 0 ? rgb(1, 1, 1) : BANAMEX_CARD_BG,
+      borderColor: BANAMEX_TEAL,
+      borderWidth: 0.6
+    });
+    ref.page.drawLine({ start: { x: 298, y: rowBot }, end: { x: 298, y: rowTop }, thickness: 0.6, color: BANAMEX_TEAL });
+
+    const im = await embedImage(r.imgUrl);
+    if (im) {
+      drawFittedImageInBox(ref.page, im, 50, rowBot + 8, 240, rowH - 16);
+    } else {
+      ref.page.drawText('Imagen pendiente en editor', { x: 95, y: rowBot + rowH / 2, size: 8.5, font: fonts.regular, color: BANAMEX_MUTED });
+    }
+
+    ref.page.drawText(r.title, { x: 308, y: rowTop - 20, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
+    const lines = wrapTextLines(r.desc, fonts.regular, 9, 250);
+    let ty = rowTop - 38;
+    for (const ln of lines) {
+      ref.page.drawText(ln, { x: 308, y: ty, size: 9, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+      ty -= 13;
+    }
+    ref.y -= rowH;
+  }
+  return ref.pages;
+}
+
+/** Pág. 16 — Entorno, 6 establecimientos cercanos, salidas, alarmas, niveles y escaleras */
+export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Entorno y salidas', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'ENTORNO INMEDIATO, SALIDAS, ALARMAS, NIVELES Y ESCALERAS',
+    ref.y,
+    'Seis establecimientos cercanos identificados y características operativas de evacuación.'
+  );
+
+  const sixRows: string[][] = [];
+  for (let i = 0; i < 6; i++) {
+    const pl = data.nearbySixPlaces[i];
+    sixRows.push([String(i + 1), pl?.name || 'Por confirmar', pl?.category || 'Comercio / Servicio']);
+  }
+  drawCorporateTable(outDoc, ref, fonts, ['#', 'Establecimiento cercano', 'Giro o categoría'], sixRows, [32, 312, 180], {
+    boldCol0: true,
+    fontSize: 8.5
+  });
+
+  const exitImg = await embedImage(data.exportedLayerImages.salidas_exterior);
+  if (exitImg) {
+    if (ref.y < 240) {
+      const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Entorno y salidas', sucursalClean, ejercicioClean);
+      ref.pages.push(p2);
+      ref.page = p2;
+      ref.y = 702;
+    }
+    drawFittedImageInBox(ref.page, exitImg, 44, ref.y - 185, 255, 185);
+    ref.page.drawText('Salidas hacia el exterior:', { x: 312, y: ref.y - 18, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
+    const sLines = wrapTextLines(
+      `El inmueble cuenta con ${data.numSalidas || '1'} salida(s) hacia el exterior del banco, identificada(s) en el croquis.`,
+      fonts.regular,
+      9,
+      252
+    );
+    let ty = ref.y - 34;
+    for (const ln of sLines) {
+      ref.page.drawText(ln, { x: 312, y: ty, size: 9, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+      ty -= 12.5;
+    }
+    ref.page.drawText('Sistemas de alarma:', { x: 312, y: ty - 8, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
+    ty -= 24;
+    for (const ln of wrapTextLines(data.alarmasP16, fonts.regular, 8.5, 252)) {
+      ref.page.drawText(ln, { x: 312, y: ty, size: 8.5, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+      ty -= 11.5;
+    }
+    ref.y -= 200;
+  }
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Niveles del inmueble', 'Escaleras interiores y exteriores'],
+    [[`${data.numNiveles || '1'} nivel(es)`, data.escalerasResumen || 'Sin escaleras']],
+    [160, 364],
+    { boldCol0: true, fontSize: 8.8 }
+  );
+  return ref.pages;
+}
+
+/** Pág. 17 — Zonas Principales */
+export async function renderZonasPrincipalesP17(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Zonas principales', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'UBICACIÓN DE ZONAS PRINCIPALES DE LA SUCURSAL',
+    ref.y,
+    'Plano arquitectónico con la distribución de áreas operativas, atención al público y tableros.'
+  );
+
+  const zImg = await embedImage(data.exportedLayerImages.zonas_principales);
+  if (zImg) {
+    drawFittedImageInBox(ref.page, zImg, 44, ref.y - 360, 524, 360);
+    ref.y -= 378;
+  } else {
+    drawParagraphs(outDoc, ref, fonts, ['Croquis de zonas principales pendiente de exportación en el Editor de Planos.']);
+  }
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Establecimiento', 'Domicilio'],
+    [[commercialName, domicilioFull]],
+    [220, 304],
+    { boldCol0: true, fontSize: 8.8 }
+  );
+  return ref.pages;
+}
+
+/** Pág. 18 — Carta de Responsabilidad */
+export function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Carta de responsabilidad', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(ref.page, fonts, 'CARTA DE RESPONSABILIDAD Y BAJO PROTESTA', ref.y);
+
+  ref.page.drawText(`Mérida, Yucatán, a ${cleanPdfText(data.fechaElaboracion)}.`, {
+    x: 340,
+    y: ref.y - 6,
+    size: 9.5,
+    font: fonts.bold,
+    color: BANAMEX_DARK_TEXT
+  });
+  ref.y -= 30;
+
+  drawParagraphs(
+    outDoc,
+    ref,
+    fonts,
+    [
+      'A QUIEN CORRESPONDA / AUTORIDAD COMPETENTE DE PROTECCIÓN CIVIL:',
+      `Por medio de la presente, bajo protesta de decir verdad, se manifiesta que los datos asentados en el presente Programa Interno de Protección Civil correspondiente a ${data.razonSocial}, de nombre comercial ${commercialName}, cuyo giro comercial es servicios públicos de banca y crédito, con domicilio en ${domicilioFull}, son verídicos.`,
+      'Asimismo, la administración y la Unidad Interna de Protección Civil se comprometen a mantener actualizados los inventarios de equipos contra incendio, botiquines, señalización, capacitaciones y simulacros programados durante el ejercicio vigente, garantizando las condiciones de seguridad para usuarios y personal.'
+    ],
+    10,
+    15
+  );
+
+  ref.y -= 48;
+  ref.page.drawLine({ start: { x: 156, y: ref.y }, end: { x: 456, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
+  const rep = cleanPdfText(data.representanteLegal);
+  const rw = fonts.bold.widthOfTextAtSize(rep, 10);
+  ref.page.drawText(rep, { x: 306 - rw / 2, y: ref.y - 16, size: 10, font: fonts.bold, color: BANAMEX_TEAL });
+  const sub = 'Representante Legal / Responsable del Establecimiento';
+  const sw = fonts.regular.widthOfTextAtSize(sub, 8.5);
+  ref.page.drawText(sub, { x: 306 - sw / 2, y: ref.y - 30, size: 8.5, font: fonts.regular, color: BANAMEX_MUTED });
+
+  return ref.pages;
+}
+
+/** Pág. 24 — Organigrama UIPC y Conformación de Brigadas */
+export function renderOrganigramaP24(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Organigrama UIPC', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'ORGANIGRAMA DE LA UNIDAD INTERNA DE PROTECCIÓN CIVIL',
+    ref.y,
+    data.brigadeMode === 'multifuncional'
+      ? 'Estructura operativa bajo esquema de Brigada Multifuncional.'
+      : 'Estructura operativa con Brigadas Independientes.'
+  );
+
+  const byRole = (r: string) =>
+    data.personnel
+      .filter((p) => p.brigadeRole === r)
+      .map((p) => p.name)
+      .filter(Boolean)
+      .join(', ') || 'Por asignar';
+  const titularName = (data.titularNombre || '').trim() || byRole('titular');
+  const suplenteName = (data.suplenteNombre || '').trim() || byRole('suplente');
+  const evacMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('evacuacion');
+  const auxMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('primeros_auxilios');
+  const fireMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('incendios');
+  const compMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('complementaria');
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Cargo / Brigada UIPC', 'Responsable(s) designado(s)'],
+    [
+      ['Jefe de Inmueble / Titular UIPC', titularName],
+      ['Suplente del Jefe de Inmueble', suplenteName],
+      ['Brigada de Evacuación y Resguardo', evacMembers],
+      ['Brigada de Primeros Auxilios', auxMembers],
+      ['Brigada de Prevención y Combate de Incendios', fireMembers],
+      ['Brigada Complementaria / Comunicación', compMembers]
+    ],
+    [210, 314],
+    { boldCol0: true, fontSize: 8.5 }
+  );
+
+  // Árbol visual del organigrama
+  if (ref.y < 310) {
+    const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Organigrama UIPC', sucursalClean, ejercicioClean);
+    ref.pages.push(p2);
+    ref.page = p2;
+    ref.y = 702;
+  }
+
+  const drawNode = (
+    cx: number,
+    topY: number,
+    w: number,
+    h: number,
+    title: string,
+    body: string,
+    fillCol: ReturnType<typeof rgb>
+  ) => {
+    const left = cx - w / 2;
+    ref.page.drawRectangle({
+      x: left,
+      y: topY - h,
+      width: w,
+      height: h,
+      color: rgb(1, 1, 1),
+      borderColor: fillCol,
+      borderWidth: 1.4
+    });
+    ref.page.drawRectangle({ x: left, y: topY - 17, width: w, height: 17, color: fillCol });
+    const tw = fonts.bold.widthOfTextAtSize(title, 7.5);
+    ref.page.drawText(title, {
+      x: cx - Math.min(tw, w - 8) / 2,
+      y: topY - 11.5,
+      size: 7.5,
+      font: fonts.bold,
+      color: rgb(1, 1, 1)
+    });
+    const lines = (body || 'Por asignar').split(/,\s*/).filter(Boolean).slice(0, 6);
+    let ly = topY - 29;
+    for (const ln of lines) {
+      const clipped = ln.length > 32 ? `${ln.slice(0, 30)}…` : ln;
+      const lw = fonts.regular.widthOfTextAtSize(clipped, 7.4);
+      ref.page.drawText(clipped, {
+        x: cx - Math.min(lw, w - 8) / 2,
+        y: ly,
+        size: 7.4,
+        font: fonts.regular,
+        color: BANAMEX_DARK_TEXT
+      });
+      ly -= 10.5;
+    }
+  };
+
+  const topY = ref.y - 10;
+  drawNode(306, topY, 240, 44, 'JEFE DE INMUEBLE / TITULAR UIPC', titularName, BANAMEX_TEAL);
+  ref.page.drawLine({ start: { x: 306, y: topY - 44 }, end: { x: 306, y: topY - 60 }, thickness: 1.3, color: BANAMEX_TEAL });
+  drawNode(306, topY - 60, 240, 42, 'SUPLENTE DEL JEFE DE INMUEBLE', suplenteName, rgb(0.15, 0.25, 0.3));
+  ref.page.drawLine({ start: { x: 306, y: topY - 102 }, end: { x: 306, y: topY - 122 }, thickness: 1.3, color: BANAMEX_TEAL });
+
+  if (data.brigadeMode === 'multifuncional') {
+    const multiList = byRole('multifuncional');
+    drawNode(306, topY - 122, 370, 96, 'BRIGADA MULTIFUNCIONAL (EVACUACIÓN · AUXILIOS · INCENDIOS)', multiList, BANAMEX_RED);
+  } else {
+    ref.page.drawLine({ start: { x: 112, y: topY - 122 }, end: { x: 500, y: topY - 122 }, thickness: 1.3, color: BANAMEX_TEAL });
+    const branches = [
+      { cx: 112, title: 'EVACUACIÓN', body: evacMembers, col: rgb(0.09, 0.52, 0.28) },
+      { cx: 241, title: 'PRIMEROS AUXILIOS', body: auxMembers, col: rgb(0.08, 0.35, 0.65) },
+      { cx: 370, title: 'INCENDIOS', body: fireMembers, col: BANAMEX_RED },
+      { cx: 499, title: 'COMPLEMENTARIA', body: compMembers, col: BANAMEX_TEAL }
+    ];
+    for (const b of branches) {
+      ref.page.drawLine({ start: { x: b.cx, y: topY - 122 }, end: { x: b.cx, y: topY - 138 }, thickness: 1.3, color: BANAMEX_TEAL });
+      drawNode(b.cx, topY - 138, 120, 98, b.title, b.body, b.col);
+    }
+  }
+
+  return ref.pages;
+}
+
+/** Pág. 36 — Directorio de Recursos Humanos */
+export function renderDirectorioP36(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Directorio UIPC', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'DIRECTORIO DE RECURSOS HUMANOS Y BRIGADISTAS',
+    ref.y,
+    'Personal adscrito a la sucursal y teléfonos institucionales autorizados.'
+  );
+
+  const directoryRows: string[][] = [];
+  if (data.titularNombre?.trim()) {
+    directoryRows.push([
+      data.titularPuesto || 'GERENTE / TITULAR UIPC',
+      data.titularNombre.trim(),
+      data.telefonoInstitucional,
+      data.telefonoInstitucional
+    ]);
+  }
+  if (data.suplenteNombre?.trim()) {
+    directoryRows.push([
+      data.suplentePuesto || 'SUPLENTE UIPC',
+      data.suplenteNombre.trim(),
+      data.telefonoInstitucional,
+      data.telefonoInstitucional
+    ]);
+  }
+  for (const per of data.personnel) {
+    directoryRows.push([
+      per.puesto || 'Brigadista',
+      per.name || 'Por asignar',
+      per.officePhone || data.telefonoInstitucional,
+      per.authorizedPhone || data.telefonoInstitucional
+    ]);
+  }
+  if (directoryRows.length === 0) {
+    directoryRows.push(['Personal pendiente', 'Por asignar', data.telefonoInstitucional, data.telefonoInstitucional]);
+  }
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Puesto / Rol', 'Nombre completo', 'Tel. oficina', 'Tel. autorizado'],
+    directoryRows,
+    [140, 204, 90, 90],
+    { boldCol0: true, fontSize: 8.5 }
+  );
+  return ref.pages;
+}
+
+/** Pág. 37 — Inventario de Recursos Materiales */
+export function renderRecursosMaterialesP37(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Recursos materiales', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'INVENTARIO DE RECURSOS MATERIALES DE EMERGENCIA',
+    ref.y,
+    'Equipos y recursos disponibles en la sucursal para la atención de contingencias.'
+  );
+
+  const rows =
+    data.resourceInventoryRows.length > 0
+      ? data.resourceInventoryRows.map((r) => [r.cantidad || '0', r.equipo || '—', r.ubicacion || '—', r.medida || 'Pieza'])
+      : [['0', 'Sin recursos registrados', '—', '—']];
+
+  drawCorporateTable(outDoc, ref, fonts, ['Cant.', 'Equipo / Recurso', 'Ubicación / Área', 'Medida'], rows, [48, 206, 170, 100], {
+    boldCol0: true,
+    fontSize: 8.5
+  });
+  return ref.pages;
+}
+
+/** Págs. 45–46 — Matrices Editables de Riesgos (Naturales y Antropogénicos) */
+export function renderMatricesRiesgos(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Matrices de riesgos', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'MATRICES DE IDENTIFICACIÓN DE AGENTES PERTURBADORES',
+    ref.y,
+    'Valoración regional y verificación particular de fenómenos naturales y antropogénicos.'
+  );
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Categoría (Natural)', 'Fenómeno perturbador', 'Ref. V15', 'Valor sucursal'],
+    data.naturalMatrices.map((m) => [m.category, m.phenomenon, m.preloadedValue, m.selectedValue]),
+    [140, 224, 75, 85],
+    { boldCol0: true, fontSize: 8.3 }
+  );
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Categoría (Antropogénica)', 'Fenómeno perturbador', 'Ref. V15', 'Valor sucursal'],
+    data.anthropogenicMatrices.map((m) => [m.category, m.phenomenon, m.preloadedValue, m.selectedValue]),
+    [140, 224, 75, 85],
+    { boldCol0: true, fontSize: 8.3 }
+  );
+
+  return ref.pages;
+}
+
+/** Págs. 54–55 — Determinación del Grado de Riesgo de Incendio */
+export function renderRiesgoIncendio(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgo de incendio', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'DETERMINACIÓN DEL GRADO DE RIESGO DE INCENDIO (NOM-002-STPS-2010)',
+    ref.y,
+    `${data.razonSocial} · ${commercialName}`
+  );
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Parámetro evaluado', 'Valor registrado'],
+    [
+      ['Superficie construida', `${data.superficieConstruida || '0'} m²`],
+      ['Gases inflamables', `${data.fireGasLiters || '0'} litros`],
+      ['Líquidos inflamables', `${data.fireFlammableLiqLiters || '0'} litros`],
+      ['Líquidos combustibles', `${data.fireCombustibleLiqLiters || '0'} litros`],
+      ['Sólidos combustibles', `${data.fireSolidsKg || '0'} kg`],
+      ['Materiales pirofóricos o explosivos', `${data.firePyrophoricKg || '0'} kg`],
+      ['RESULTADO DEL GRADO DE RIESGO', `RIESGO ${String(data.fireRiskGrade || 'Ordinario').toUpperCase()}`]
+    ],
+    [280, 244],
+    { boldCol0: true, fontSize: 9 }
+  );
+
+  drawParagraphs(outDoc, ref, fonts, [
+    'Evaluación generada con base en la superficie construida y el inventario de materiales combustibles e inflamables presentes en la sucursal.'
+  ]);
+  return ref.pages;
+}
+
+/** Págs. 56–59 — Riesgos Circundantes (Croquis 200m + Tabla de riesgos) */
+export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'ANÁLISIS Y CROQUIS DE RIESGOS CIRCUNDANTES (RADIO >= 200 M)',
+    ref.y,
+    'Identificación georreferenciada de establecimientos y factores de riesgo externos.'
+  );
+
+  const croqIm = await embedImage(data.croquis200mDataUrl);
+  if (croqIm) {
+    drawFittedImageInBox(ref.page, croqIm, 44, ref.y - 255, 524, 255);
+    ref.y -= 270;
+  }
+
+  const rows =
+    data.surroundingRisks.length > 0
+      ? data.surroundingRisks.map((r, i) => [
+          String(i + 1),
+          r.name || '—',
+          (r.types && r.types[0]) || 'Establecimiento',
+          r.distance ? `${r.distance} m` : '—',
+          r.riskLevel || 'Bajo'
+        ])
+      : [['—', 'Sin riesgos circundantes registrados en el radio consultado', '—', '—', '—']];
+
+  drawCorporateTable(outDoc, ref, fonts, ['#', 'Establecimiento / Factor', 'Categoría', 'Distancia', 'Nivel'], rows, [28, 226, 130, 70, 70], {
+    boldCol0: true,
+    fontSize: 8.2
+  });
+  return ref.pages;
+}
+
+/** Pág. 60 — Croquis y análisis de riesgos internos */
+export async function renderRiesgosInternosP60(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos internos', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'CROQUIS Y ANÁLISIS DE RIESGOS INTERNOS',
+    ref.y,
+    'Localización de puntos eléctricos, equipos críticos y zonas de riesgo en el interior de la sucursal.'
+  );
+  const im = await embedImage(data.exportedLayerImages.riesgos_internos);
+  if (im) {
+    drawFittedImageInBox(ref.page, im, 44, ref.y - 360, 524, 360);
+    ref.y -= 378;
+  } else {
+    drawParagraphs(outDoc, ref, fonts, ['Croquis de riesgos internos pendiente de exportación en el Editor de Planos.']);
+  }
+  return ref.pages;
+}
+
+/** Pág. 65 — Inventario de señalización e instructivos */
+export async function renderSenalizacionP65(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Inventario señalización', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'INVENTARIO DE SEÑALIZACIÓN E INSTRUCTIVOS DE EMERGENCIA',
+    ref.y,
+    'Señaléticas informativas, preventivas, prohibitivas y de obligación instaladas en el inmueble.'
+  );
+
+  const rows =
+    data.signalInventoryRows.length > 0
+      ? data.signalInventoryRows.map((s) => [s.quantity || '0', s.typeOrNum || '—', s.area || '—', s.dimensionsCm ? `${s.dimensionsCm} cm` : '—'])
+      : [['0', 'Sin señaléticas registradas', '—', '—']];
+  drawCorporateTable(outDoc, ref, fonts, ['Cant.', 'Tipo de señalética', 'Ubicación / Área', 'Dimensiones'], rows, [48, 200, 186, 90], {
+    boldCol0: true,
+    fontSize: 8.5
+  });
+
+  if (data.instructivosImages.length > 0) {
+    ref.y = drawSectionHeading(ref.page, fonts, 'INSTRUCTIVOS DE EMERGENCIA', ref.y);
+    for (const inst of data.instructivosImages) {
+      if (ref.y < 230) {
+        const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Instructivos', sucursalClean, ejercicioClean);
+        ref.pages.push(p2);
+        ref.page = p2;
+        ref.y = 702;
+      }
+      const im = await embedImage(inst.dataUrl);
+      if (im) {
+        drawFittedImageInBox(ref.page, im, 44, ref.y - 210, 524, 210);
+        ref.y -= 224;
+      }
+    }
+  }
+  return ref.pages;
+}
+
+/** Croquis genérico de capa (P66, P71, P74, P78, P79) */
+export async function renderCroquisLayerPage(
+  ctx: DynamicRenderCtx,
+  sectionLabel: string,
+  title: string,
+  subtitle: string,
+  layerImgUrl?: string,
+  extraTable?: { headers: string[]; rows: string[][]; colWidths: number[] }
+): Promise<PDFPage[]> {
+  const { outDoc, fonts, sucursalClean, ejercicioClean, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(ref.page, fonts, title, ref.y, subtitle);
+
+  const im = await embedImage(layerImgUrl);
+  if (im) {
+    drawFittedImageInBox(ref.page, im, 44, ref.y - 315, 524, 315);
+    ref.y -= 332;
+  } else {
+    drawParagraphs(outDoc, ref, fonts, ['Croquis pendiente de exportación en el Editor de Planos.']);
+  }
+
+  if (extraTable && extraTable.rows.length > 0) {
+    drawCorporateTable(outDoc, ref, fonts, extraTable.headers, extraTable.rows, extraTable.colWidths, {
+      boldCol0: true,
+      fontSize: 8.5
+    });
+  }
+  return ref.pages;
+}
+
+/** Págs. 72–73 — Inventario y Fichas Técnicas de Extintores */
+export function renderExtintoresP72(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Extintores', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'INVENTARIO Y FICHAS TÉCNICAS DE EXTINTORES',
+    ref.y,
+    'Control de agentes extintores, capacidades, ubicación y vigencia de recarga.'
+  );
+
+  const rows =
+    data.extinguishers.length > 0
+      ? data.extinguishers.map((e, i) => [
+          e.code || `EXT-${String(i + 1).padStart(2, '0')}`,
+          e.agentType || 'PQS',
+          e.capacityKg || '4.5 kg',
+          e.area || '—',
+          e.rechargeDate || '—',
+          e.hydrostaticDate || '—',
+          e.status || 'Vigente'
+        ])
+      : [['—', 'Sin extintores registrados', '—', '—', '—', '—', '—']];
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['ID', 'Tipo', 'Cap.', 'Ubicación', 'Últ. recarga', 'Próx. recarga', 'Estado'],
+    rows,
+    [48, 60, 52, 164, 70, 70, 60],
+    { boldCol0: true, fontSize: 8 }
+  );
+  return ref.pages;
+}
+
+/** Págs. 76–77 — Inventario de Botiquines Fijos y Portátiles */
+export function renderBotiquinesP76(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Botiquines', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'INVENTARIO Y CONTENIDO DE BOTIQUINES DE PRIMEROS AUXILIOS',
+    ref.y,
+    'Unidades fijas y portátiles confirmadas en la sucursal y desglose de insumos verificados.'
+  );
+
+  const items = data.botiquines?.items || [];
+  if (items.length === 0) {
+    drawParagraphs(outDoc, ref, fonts, ['No hay botiquines registrados en el módulo correspondiente.']);
+    return ref.pages;
+  }
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['No.', 'Categoría', 'Ubicación', 'Fecha revisión', 'Insumos disponibles'],
+    items.map((b, i) => {
+      const avail = (b.materials || []).filter((m) => m.status === 'disponible').length;
+      return [
+        String(i + 1).padStart(2, '0'),
+        b.category === 'portatil' ? 'Portátil' : 'Fijo',
+        b.ubicacion || '—',
+        b.reviewDate || '—',
+        `${avail} / ${(b.materials || []).length} insumos`
+      ];
+    }),
+    [40, 80, 200, 94, 110],
+    { boldCol0: true, fontSize: 8.5 }
+  );
+
+  for (let i = 0; i < items.length; i++) {
+    const b = items[i];
+    const mats = (b.materials || []).filter((m) => m.status !== 'no_aplica');
+    if (mats.length === 0) continue;
+    ref.y = drawSectionHeading(
+      ref.page,
+      fonts,
+      `BOTIQUÍN ${b.category === 'portatil' ? 'PORTÁTIL' : 'FIJO'} #${String(i + 1).padStart(2, '0')} — ${b.ubicacion || 'Sin ubicación'}`,
+      ref.y
+    );
+    drawCorporateTable(
+      outDoc,
+      ref,
+      fonts,
+      ['Material / Insumo', 'Cant.', 'Unidad', 'Estado', 'Observaciones'],
+      mats.map((m) => [
+        m.name,
+        m.quantity === '' ? '0' : String(m.quantity),
+        m.unit || 'pza',
+        m.status,
+        m.observations || '—'
+      ]),
+      [184, 45, 65, 90, 140],
+      { boldCol0: true, fontSize: 8 }
+    );
+  }
+  return ref.pages;
+}
+
+/** Pág. 83 — Equipo de Identificación */
+export async function renderEquipoIdentificacionP83(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Equipo de identificación', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'UBICACIÓN Y EVIDENCIA DEL EQUIPO DE IDENTIFICACIÓN',
+    ref.y,
+    'Chalecos, brazaletes o distintivos de los integrantes de la Unidad Interna de Protección Civil.'
+  );
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Ubicación registrada'],
+    [[data.idEquipmentLocation || 'Resguardado en área administrativa / acceso de brigadistas.']],
+    [524],
+    { fontSize: 9 }
+  );
+
+  const im = await embedImage(data.idEquipmentPhotos?.[0]?.dataUrl);
+  if (im) {
+    drawFittedImageInBox(ref.page, im, 44, ref.y - 290, 524, 290);
+  }
+  return ref.pages;
+}
+
+/** Págs. 126–127 — Continuidad de Operaciones (Sección dinámica) */
+export function renderContinuidadP126(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean } = ctx;
+  const ref = makeRef(outDoc, fonts, 'RECUPERACIÓN | Continuidad de operaciones', sucursalClean, ejercicioClean);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'PLAN DE CONTINUIDAD DE OPERACIONES Y SEDE ALTERNA',
+    ref.y,
+    `Lineamientos de respuesta y reanudación operativa para ${commercialName}.`
+  );
+
+  drawParagraphs(outDoc, ref, fonts, [
+    'En caso de indisponibilidad temporal del inmueble derivada de una emergencia mayor, la gerencia de la sucursal coordinará la canalización de usuarios y la reanudación de procesos prioritarios hacia la sede alterna autorizada por la institución.',
+    data.alternateBranchName
+      ? `Sede alterna sugerida (${data.alternateBranchAuthorized ? 'Autorizada institucionalmente' : 'Sujeta a autorización institucional'}): ${data.alternateBranchName}${data.alternateBranchDistance ? ` (${data.alternateBranchDistance})` : ''}.`
+      : 'Sede alterna: Por definir con autorización institucional de Banamex.'
+  ]);
+
+  const rows: string[][] = [
+    [data.titularPuesto || 'Titular UIPC / Gerente', data.titularNombre?.trim() || 'Por asignar', data.telefonoInstitucional],
+    [data.suplentePuesto || 'Suplente UIPC', data.suplenteNombre?.trim() || 'Por asignar', data.telefonoInstitucional]
+  ];
+  for (const p of data.personnel.slice(0, 6)) {
+    rows.push([p.puesto || 'Brigadista', p.name || 'Por asignar', p.officePhone || data.telefonoInstitucional]);
+  }
+  drawCorporateTable(outDoc, ref, fonts, ['Puesto / Función', 'Responsable', 'Teléfono institucional'], rows, [180, 224, 120], {
+    boldCol0: true,
+    fontSize: 8.5
+  });
+  return ref.pages;
+}
