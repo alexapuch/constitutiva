@@ -337,6 +337,45 @@ router.put('/documents/:id/botiquines', async (req, res) => {
     return res.json({ success: true });
 });
 
+// GET bank_pipc_data for a document (PIPC Bancario structured metadata)
+router.get('/documents/:id/bank-pipc', async (req, res) => {
+    const docId = Number(req.params.id);
+    if (!docId || Number.isNaN(docId)) return res.status(400).json({ error: 'Invalid document id' });
+    const { data, error } = await supabase
+        .from('document_info')
+        .select('bank_pipc_data')
+        .eq('id', docId)
+        .maybeSingle();
+    if (error) {
+        if (error.message?.includes('bank_pipc_data')) {
+            return res.json({ data: null, missingColumn: true });
+        }
+        return res.status(500).json({ error: error.message });
+    }
+    return res.json({ data: data?.bank_pipc_data || null });
+});
+
+// PUT bank_pipc_data for a document
+router.put('/documents/:id/bank-pipc', async (req, res) => {
+    const docId = Number(req.params.id);
+    if (!docId || Number.isNaN(docId)) return res.status(400).json({ error: 'Invalid document id' });
+    const payload = req.body?.data;
+    if (!payload || !payload.bankId) {
+        return res.status(400).json({ error: 'Invalid bank PIPC payload' });
+    }
+    const { error } = await supabase
+        .from('document_info')
+        .update({ bank_pipc_data: payload })
+        .eq('id', docId);
+    if (error) {
+        if (error.message?.includes('bank_pipc_data')) {
+            return res.json({ success: false, missingColumn: true });
+        }
+        return res.status(500).json({ error: error.message });
+    }
+    return res.json({ success: true });
+});
+
 // PATCH regenerate access code for a document
 router.patch('/documents/:id/regenerate-code', async (req, res) => {
     const access_code = generateCode();

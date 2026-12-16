@@ -1,0 +1,584 @@
+import React, { useRef, useState } from 'react';
+import {
+  Upload,
+  ClipboardPaste,
+  Undo2,
+  Redo2,
+  Trash2,
+  ZoomIn,
+  ZoomOut,
+  Plus,
+  Check,
+  RotateCw,
+  Layers
+} from 'lucide-react';
+import * as pdfjs from 'pdfjs-dist';
+import {
+  BANK_PROFILES,
+  BankPIPCData,
+  BankPlanLevel,
+  PLAN_LAYERS,
+  PlanLayerId,
+  PlanPlacedElement
+} from '../../utils/pipcBankTypes';
+import { loadCrossOriginImage } from '../../utils/generateCroquis250mImage';
+
+interface BankPlanEditorProps {
+  data: BankPIPCData;
+  onChange: (patch: Partial<BankPIPCData>) => void;
+  onCompressFile: (file: File) => Promise<string>;
+}
+
+const SIGNAL_PALETTE: { type: string; label: string; imgUrl?: string; badgeColor?: string }[] = [
+  { type: 'extintor', label: 'Extintor', imgUrl: '/senales/extintor.png' },
+  { type: 'detector_humo', label: 'Detector de humo', badgeColor: '#dc2626' },
+  { type: 'botiquin', label: 'Botiquín', imgUrl: '/senales/botiquin.png' },
+  { type: 'ruta_evacuacion', label: 'Ruta de evacuación', imgUrl: '/senales/ruta_evacuacion.png' },
+  { type: 'salida_emergencia', label: 'Salida de emergencia', imgUrl: '/senales/salida_emergencia.png' },
+  { type: 'no_fumar', label: 'No fumar', imgUrl: '/senales/no_fumar.png' },
+  { type: 'riesgo_electrico', label: 'Riesgo eléctrico', imgUrl: '/senales/riesgo_electrico.png' },
+  { type: 'punto_reunion', label: 'Punto de reunión', badgeColor: '#16a34a' }
+];
+
+export default function BankPlanEditor({
+  data,
+  onChange,
+  onCompressFile
+}: BankPlanEditorProps) {
+  const [activeLayer, setActiveLayer] = useState<PlanLayerId>('zonas_principales');
+  const [activeLevelIdx, setActiveLevelIdx] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const [selectedElId, setSelectedElId] = useState<string | null>(null);
+  const [customLabel, setCustomLabel] = useState('');
+  const [undoStack, setUndoStack] = useState<PlanPlacedElement[][]>([]);
+  const [redoStack, setRedoStack] = useState<PlanPlacedElement[][]>([]);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  const canvasBoxRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const currentLevel = data.planLevels[activeLevelIdx] || null;
+  const layerElements = data.planElements.filter(
+    (el) => el.layer === activeLayer && el.levelIndex === activeLevelIdx
+  );
+  const selectedEl = layerElements.find((el) => el.id === selectedElId) || null;
+  const bankLabels = BANK_PROFILES[data.bankId]?.zoneLabels || [];
+
+  const pushElements = (next: PlanPlacedElement[]) => {
+    setUndoStack((u) => [...u.slice(-19), data.planElements]);
+    setRedoStack([]);
+    onChange({ planElements: next });
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const prev = undoStack[undoStack.length - 1];
+    setRedoStack((r) => [...r, data.planElements]);
+    setUndoStack((u) => u.slice(0, -1));
+    onChange({ planElements: prev });
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0) return;
+    const next = redoStack[redoStack.length - 1];
+    setUndoStack((u) => [...u, data.planElements]);
+    setRedoStack((r) => r.slice(0, -1));
+    onChange({ planElements: next });
+  };
+
+  const addPlanFromImageUrl = (dataUrl: string, name: string, width = 1200, height = 850) => {
+    const lvl: BankPlanLevel = {
+      id: `lvl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      imageDataUrl: dataUrl,
+      width,
+      height
+    };
+    const nextLevels = [...data.planLevels, lvl];
+    onChange({ planLevels: nextLevels });
+    setActiveLevelIdx(nextLevels.length - 1);
+  };
+
+  const handlePlanUpload = async (file?: File) => {
+    if (!file) return;
+    if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+      const buf = await file.arrayBuffer();
+      const pdfDoc = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
+      const total = Math.min(pdfDoc.numPages, 5);
+      for (let p = 1; p <= total; p++) {
+        const page = await pdfDoc.getPage(p);
+        const vp = page.getViewport({ scale: 2.0 });
+        const c = document.createElement('canvas');
+        c.width = vp.width;
+        c.height = vp.height;
+        await page.render({ canvasContext: c.getContext('2d')!, canvas: c, viewport: vp }).promise;
+        addPlanFromImageUrl(
+          c.toDataURL('image/jpeg', 0.9),
+          total > 1 ? `Nivel ${data.planLevels.length + p}` : `Nivel ${data.planLevels.length + 1}`,
+          vp.width,
+          vp.height
+        );
+      }
+      return;
+    }
+
+    if (file.type.startsWith('image/')) {
+      const dataUrl = await onCompressFile(file);
+      addPlanFromImageUrl(dataUrl, `Nivel ${data.planLevels.length + 1}`);
+    }
+  };
+
+  const handlePaste = async (e: React.ClipboardEvent) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    for (const item of items) {
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          await handlePlanUpload(file);
+          break;
+        }
+      }
+    }
+  };
+
+  const addElement = (partial: Omit<PlanPlacedElement, 'id' | 'layer' | 'levelIndex'>) => {
+    const el: PlanPlacedElement = {
+      id: `pel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      layer: activeLayer,
+      levelIndex: activeLevelIdx,
+      ...partial
+    };
+    pushElements([...data.planElements, el]);
+    setSelectedElId(el.id);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!draggingId || !canvasBoxRef.current) return;
+    const rect = canvasBoxRef.current.getBoundingClientRect();
+    const xPct = Math.max(3, Math.min(97, ((e.clientX - rect.left) / rect.width) * 100));
+    const yPct = Math.max(3, Math.min(97, ((e.clientY - rect.top) / rect.height) * 100));
+    onChange({
+      planElements: data.planElements.map((el) =>
+        el.id === draggingId ? { ...el, xPct, yPct } : el
+      )
+    });
+  };
+
+  const exportSingleLayer = async (layerId: PlanLayerId): Promise<string | null> => {
+    if (!currentLevel) return null;
+    const baseImg = await loadCrossOriginImage(currentLevel.imageDataUrl);
+    if (!baseImg) return null;
+
+    const W = 1400;
+    const H = Math.round((baseImg.naturalHeight / (baseImg.naturalWidth || 1)) * W) || 950;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(baseImg, 0, 0, W, H);
+
+    const els = data.planElements.filter(
+      (el) => el.layer === layerId && el.levelIndex === activeLevelIdx
+    );
+
+    // Precargar imágenes de señales usadas en esta capa
+    const sigImgs: Record<string, HTMLImageElement> = {};
+    for (const el of els) {
+      if (el.kind === 'signal' && el.signalType) {
+        const pal = SIGNAL_PALETTE.find((s) => s.type === el.signalType);
+        if (pal?.imgUrl && !sigImgs[el.signalType]) {
+          const im = await loadCrossOriginImage(pal.imgUrl);
+          if (im) sigImgs[el.signalType] = im;
+        }
+      }
+    }
+
+    for (const el of els) {
+      const cx = (el.xPct / 100) * W;
+      const cy = (el.yPct / 100) * H;
+      const sc = el.scale || 1;
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (el.rotation) ctx.rotate((el.rotation * Math.PI) / 180);
+
+      if (el.kind === 'label') {
+        const text = (el.label || '').toUpperCase();
+        ctx.font = `bold ${Math.round(20 * sc)}px Arial, sans-serif`;
+        const tw = ctx.measureText(text).width;
+        const bw = tw + 24 * sc;
+        const bh = 34 * sc;
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#1d4ed8';
+        ctx.lineWidth = 3 * sc;
+        ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+        ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+        ctx.fillStyle = '#0f294a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, 0, 1);
+      } else if (el.kind === 'arrow') {
+        const len = 54 * sc;
+        ctx.fillStyle = el.color || '#dc2626';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-len / 2, -8 * sc);
+        ctx.lineTo(len / 6, -8 * sc);
+        ctx.lineTo(len / 6, -18 * sc);
+        ctx.lineTo(len / 2, 0);
+        ctx.lineTo(len / 6, 18 * sc);
+        ctx.lineTo(len / 6, 8 * sc);
+        ctx.lineTo(-len / 2, 8 * sc);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (el.kind === 'signal') {
+        const sz = 46 * sc;
+        const im = el.signalType ? sigImgs[el.signalType] : null;
+        if (im) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-sz / 2 - 2, -sz / 2 - 2, sz + 4, sz + 4);
+          ctx.drawImage(im, -sz / 2, -sz / 2, sz, sz);
+        } else {
+          const pal = SIGNAL_PALETTE.find((s) => s.type === el.signalType);
+          ctx.fillStyle = pal?.badgeColor || '#16a34a';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, sz / 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `bold ${Math.round(16 * sc)}px Arial, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(el.signalType === 'detector_humo' ? 'DH' : 'PR', 0, 1);
+        }
+      }
+      ctx.restore();
+    }
+
+    return c.toDataURL('image/jpeg', 0.91);
+  };
+
+  const handleExportAllLayers = async () => {
+    if (!currentLevel) return;
+    setExporting(true);
+    try {
+      const exported: Partial<Record<PlanLayerId, string>> = { ...data.exportedLayerImages };
+      for (const layer of PLAN_LAYERS) {
+        const url = await exportSingleLayer(layer.id);
+        if (url) exported[layer.id] = url;
+      }
+      onChange({ exportedLayerImages: exported });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <div tabIndex={0} onPaste={handlePaste} className="space-y-4 focus:outline-none">
+      {/* Barra superior: carga de plano y niveles */}
+      <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-gray-800/60 border border-slate-200 dark:border-gray-700">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0f294a] text-white text-xs font-bold"
+          >
+            <Upload className="w-3.5 h-3.5" /> Cargar plano (PDF/JPG/PNG)
+          </button>
+          <span className="inline-flex items-center gap-1 text-[11px] text-blue-700 dark:text-blue-300 font-semibold">
+            <ClipboardPaste className="w-3.5 h-3.5" /> o pega con Ctrl+V / Cmd+V
+          </span>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/pdf,image/*"
+            onChange={(e) => {
+              handlePlanUpload(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+            className="hidden"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {data.planLevels.map((lvl, i) => (
+            <button
+              key={lvl.id}
+              type="button"
+              onClick={() => {
+                setActiveLevelIdx(i);
+                setSelectedElId(null);
+              }}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                activeLevelIdx === i
+                  ? 'bg-[#0f294a] text-white'
+                  : 'bg-white dark:bg-gray-900 border border-slate-200 text-slate-700 dark:text-gray-300'
+              }`}
+            >
+              {lvl.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Selector de capas */}
+      <div className="flex flex-wrap gap-1.5">
+        {PLAN_LAYERS.map((layer) => {
+          const count = data.planElements.filter(
+            (el) => el.layer === layer.id && el.levelIndex === activeLevelIdx
+          ).length;
+          return (
+            <button
+              key={layer.id}
+              type="button"
+              onClick={() => {
+                setActiveLayer(layer.id);
+                setSelectedElId(null);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                activeLayer === layer.id
+                  ? 'bg-[#0f294a] text-white border-[#0f294a]'
+                  : 'bg-white dark:bg-gray-900 text-slate-700 dark:text-gray-300 border-slate-200 dark:border-gray-700 hover:bg-slate-100'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>{layer.label}</span>
+              <span className="text-[10px] opacity-75">({layer.refPage})</span>
+              {count > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-emerald-500 text-white text-[10px]">
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Paleta de herramientas según capa */}
+      <div className="p-3 rounded-xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => addElement({ kind: 'arrow', xPct: 50, yPct: 50, rotation: 0, scale: 1, color: '#dc2626' })}
+              className="px-2.5 py-1 rounded bg-red-600 text-white text-xs font-bold inline-flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" /> Flecha salida/ruta
+            </button>
+            <button type="button" disabled={undoStack.length === 0} onClick={handleUndo} className="p-1.5 rounded border border-slate-200 disabled:opacity-40" title="Deshacer">
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+            <button type="button" disabled={redoStack.length === 0} onClick={handleRedo} className="p-1.5 rounded border border-slate-200 disabled:opacity-40" title="Rehacer">
+              <Redo2 className="w-3.5 h-3.5" />
+            </button>
+            <button type="button" onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(1)))} className="p-1.5 rounded border border-slate-200" title="Zoom +">
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+            <button type="button" onClick={() => setZoom((z) => Math.max(0.8, +(z - 0.2).toFixed(1)))} className="p-1.5 rounded border border-slate-200" title="Zoom -">
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            disabled={!currentLevel || exporting}
+            onClick={handleExportAllLayers}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-40"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>{exporting ? 'Exportando capas...' : 'Exportar croquis de todas las capas'}</span>
+          </button>
+        </div>
+
+        {/* Etiquetas precargadas de zonas (Pág. 17) */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-bold text-slate-500 mr-1">Etiquetas:</span>
+          {bankLabels.map((lbl) => (
+            <button
+              key={lbl}
+              type="button"
+              onClick={() => addElement({ kind: 'label', xPct: 45, yPct: 45, label: lbl, scale: 1 })}
+              className="px-2 py-0.5 rounded bg-white border border-blue-600 text-[#0f294a] text-[10px] font-bold hover:bg-blue-50"
+            >
+              + {lbl}
+            </button>
+          ))}
+          <div className="inline-flex items-center gap-1 ml-1">
+            <input
+              type="text"
+              value={customLabel}
+              onChange={(e) => setCustomLabel(e.target.value)}
+              placeholder="Otra etiqueta..."
+              className="px-2 py-0.5 rounded border border-slate-300 text-[11px] w-28"
+            />
+            <button
+              type="button"
+              disabled={!customLabel.trim()}
+              onClick={() => {
+                addElement({ kind: 'label', xPct: 50, yPct: 50, label: customLabel.trim().toUpperCase(), scale: 1 });
+                setCustomLabel('');
+              }}
+              className="px-2 py-0.5 rounded bg-[#0f294a] text-white text-[10px] font-bold disabled:opacity-40"
+            >
+              Agregar
+            </button>
+          </div>
+        </div>
+
+        {/* Señaléticas NOM-003 */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-bold text-slate-500 mr-1">Señaléticas:</span>
+          {SIGNAL_PALETTE.map((sig) => (
+            <button
+              key={sig.type}
+              type="button"
+              onClick={() => addElement({ kind: 'signal', xPct: 50, yPct: 50, signalType: sig.type, scale: 1, rotation: 0 })}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-slate-50 dark:bg-gray-800 text-[11px] font-semibold hover:bg-slate-100"
+            >
+              {sig.imgUrl ? (
+                <img src={sig.imgUrl} alt={sig.label} className="w-4 h-4 object-contain" />
+              ) : (
+                <span className="w-3.5 h-3.5 rounded-full inline-block" style={{ backgroundColor: sig.badgeColor }} />
+              )}
+              <span>{sig.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Lienzo interactivo */}
+      <div className="overflow-auto border border-slate-300 dark:border-gray-700 rounded-xl bg-slate-100 dark:bg-gray-950 p-2 max-h-[520px]">
+        {!currentLevel ? (
+          <div className="py-16 text-center text-xs text-slate-500">
+            Carga o pega aquí el plano arquitectónico (PDF, JPG o PNG) para empezar a colocar etiquetas, flechas y señaléticas.
+          </div>
+        ) : (
+          <div
+            ref={canvasBoxRef}
+            onPointerMove={handlePointerMove}
+            onPointerUp={() => setDraggingId(null)}
+            onPointerLeave={() => setDraggingId(null)}
+            style={{ width: `${Math.round(100 * zoom)}%` }}
+            className="relative mx-auto bg-white shadow select-none touch-none"
+          >
+            <img
+              src={currentLevel.imageDataUrl}
+              alt={currentLevel.name}
+              className="w-full h-auto block pointer-events-none"
+            />
+            {layerElements.map((el) => {
+              const isSel = selectedElId === el.id;
+              const sigMeta = el.signalType ? SIGNAL_PALETTE.find((s) => s.type === el.signalType) : null;
+              return (
+                <div
+                  key={el.id}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setSelectedElId(el.id);
+                    setDraggingId(el.id);
+                  }}
+                  style={{
+                    left: `${el.xPct}%`,
+                    top: `${el.yPct}%`,
+                    transform: `translate(-50%, -50%) rotate(${el.rotation || 0}deg) scale(${el.scale || 1})`
+                  }}
+                  className={`absolute cursor-move ${isSel ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`}
+                >
+                  {el.kind === 'label' && (
+                    <div className="px-2 py-0.5 bg-white border-2 border-blue-700 text-[#0f294a] text-[10px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs">
+                      {el.label}
+                    </div>
+                  )}
+                  {el.kind === 'arrow' && (
+                    <div className="text-red-600 font-black text-xl drop-shadow-[0_1px_1px_rgba(255,255,255,0.95)]">
+                      ➜
+                    </div>
+                  )}
+                  {el.kind === 'signal' && (
+                    sigMeta?.imgUrl ? (
+                      <img src={sigMeta.imgUrl} alt={sigMeta.label} className="w-7 h-7 object-contain bg-white p-0.5 rounded shadow" />
+                    ) : (
+                      <div
+                        className="w-7 h-7 rounded-full border-2 border-white text-white text-[9px] font-black flex items-center justify-center shadow"
+                        style={{ backgroundColor: sigMeta?.badgeColor || '#16a34a' }}
+                      >
+                        {el.signalType === 'detector_humo' ? 'DH' : 'PR'}
+                      </div>
+                    )
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Controles del elemento seleccionado */}
+      {selectedEl && (
+        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-xs">
+          <span className="font-bold text-amber-900 dark:text-amber-200">
+            Seleccionado: {selectedEl.label || selectedEl.signalType || 'Flecha'}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                pushElements(
+                  data.planElements.map((el) =>
+                    el.id === selectedEl.id ? { ...el, rotation: ((el.rotation || 0) + 45) % 360 } : el
+                  )
+                )
+              }
+              className="px-2 py-1 rounded bg-white border border-slate-300 inline-flex items-center gap-1 font-semibold"
+            >
+              <RotateCw className="w-3.5 h-3.5" /> Rotar 45°
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                pushElements(
+                  data.planElements.map((el) =>
+                    el.id === selectedEl.id ? { ...el, scale: Math.min(2, +((el.scale || 1) + 0.15).toFixed(2)) } : el
+                  )
+                )
+              }
+              className="px-2 py-1 rounded bg-white border border-slate-300 font-bold"
+            >
+              A+
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                pushElements(
+                  data.planElements.map((el) =>
+                    el.id === selectedEl.id ? { ...el, scale: Math.max(0.5, +((el.scale || 1) - 0.15).toFixed(2)) } : el
+                  )
+                )
+              }
+              className="px-2 py-1 rounded bg-white border border-slate-300 font-bold"
+            >
+              A-
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                pushElements(data.planElements.filter((el) => el.id !== selectedEl.id));
+                setSelectedElId(null);
+              }}
+              className="px-2 py-1 rounded bg-red-600 text-white inline-flex items-center gap-1 font-bold"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Eliminar
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

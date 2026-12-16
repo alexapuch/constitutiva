@@ -1,0 +1,925 @@
+import React, { useState } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Building2,
+  MapPin,
+  Sparkles,
+  Users,
+  Layers,
+  HeartPulse,
+  ShieldAlert,
+  Camera,
+  FolderArchive,
+  CheckCircle2,
+  AlertTriangle,
+  CopyPlus,
+  Download,
+  Eye,
+  Plus,
+  Trash2
+} from 'lucide-react';
+import Swal from 'sweetalert2';
+import {
+  BANK_PROFILES,
+  BankInstitutionId,
+  BankMunicipalityId,
+  BankPIPCData,
+  MUNICIPALITY_PROFILES,
+  duplicateBankPIPCForNewYear,
+  validateBankPIPCData
+} from '../../utils/pipcBankTypes';
+import {
+  discoverSurroundingRisksForCoords,
+  generateCroquis250mDataUrl
+} from '../../utils/generateCroquis250mImage';
+import PIPCBotiquinesPanel from './PIPCBotiquinesPanel';
+import BankAccessibilityEditor from './BankAccessibilityEditor';
+import BankPlanEditor from './BankPlanEditor';
+import BankImagePasteGrid from './BankImagePasteGrid';
+import BankDocumentsUploader from './BankDocumentsUploader';
+
+interface BankPIPCModalSectionProps {
+  data: BankPIPCData;
+  onChange: (next: BankPIPCData) => void;
+  mapsApiKey: string;
+  onCompressFile: (file: File) => Promise<string>;
+  onPreviewPDF: () => void;
+  onDownloadPDF: () => void;
+  generating: boolean;
+}
+
+export default function BankPIPCModalSection({
+  data,
+  onChange,
+  mapsApiKey,
+  onCompressFile,
+  onPreviewPDF,
+  onDownloadPDF,
+  generating
+}: BankPIPCModalSectionProps) {
+  const [openSec, setOpenSec] = useState<number>(1);
+  const [busyGeo, setBusyGeo] = useState(false);
+
+  const patch = (p: Partial<BankPIPCData>) => onChange({ ...data, ...p });
+  const toggleSec = (n: number) => setOpenSec((cur) => (cur === n ? 0 : n));
+  const profile = BANK_PROFILES[data.bankId];
+  const issues = validateBankPIPCData(data);
+  const errorCount = issues.filter((i) => i.severity === 'error').length;
+
+  const parseAndApplyCoords = (raw: string) => {
+    const m = raw.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+    if (!m) {
+      patch({ coordsInput: raw });
+      return;
+    }
+    const lat = parseFloat(m[1]);
+    const lng = parseFloat(m[2]);
+    patch({ coordsInput: raw, lat, lng, sateliteCenterLat: lat, sateliteCenterLng: lng });
+  };
+
+  const handleFetchFromCoords = async () => {
+    if (!mapsApiKey || isNaN(data.lat) || isNaN(data.lng)) {
+      Swal.fire('Coordenadas requeridas', 'Ingresa coordenadas válidas primero.', 'warning');
+      return;
+    }
+    setBusyGeo(true);
+    try {
+      const risks = await discoverSurroundingRisksForCoords(data.lat, data.lng, mapsApiKey);
+      const six = risks.slice(0, 6).map((r) => ({
+        name: r.name,
+        category: (r as { riskType?: string; type?: string; types?: string[] }).riskType || (r as { type?: string }).type || (r.types && r.types[0]) || 'Comercio / Servicio'
+      }));
+      const croqUrl = await generateCroquis250mDataUrl({
+        lat: data.lat,
+        lng: data.lng,
+        places: risks,
+        mapsApiKey
+      });
+      // Detectar posible sucursal Banamex cercana para sede alterna (Pág. 126)
+      const altMatch = risks.find(
+        (r) => /banamex|citibanamex/i.test(r.name) && parseInt(String(r.distance || '0'), 10) > 150
+      );
+      patch({
+        surroundingRisks: risks,
+        nearbySixPlaces: six,
+        croquis200mDataUrl: croqUrl || data.croquis200mDataUrl,
+        alternateBranchName: altMatch ? altMatch.name : data.alternateBranchName,
+        alternateBranchDistance: altMatch ? `${altMatch.distance} m` : data.alternateBranchDistance
+      });
+    } finally {
+      setBusyGeo(false);
+    }
+  };
+
+  const handleDuplicateYear = async () => {
+    const nextYear = String((parseInt(data.ejercicio, 10) || 2026) + 1);
+    const res = await Swal.fire({
+      title: `¿Duplicar sucursal para ${nextYear}?`,
+      text: 'Se conservarán datos, planos y personal, y se marcarán los documentos con vigencia para revisión.',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonText: `Sí, preparar ${nextYear}`,
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#0f294a'
+    });
+    if (res.isConfirmed) {
+      onChange(duplicateBankPIPCForNewYear(data, nextYear));
+    }
+  };
+
+  const SecHeader = ({
+    num,
+    title,
+    icon: Icon,
+    badge
+  }: {
+    num: number;
+    title: string;
+    icon: any;
+    badge?: string;
+  }) => (
+    <button
+      type="button"
+      onClick={() => toggleSec(num)}
+      className="w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-gray-800/80 hover:bg-slate-100 dark:hover:bg-gray-800 text-left transition-colors"
+    >
+      <div className="flex items-center gap-2.5">
+        <span className="w-6 h-6 rounded-full bg-[#0f294a] text-white text-xs font-extrabold flex items-center justify-center">
+          {num}
+        </span>
+        <Icon className="w-4 h-4 text-[#0f294a] dark:text-blue-300" />
+        <span className="text-xs sm:text-sm font-extrabold text-[#0f294a] dark:text-blue-100">
+          {title}
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        {badge && (
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+            {badge}
+          </span>
+        )}
+        {openSec === num ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+      </div>
+    </button>
+  );
+
+  return (
+    <div className="space-y-3">
+      {/* Selector de institución bancaria y perfil municipal */}
+      <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+        <div>
+          <label className="block text-[11px] font-bold text-[#0f294a] dark:text-blue-200 mb-1">
+            Institución bancaria
+          </label>
+          <select
+            value={data.bankId}
+            onChange={(e) => {
+              const id = e.target.value as BankInstitutionId;
+              if (BANK_PROFILES[id]?.available) patch({ bankId: id });
+            }}
+            className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white dark:bg-gray-900 text-xs font-bold"
+          >
+            {Object.values(BANK_PROFILES).map((b) => (
+              <option key={b.id} value={b.id} disabled={!b.available}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-[11px] font-bold text-[#0f294a] dark:text-blue-200 mb-1">
+            Perfil municipal
+          </label>
+          <select
+            value={data.municipalityId}
+            onChange={(e) => {
+              const id = e.target.value as BankMunicipalityId;
+              if (MUNICIPALITY_PROFILES[id]?.available) patch({ municipalityId: id });
+            }}
+            className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white dark:bg-gray-900 text-xs font-bold"
+          >
+            {Object.values(MUNICIPALITY_PROFILES).map((m) => (
+              <option key={m.id} value={m.id} disabled={!m.available}>
+                {m.name} ({m.state})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleDuplicateYear}
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-blue-300 text-[#0f294a] dark:text-blue-200 text-xs font-bold hover:bg-blue-100"
+        >
+          <CopyPlus className="w-3.5 h-3.5" /> Duplicar para nuevo ejercicio
+        </button>
+      </div>
+
+      {/* 1. Datos generales */}
+      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={1} title="Datos generales" icon={Building2} badge={`SIRH ${data.sirh || '—'}`} />
+        {openSec === 1 && (
+          <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-bold mb-1">Nombre de la sucursal *</label>
+                <input
+                  type="text"
+                  value={data.sucursal}
+                  onChange={(e) => patch({ sucursal: e.target.value.toUpperCase() })}
+                  placeholder="Ej. PASEO DE MONTEJO"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">SIRH *</label>
+                <input
+                  type="text"
+                  value={data.sirh}
+                  onChange={(e) => patch({ sirh: e.target.value.toUpperCase() })}
+                  placeholder="Ej. 0412"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Ejercicio *</label>
+                <input
+                  type="text"
+                  value={data.ejercicio}
+                  onChange={(e) => patch({ ejercicio: e.target.value })}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-gray-800 text-xs">
+              <strong>Nombre comercial automático:</strong>{' '}
+              <span className="text-[#0f294a] dark:text-blue-300 font-bold">
+                {profile.commercialNameFormat(data.sucursal, data.sirh)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-bold mb-1">Domicilio completo *</label>
+                <input
+                  type="text"
+                  value={data.domicilio}
+                  onChange={(e) => patch({ domicilio: e.target.value })}
+                  placeholder="Calle, número, cruzamientos, colonia, C.P."
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Fecha de elaboración</label>
+                <input
+                  type="text"
+                  value={data.fechaElaboracion}
+                  onChange={(e) => patch({ fechaElaboracion: e.target.value })}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Propietario del inmueble</label>
+                <input
+                  type="text"
+                  value={data.propietario}
+                  onChange={(e) => patch({ propietario: e.target.value })}
+                  placeholder="Ej. Banco Nacional de México, S.A."
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Representante legal</label>
+                <input
+                  type="text"
+                  value={data.representanteLegal}
+                  onChange={(e) => patch({ representanteLegal: e.target.value })}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Teléfono institucional</label>
+                <input
+                  type="text"
+                  value={data.telefonoInstitucional}
+                  onChange={(e) => patch({ telefonoInstitucional: e.target.value })}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 text-xs"
+                />
+              </div>
+            </div>
+
+            <details className="p-2.5 rounded-lg bg-slate-50 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 text-xs">
+              <summary className="font-bold cursor-pointer">
+                Información corporativa precargada Banamex y áreas base ({data.areas.filter((a) => a.active).length} activas)
+              </summary>
+              <div className="mt-2 space-y-2 text-[11px] text-slate-600 dark:text-gray-300">
+                <p><strong>Razón social:</strong> {data.razonSocial}</p>
+                <p><strong>Giro:</strong> {data.giro} | <strong>Horario:</strong> {data.horario}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                  {data.areas.map((area) => (
+                    <label key={area.id} className="flex items-start gap-2 p-1.5 bg-white dark:bg-gray-900 rounded border border-slate-200 dark:border-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={area.active}
+                        onChange={(e) =>
+                          patch({
+                            areas: data.areas.map((a) =>
+                              a.id === area.id ? { ...a, active: e.target.checked } : a
+                            )
+                          })
+                        }
+                      />
+                      <span><strong>{area.name}:</strong> {area.description}</span>
+                    </label>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={data.areasAdicionales}
+                  onChange={(e) => patch({ areasAdicionales: e.target.value })}
+                  placeholder="Áreas adicionales o particularidades (Pág. 9)..."
+                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 bg-white dark:bg-gray-900 text-xs"
+                />
+              </div>
+            </details>
+          </div>
+        )}
+      </div>
+
+      {/* 2. Características del inmueble */}
+      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={2} title="Características del inmueble" icon={Building2} />
+        {openSec === 2 && (
+          <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Capacidad máxima</label>
+                <input type="number" value={data.capacidadMaxima} onChange={(e) => patch({ capacidadMaxima: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Capacidad habitual</label>
+                <input type="number" value={data.capacidadHabitual} onChange={(e) => patch({ capacidadHabitual: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Población fija</label>
+                <input type="number" value={data.poblacionFija} onChange={(e) => patch({ poblacionFija: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Población flotante</label>
+                <input type="number" value={data.poblacionFlotante} onChange={(e) => patch({ poblacionFlotante: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Superficie total (m²) *</label>
+                <input type="number" value={data.superficieTotal} onChange={(e) => patch({ superficieTotal: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Sup. construida (m²) *</label>
+                <input type="number" value={data.superficieConstruida} onChange={(e) => patch({ superficieConstruida: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Niveles</label>
+                <input type="text" value={data.numNiveles} onChange={(e) => patch({ numNiveles: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Número de salidas</label>
+                <input type="number" value={data.numSalidas} onChange={(e) => patch({ numSalidas: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Salidas al exterior (Pág. 12)</label>
+                <textarea rows={2} value={data.salidasDescripcion} onChange={(e) => patch({ salidasDescripcion: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Escaleras interiores y exteriores (Pág. 12 y 16)</label>
+                <textarea rows={2} value={data.escalerasDescripcion} onChange={(e) => patch({ escalerasDescripcion: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Alarmas Pág. 12 (precargado)</label>
+                <textarea rows={2} value={data.alarmasP12} onChange={(e) => patch({ alarmasP12: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Alarmas Pág. 16 (precargado)</label>
+                <textarea rows={2} value={data.alarmasP16} onChange={(e) => patch({ alarmasP16: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs" />
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 3. Google Maps y riesgos circundantes */}
+      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={3} title="Google Maps y riesgos circundantes" icon={MapPin} badge={`${data.nearbySixPlaces.length} lugares`} />
+        {openSec === 3 && (
+          <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
+            <div className="flex flex-col sm:flex-row gap-2 items-end">
+              <div className="flex-1">
+                <label className="block text-[11px] font-bold mb-1">Coordenadas (Lat, Lng)</label>
+                <input
+                  type="text"
+                  value={data.coordsInput || `${data.lat}, ${data.lng}`}
+                  onChange={(e) => parseAndApplyCoords(e.target.value)}
+                  placeholder="20.96737, -89.592586"
+                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={busyGeo || !mapsApiKey}
+                onClick={handleFetchFromCoords}
+                className="px-3.5 py-1.5 rounded-lg bg-[#0f294a] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-40"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{busyGeo ? 'Consultando Maps...' : 'Obtener 6 lugares + Riesgos 250 m + Sede alterna'}</span>
+              </button>
+            </div>
+
+            {data.nearbySixPlaces.length > 0 && (
+              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-gray-800 border border-slate-200 text-xs space-y-1">
+                <div className="font-bold">6 establecimientos cercanos (Pág. 16, nombre y categoría):</div>
+                {data.nearbySixPlaces.map((pl, idx) => (
+                  <div key={idx} className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={pl.name}
+                      onChange={(e) =>
+                        patch({
+                          nearbySixPlaces: data.nearbySixPlaces.map((x, i) =>
+                            i === idx ? { ...x, name: e.target.value } : x
+                          )
+                        })
+                      }
+                      className="px-2 py-1 rounded border border-slate-200 bg-white dark:bg-gray-900 text-[11px]"
+                    />
+                    <input
+                      type="text"
+                      value={pl.category}
+                      onChange={(e) =>
+                        patch({
+                          nearbySixPlaces: data.nearbySixPlaces.map((x, i) =>
+                            i === idx ? { ...x, category: e.target.value } : x
+                          )
+                        })
+                      }
+                      className="px-2 py-1 rounded border border-slate-200 bg-white dark:bg-gray-900 text-[11px]"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Sede alterna Banamex cercana (Pág. 126)</label>
+                <input
+                  type="text"
+                  value={data.alternateBranchName}
+                  onChange={(e) => patch({ alternateBranchName: e.target.value })}
+                  placeholder="Ej. BANAMEX SUC. CENTRO MÉRIDA (sujeta a autorización)"
+                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Distancia / autorización</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={data.alternateBranchDistance}
+                    onChange={(e) => patch({ alternateBranchDistance: e.target.value })}
+                    placeholder="Ej. 1.4 km"
+                    className="w-28 px-2.5 py-1.5 rounded border border-slate-200 text-xs"
+                  />
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={data.alternateBranchAuthorized}
+                      onChange={(e) => patch({ alternateBranchAuthorized: e.target.checked })}
+                    />
+                    Autorizada institucionalmente
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 4. Accesibilidad y fotografías exteriores */}
+      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={4} title="Accesibilidad y fotografías exteriores (Pág. 10, 14, 15)" icon={Camera} />
+        {openSec === 4 && (
+          <div className="p-4 space-y-4 border-t border-slate-200 dark:border-gray-700">
+            <BankAccessibilityEditor
+              data={data}
+              onChange={patch}
+              mapsApiKey={mapsApiKey}
+              onCompressFile={onCompressFile}
+            />
+            <BankImagePasteGrid
+              title="Evidencia general del establecimiento (Pág. 10)"
+              subtitle="Fotografía general del inmueble y áreas representativas."
+              images={data.generalEvidenceImages}
+              onChange={(imgs) => patch({ generalEvidenceImages: imgs })}
+              onCompressFile={onCompressFile}
+              showAreaFields
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 5. Personal y brigadas */}
+      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={5} title="Personal y brigadas (Pág. 24, 36, 126)" icon={Users} badge={`${data.personnel.length} personas`} />
+        {openSec === 5 && (
+          <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-3 text-xs">
+                <label className="flex items-center gap-1.5 font-bold">
+                  <input
+                    type="radio"
+                    checked={data.brigadeMode === 'multifuncional'}
+                    onChange={() => patch({ brigadeMode: 'multifuncional' })}
+                  />
+                  Brigada multifuncional
+                </label>
+                <label className="flex items-center gap-1.5 font-bold">
+                  <input
+                    type="radio"
+                    checked={data.brigadeMode === 'independientes'}
+                    onChange={() => patch({ brigadeMode: 'independientes' })}
+                  />
+                  Brigadas independientes
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  patch({
+                    personnel: [
+                      ...data.personnel,
+                      {
+                        id: `pers-${Date.now()}`,
+                        name: '',
+                        puesto: 'EJECUTIVO',
+                        brigadeRole: data.brigadeMode === 'multifuncional' ? 'multifuncional' : 'evacuacion',
+                        officePhone: data.telefonoInstitucional,
+                        authorizedPhone: data.telefonoInstitucional
+                      }
+                    ]
+                  })
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0f294a] text-white text-xs font-bold"
+              >
+                <Plus className="w-3.5 h-3.5" /> Agregar integrante
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {data.personnel.map((person) => (
+                <div key={person.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 rounded border border-slate-200 dark:border-gray-700 text-xs">
+                  <input
+                    type="text"
+                    value={person.name}
+                    onChange={(e) =>
+                      patch({
+                        personnel: data.personnel.map((p) =>
+                          p.id === person.id ? { ...p, name: e.target.value } : p
+                        )
+                      })
+                    }
+                    placeholder="Nombre completo"
+                    className="sm:col-span-4 px-2 py-1 rounded border border-slate-200"
+                  />
+                  <input
+                    type="text"
+                    value={person.puesto}
+                    onChange={(e) =>
+                      patch({
+                        personnel: data.personnel.map((p) =>
+                          p.id === person.id ? { ...p, puesto: e.target.value } : p
+                        )
+                      })
+                    }
+                    placeholder="Puesto"
+                    className="sm:col-span-3 px-2 py-1 rounded border border-slate-200"
+                  />
+                  <select
+                    value={person.brigadeRole}
+                    onChange={(e) =>
+                      patch({
+                        personnel: data.personnel.map((p) =>
+                          p.id === person.id ? { ...p, brigadeRole: e.target.value as any } : p
+                        )
+                      })
+                    }
+                    className="sm:col-span-2 px-2 py-1 rounded border border-slate-200"
+                  >
+                    <option value="titular">Titular / Jefe</option>
+                    <option value="suplente">Suplencia</option>
+                    <option value="multifuncional">Multifuncional</option>
+                    <option value="evacuacion">Evacuación</option>
+                    <option value="primeros_auxilios">Primeros auxilios</option>
+                    <option value="incendios">Combate incendios</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={person.authorizedPhone}
+                    onChange={(e) =>
+                      patch({
+                        personnel: data.personnel.map((p) =>
+                          p.id === person.id ? { ...p, authorizedPhone: e.target.value } : p
+                        )
+                      })
+                    }
+                    placeholder="Tel. autorizado"
+                    className="sm:col-span-2 px-2 py-1 rounded border border-slate-200"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => patch({ personnel: data.personnel.filter((p) => p.id !== person.id) })}
+                    className="sm:col-span-1 text-red-600 p-1 justify-self-center"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 6. Editor de planos y croquis */}
+      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={6} title="Editor de planos y croquis por capas (Pág. 16, 17, 60, 66, 71, 74, 78, 79)" icon={Layers} />
+        {openSec === 6 && (
+          <div className="p-4 border-t border-slate-200 dark:border-gray-700">
+            <BankPlanEditor data={data} onChange={patch} onCompressFile={onCompressFile} />
+          </div>
+        )}
+      </div>
+
+      {/* 7. Inventarios y botiquines */}
+      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={7} title="Inventarios, extintores, detectores y botiquines (Pág. 37, 65, 72–79, 83)" icon={HeartPulse} />
+        {openSec === 7 && (
+          <div className="p-4 space-y-5 border-t border-slate-200 dark:border-gray-700">
+            <PIPCBotiquinesPanel
+              data={data.botiquines}
+              onChange={(nextBot) => patch({ botiquines: nextBot })}
+              onSyncFromInventory={() => {}}
+              onCompressImageFile={onCompressFile}
+            />
+
+            <BankImagePasteGrid
+              title="Instructivos de emergencia (Pág. 65)"
+              subtitle="Pega fotografías legibles de los instructivos de emergencia colocados."
+              images={data.instructivosImages}
+              onChange={(imgs) => patch({ instructivosImages: imgs })}
+              onCompressFile={onCompressFile}
+            />
+
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold">Extintores (Pág. 72–73)</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    patch({
+                      extinguishers: [
+                        ...data.extinguishers,
+                        {
+                          id: `ext-${Date.now()}`,
+                          code: `EXT-${data.extinguishers.length + 1}`,
+                          area: '',
+                          provider: '',
+                          agentType: 'PQS ABC',
+                          capacityKg: '4.5',
+                          rechargeDate: '',
+                          hydrostaticDate: '',
+                          status: 'Vigente / Bueno'
+                        }
+                      ]
+                    })
+                  }
+                  className="px-2.5 py-1 rounded bg-[#0f294a] text-white text-xs font-bold inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Agregar extintor
+                </button>
+              </div>
+              {data.extinguishers.map((ext) => (
+                <div key={ext.id} className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs">
+                  <input value={ext.code} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, code: e.target.value } : x) })} placeholder="ID" className="px-2 py-1 rounded border border-slate-200" />
+                  <input value={ext.area} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, area: e.target.value } : x) })} placeholder="Área" className="px-2 py-1 rounded border border-slate-200" />
+                  <input value={ext.agentType} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, agentType: e.target.value } : x) })} placeholder="Tipo (PQS/CO2)" className="px-2 py-1 rounded border border-slate-200" />
+                  <input value={ext.capacityKg} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, capacityKg: e.target.value } : x) })} placeholder="kg" className="px-2 py-1 rounded border border-slate-200" />
+                  <input value={ext.rechargeDate} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, rechargeDate: e.target.value } : x) })} placeholder="Fecha recarga" className="px-2 py-1 rounded border border-slate-200" />
+                  <button type="button" onClick={() => patch({ extinguishers: data.extinguishers.filter((x) => x.id !== ext.id) })} className="text-red-600 text-xs font-bold">Eliminar</button>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200">
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Punto de reunión — Ubicación (Pág. 78)</label>
+                <input value={data.meetingPointLocation} onChange={(e) => patch({ meetingPointLocation: e.target.value })} placeholder="Ej. Estacionamiento exterior" className="w-full px-2 py-1 rounded border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Equipo de identificación — Ubicación (Pág. 83)</label>
+                <input value={data.idEquipmentLocation} onChange={(e) => patch({ idEquipmentLocation: e.target.value })} placeholder="Ej. Oficina de gerencia" className="w-full px-2 py-1 rounded border border-slate-200 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Detectores de humo (cantidad)</label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    patch({
+                      smokeDetectors: [
+                        ...data.smokeDetectors,
+                        { id: `det-${Date.now()}`, area: 'Sala de espera', detectorType: 'Óptico', installOrCheckDate: data.fechaElaboracion, status: 'Operativo' }
+                      ]
+                    })
+                  }
+                  className="px-2.5 py-1 rounded bg-[#0f294a] text-white text-xs font-bold"
+                >
+                  + Detector ({data.smokeDetectors.length})
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 8. Matrices de riesgos */}
+      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={8} title="Matrices de riesgos y riesgo de incendio (Pág. 45–55, 60)" icon={ShieldAlert} />
+        {openSec === 8 && (
+          <div className="p-4 space-y-4 border-t border-slate-200 dark:border-gray-700">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <h5 className="text-xs font-bold text-[#0f294a]">Fenómenos naturales (Pág. 45 — precargado Mérida)</h5>
+                {data.naturalMatrices.map((row) => (
+                  <div key={row.id} className="flex items-center justify-between gap-2 text-xs p-1.5 rounded bg-slate-50 dark:bg-gray-800">
+                    <span className="truncate">{row.phenomenon}</span>
+                    <select
+                      value={row.selectedValue}
+                      onChange={(e) =>
+                        patch({
+                          naturalMatrices: data.naturalMatrices.map((r) =>
+                            r.id === row.id ? { ...r, selectedValue: e.target.value, verifiedByInspector: true } : r
+                          )
+                        })
+                      }
+                      className="px-2 py-0.5 rounded border border-slate-200 bg-white dark:bg-gray-900 font-bold"
+                    >
+                      {['Muy bajo', 'Bajo', 'Moderado', 'Alto', 'Muy alto'].map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-1.5">
+                <h5 className="text-xs font-bold text-[#0f294a]">Fenómenos antropogénicos (Pág. 46 — precargado)</h5>
+                {data.anthropogenicMatrices.map((row) => (
+                  <div key={row.id} className="flex items-center justify-between gap-2 text-xs p-1.5 rounded bg-slate-50 dark:bg-gray-800">
+                    <span className="truncate">{row.phenomenon}</span>
+                    <select
+                      value={row.selectedValue}
+                      onChange={(e) =>
+                        patch({
+                          anthropogenicMatrices: data.anthropogenicMatrices.map((r) =>
+                            r.id === row.id ? { ...r, selectedValue: e.target.value, verifiedByInspector: true } : r
+                          )
+                        })
+                      }
+                      className="px-2 py-0.5 rounded border border-slate-200 bg-white dark:bg-gray-900 font-bold"
+                    >
+                      <option value="Sí">Sí</option>
+                      <option value="No">No</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 p-3 rounded-lg bg-slate-50 dark:bg-gray-800 text-xs">
+              <div><label className="block text-[10px] font-bold">Gases (L)</label><input value={data.fireGasLiters} onChange={(e) => patch({ fireGasLiters: e.target.value })} className="w-full px-2 py-1 rounded border" /></div>
+              <div><label className="block text-[10px] font-bold">Líq. infl. (L)</label><input value={data.fireFlammableLiqLiters} onChange={(e) => patch({ fireFlammableLiqLiters: e.target.value })} className="w-full px-2 py-1 rounded border" /></div>
+              <div><label className="block text-[10px] font-bold">Líq. comb. (L)</label><input value={data.fireCombustibleLiqLiters} onChange={(e) => patch({ fireCombustibleLiqLiters: e.target.value })} className="w-full px-2 py-1 rounded border" /></div>
+              <div><label className="block text-[10px] font-bold">Sólidos (kg)</label><input value={data.fireSolidsKg} onChange={(e) => patch({ fireSolidsKg: e.target.value })} className="w-full px-2 py-1 rounded border" /></div>
+              <div><label className="block text-[10px] font-bold">Pirofóricos (kg)</label><input value={data.firePyrophoricKg} onChange={(e) => patch({ firePyrophoricKg: e.target.value })} className="w-full px-2 py-1 rounded border" /></div>
+              <div>
+                <label className="block text-[10px] font-bold">Grado (NOM-002)</label>
+                <select value={data.fireRiskGrade} onChange={(e) => patch({ fireRiskGrade: e.target.value as any })} className="w-full px-2 py-1 rounded border font-bold">
+                  <option value="Ordinario">Ordinario</option>
+                  <option value="Alto">Alto</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 9. Evidencias fotográficas */}
+      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={9} title="Evidencias fotográficas directas (Pág. 38 y Pág. 96)" icon={Camera} badge={`${data.pastedEvidenceP38.length} pág. 38`} />
+        {openSec === 9 && (
+          <div className="p-4 space-y-4 border-t border-slate-200 dark:border-gray-700">
+            <BankImagePasteGrid
+              title="Pegado directo de evidencias de señaléticas y equipos (Pág. 38)"
+              subtitle="Pega tus láminas completas con Ctrl+V / Cmd+V. Se insertarán tal cual en la página 38 sin alterar su diseño."
+              images={data.pastedEvidenceP38}
+              onChange={(imgs) => patch({ pastedEvidenceP38: imgs })}
+              onCompressFile={onCompressFile}
+            />
+            <BankImagePasteGrid
+              title="Evidencias de simulacro interno (Pág. 96)"
+              subtitle="Fotografías del simulacro interno realizado en la sucursal."
+              images={data.internalDrillPhotos}
+              onChange={(imgs) => patch({ internalDrillPhotos: imgs })}
+              onCompressFile={onCompressFile}
+              showAreaFields
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 10. Documentos y anexos */}
+      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader num={10} title="Documentos y anexos (PDF / ZIP)" icon={FolderArchive} badge={`${data.documents.length} archivos`} />
+        {openSec === 10 && (
+          <div className="p-4 border-t border-slate-200 dark:border-gray-700">
+            <BankDocumentsUploader
+              documents={data.documents}
+              onChange={(docs) => patch({ documents: docs })}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 11. Revisión y generación */}
+      <div className="border border-slate-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+        <SecHeader
+          num={11}
+          title="Revisión y generación del PIPC Bancario"
+          icon={CheckCircle2}
+          badge={errorCount > 0 ? `${errorCount} obligatorios` : `${issues.length} avisos`}
+        />
+        {openSec === 11 && (
+          <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
+            {issues.length === 0 ? (
+              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4" /> Todas las validaciones principales están completas.
+              </div>
+            ) : (
+              <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                {issues.map((iss, idx) => (
+                  <div
+                    key={idx}
+                    className={`p-2 rounded-lg text-xs flex items-start gap-2 border ${
+                      iss.severity === 'error'
+                        ? 'bg-red-50 border-red-200 text-red-800'
+                        : 'bg-amber-50 border-amber-200 text-amber-800'
+                    }`}
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>{iss.section}:</strong> {iss.message}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={generating}
+                onClick={onPreviewPDF}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0f294a] text-xs font-bold disabled:opacity-40"
+              >
+                <Eye className="w-4 h-4" /> Vista Previa PIPC Bancario
+              </button>
+              <button
+                type="button"
+                disabled={generating}
+                onClick={onDownloadPDF}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#0f294a] hover:bg-[#1a3d6b] text-white text-xs font-bold shadow disabled:opacity-40"
+              >
+                <Download className="w-4 h-4" /> Descargar PIPC Banamex PDF
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
