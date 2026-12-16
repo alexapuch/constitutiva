@@ -79,25 +79,36 @@ export default function BankPIPCModalSection({
   const issues = validateBankPIPCData(data);
   const errorCount = issues.filter((i) => i.severity === 'error').length;
 
-  const parseAndApplyCoords = (raw: string) => {
-    const m = raw.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
-    if (!m) {
-      patch({ coordsInput: raw });
-      return;
-    }
+  const parseCoordsOnly = (raw: string): { lat: number; lng: number } | null => {
+    const m = String(raw || '').match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+    if (!m) return null;
     const lat = parseFloat(m[1]);
     const lng = parseFloat(m[2]);
-    patch({ coordsInput: raw, lat, lng, sateliteCenterLat: lat, sateliteCenterLng: lng });
+    if (isNaN(lat) || isNaN(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+    return { lat, lng };
   };
 
   const handleFetchFromCoords = async () => {
-    if (!mapsApiKey || isNaN(data.lat) || isNaN(data.lng)) {
-      Swal.fire('Coordenadas requeridas', 'Ingresa coordenadas válidas primero.', 'warning');
+    const parsed = parseCoordsOnly(data.coordsInput);
+    if (!parsed) {
+      Swal.fire(
+        'Coordenadas inválidas',
+        'Escribe o pega coordenadas válidas en formato Latitud, Longitud (ej. 20.96737, -89.592586).',
+        'warning'
+      );
       return;
     }
+    if (!mapsApiKey) {
+      Swal.fire('Sin clave de Maps', 'No se encontró la clave de Google Maps.', 'warning');
+      return;
+    }
+    const { lat, lng } = parsed;
+    const coordsChanged =
+      Math.abs(lat - (data.lat || 0)) > 0.00001 || Math.abs(lng - (data.lng || 0)) > 0.00001;
+
     setBusyGeo(true);
     try {
-      const risks = await discoverSurroundingRisksForCoords(data.lat, data.lng, mapsApiKey);
+      const risks = await discoverSurroundingRisksForCoords(lat, lng, mapsApiKey);
       const six = risks.slice(0, 6).map((r) => ({
         name: r.name,
         category: translatePlaceToSpanishCategory(
@@ -107,8 +118,8 @@ export default function BankPIPCModalSection({
         )
       }));
       const croqUrl = await generateCroquis250mDataUrl({
-        lat: data.lat,
-        lng: data.lng,
+        lat,
+        lng,
         places: risks,
         mapsApiKey
       });
@@ -117,11 +128,23 @@ export default function BankPIPCModalSection({
         (r) => /banamex|citibanamex/i.test(r.name) && parseInt(String(r.distance || '0'), 10) > 150
       );
       patch({
+        lat,
+        lng,
+        sateliteCenterLat: lat,
+        sateliteCenterLng: lng,
+        ...(coordsChanged
+          ? {
+              sateliteMapDataUrl: undefined,
+              accessibilitySateliteExportUrl: undefined,
+              facadePhotoDataUrl: undefined,
+              surroundingsPhotoDataUrl: undefined
+            }
+          : {}),
         surroundingRisks: risks,
         nearbySixPlaces: six,
-        croquis200mDataUrl: croqUrl || data.croquis200mDataUrl,
-        alternateBranchName: altMatch ? altMatch.name : data.alternateBranchName,
-        alternateBranchDistance: altMatch ? `${altMatch.distance} m` : data.alternateBranchDistance
+        croquis200mDataUrl: croqUrl || (coordsChanged ? undefined : data.croquis200mDataUrl),
+        alternateBranchName: altMatch ? altMatch.name : coordsChanged ? '' : data.alternateBranchName,
+        alternateBranchDistance: altMatch ? `${altMatch.distance} m` : coordsChanged ? '' : data.alternateBranchDistance
       });
     } finally {
       setBusyGeo(false);
@@ -463,25 +486,53 @@ export default function BankPIPCModalSection({
         <SecHeader num={3} title="Google Maps y riesgos circundantes" icon={MapPin} badge={`${data.nearbySixPlaces.length} lugares`} />
         {activeSec === 3 && (
           <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
-            <div className="flex flex-col sm:flex-row gap-2 items-end">
+            <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-end">
               <div className="flex-1">
-                <label className="block text-[11px] font-bold mb-1">Coordenadas (Lat, Lng)</label>
-                <input
-                  type="text"
-                  value={data.coordsInput || `${data.lat}, ${data.lng}`}
-                  onChange={(e) => parseAndApplyCoords(e.target.value)}
-                  placeholder="20.96737, -89.592586"
-                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs"
-                />
+                <label className="block text-[11px] font-bold mb-1">
+                  Coordenadas (Lat, Lng)
+                  {(() => {
+                    const p = parseCoordsOnly(data.coordsInput);
+                    if (
+                      p &&
+                      (Math.abs(p.lat - data.lat) > 0.00001 || Math.abs(p.lng - data.lng) > 0.00001)
+                    ) {
+                      return (
+                        <span className="ml-2 text-[10px] font-bold text-amber-600">
+                          Ubicación sin confirmar — presiona Consultar Maps para actualizar
+                        </span>
+                      );
+                    }
+                    return null;
+                  })()}
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={data.coordsInput ?? ''}
+                    onChange={(e) => patch({ coordsInput: e.target.value })}
+                    placeholder="20.96737, -89.592586"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
+                  />
+                  {data.coordsInput && (
+                    <button
+                      type="button"
+                      onClick={() => patch({ coordsInput: '' })}
+                      className="shrink-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold touch-manipulation"
+                      title="Limpiar coordenadas"
+                    >
+                      Limpiar
+                    </button>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
                 disabled={busyGeo || !mapsApiKey}
                 onClick={handleFetchFromCoords}
-                className="px-3.5 py-1.5 rounded-lg bg-[#0f294a] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-40"
+                className="px-3.5 py-1.5 rounded-lg bg-[#0f294a] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40 touch-manipulation"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>{busyGeo ? 'Consultando Maps...' : 'Obtener 6 lugares + Riesgos 250 m + Sede alterna'}</span>
+                <span>{busyGeo ? 'Consultando Maps...' : 'Confirmar y consultar Maps'}</span>
               </button>
             </div>
 

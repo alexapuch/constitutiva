@@ -26,13 +26,23 @@ import {
 } from 'lucide-react';
 import {
   BANK_PROFILES,
+  BankInstitutionId,
+  BankMunicipalityId,
   BankPIPCData,
-  MUNICIPALITY_PROFILES,
-  createDefaultBankPIPCData,
-  fetchBankPIPCFromServer,
-  loadBankPIPCFromLocal,
-  saveBankPIPCToLocal
+  MUNICIPALITY_PROFILES
 } from '../../utils/pipcBankTypes';
+import {
+  BankBranchRecord,
+  createNewBankBranch,
+  deleteBranchFromServer,
+  deleteBranchLocal,
+  duplicateBranchRecord,
+  fetchBranchesFromServer,
+  loadBranchesLocal,
+  saveBranchLocal,
+  syncBranchToServer
+} from '../../utils/bankBranchStore';
+import BankBranchesDashboard from './BankBranchesDashboard';
 import {
   BANK_WORKSPACE_BLOCKS,
   BankBlockId,
@@ -137,6 +147,9 @@ export default function BankPIPCModal({
   employees,
   onPreview
 }: BankPIPCModalProps) {
+  const [branches, setBranches] = useState<BankBranchRecord[]>([]);
+  const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
+  const [loadingCloud, setLoadingCloud] = useState<boolean>(false);
   const [bankData, setBankData] = useState<BankPIPCData | null>(null);
   const [mapsApiKey, setMapsApiKey] = useState<string>('');
   const [generating, setGenerating] = useState<boolean>(false);
@@ -152,41 +165,43 @@ export default function BankPIPCModal({
   const [mobileFullscreen, setMobileFullscreen] = useState<boolean>(false);
 
   // Estado real de guardado
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'local_only' | 'error'>('idle');
   const saveTimerRef = useRef<number | null>(null);
-
-  const activeKey = docInfo?.id || 'standalone_banamex';
-  const hasEditedRef = useRef<boolean>(false);
+  const activeBranchIdRef = useRef<string | null>(null);
+  activeBranchIdRef.current = activeBranchId;
 
   useEffect(() => {
     if (!isOpen) {
-      hasEditedRef.current = false;
       setMobileFullscreen(false);
+      setActiveBranchId(null);
+      setBankData(null);
       return;
     }
-    const saved = loadBankPIPCFromLocal(activeKey);
-    setBankData(saved || createDefaultBankPIPCData(docInfo || {}, employees || []));
-    setSaveState('idle');
+    // Siempre iniciar en la pantalla principal "Mis sucursales"
+    setActiveBranchId(null);
+    setBankData(null);
+    const localList = loadBranchesLocal();
+    setBranches(localList);
 
-    const lastStep = loadLastBankStep(activeKey);
-    if (lastStep) {
-      setActiveBlockId(lastStep.blockId);
-      setActiveSubId(lastStep.subId);
-    } else {
-      setActiveBlockId('sucursal');
-      setActiveSubId(1);
-    }
-
-    if (docInfo?.id) {
-      fetchBankPIPCFromServer(docInfo.id).then((cloudBank) => {
-        if (cloudBank && !hasEditedRef.current) {
-          setBankData(cloudBank);
-          saveBankPIPCToLocal(activeKey, cloudBank);
+    setLoadingCloud(true);
+    fetchBranchesFromServer()
+      .then(({ branches: cloudList }) => {
+        if (cloudList.length === 0) return;
+        const mergedMap = new Map<string, BankBranchRecord>();
+        for (const l of localList) mergedMap.set(l.id, l);
+        for (const c of cloudList) {
+          const existing = mergedMap.get(c.id);
+          if (!existing || new Date(c.updatedAt).getTime() >= new Date(existing.updatedAt).getTime()) {
+            mergedMap.set(c.id, c);
+          }
         }
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, activeKey]);
+        const merged = Array.from(mergedMap.values()).sort(
+          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        );
+        setBranches(merged);
+      })
+      .finally(() => setLoadingCloud(false));
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen && !mapsApiKey) {
@@ -206,10 +221,61 @@ export default function BankPIPCModal({
 
   if (!isOpen) return null;
 
+  const openBranchEditor = (branch: BankBranchRecord) => {
+    setActiveBranchId(branch.id);
+    setBankData(branch.data);
+    setSaveState('idle');
+    setMobileScreen('home');
+    const lastStep = loadLastBankStep(branch.id);
+    if (lastStep) {
+      setActiveBlockId(lastStep.blockId);
+      setActiveSubId(lastStep.subId);
+    } else {
+      setActiveBlockId('sucursal');
+      setActiveSubId(1);
+    }
+  };
+
+  const handleCreateBranch = (params: {
+    bankId: BankInstitutionId;
+    municipalityId: BankMunicipalityId;
+    sucursal: string;
+    sirh: string;
+    ejercicio: string;
+  }) => {
+    const rec = createNewBankBranch(params);
+    const nextList = saveBranchLocal(rec);
+    setBranches(nextList);
+    syncBranchToServer(rec);
+    openBranchEditor(rec);
+  };
+
+  const handleDuplicateBranch = (branch: BankBranchRecord, nextEjercicio: string) => {
+    const dup = duplicateBranchRecord(branch, nextEjercicio);
+    const nextList = saveBranchLocal(dup);
+    setBranches(nextList);
+    syncBranchToServer(dup);
+  };
+
+  const handleToggleArchiveBranch = (branch: BankBranchRecord) => {
+    const updated: BankBranchRecord = { ...branch, archived: !branch.archived };
+    const nextList = saveBranchLocal(updated);
+    setBranches(nextList);
+    syncBranchToServer(updated);
+  };
+
+  const handleDeleteBranch = (branch: BankBranchRecord) => {
+    const nextList = deleteBranchLocal(branch.id);
+    setBranches(nextList);
+    deleteBranchFromServer(branch.id);
+  };
+
   const navigateTo = (blockId: BankBlockId, subId: number, openMobileDetail = true) => {
     setActiveBlockId(blockId);
     setActiveSubId(subId);
-    saveLastBankStep(activeKey, blockId, subId);
+    if (activeBranchId) {
+      saveLastBankStep(activeBranchId, blockId, subId);
+    }
     if (openMobileDetail) setMobileScreen('block');
   };
 
@@ -231,15 +297,29 @@ export default function BankPIPCModal({
       : null;
 
   const handleDataChange = (nextBank: BankPIPCData) => {
-    hasEditedRef.current = true;
+    const branchId = activeBranchIdRef.current;
+    if (!branchId) return;
     setBankData(nextBank);
     setSaveState('saving');
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     try {
-      saveBankPIPCToLocal(activeKey, nextBank);
-      saveTimerRef.current = window.setTimeout(() => {
-        setSaveState('saved');
-      }, 350);
+      const existing = branches.find((b) => b.id === branchId);
+      const recordToSave: BankBranchRecord = {
+        id: branchId,
+        commercialName: nextBank.sucursal,
+        progressPercent: 0,
+        archived: existing?.archived || false,
+        updatedAt: new Date().toISOString(),
+        data: nextBank
+      };
+      const updatedList = saveBranchLocal(recordToSave);
+      setBranches(updatedList);
+      const savedRec = updatedList.find((r) => r.id === branchId) || recordToSave;
+
+      saveTimerRef.current = window.setTimeout(async () => {
+        const res = await syncBranchToServer(savedRec);
+        setSaveState(res);
+      }, 900);
     } catch {
       setSaveState('error');
     }
@@ -328,9 +408,25 @@ export default function BankPIPCModal({
           className="px-3 sm:px-5 py-2.5 bg-white dark:bg-gray-950 border-b border-slate-200 dark:border-gray-800 flex items-center justify-between gap-2 shrink-0"
           style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top))' }}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            {/* Botón regresar en móvil cuando está dentro de un bloque */}
-            {mobileScreen === 'block' && !mobileFullscreen && (
+          <div className="flex items-center gap-2 min-w-0">
+            {/* Botón regresar a Mis Sucursales cuando hay sucursal abierta */}
+            {activeBranchId && !mobileFullscreen && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveBranchId(null);
+                  setBankData(null);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-gray-800 text-slate-700 dark:text-gray-200 text-xs font-bold touch-manipulation shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Mis sucursales</span>
+                <span className="sm:hidden">Sucursales</span>
+              </button>
+            )}
+
+            {/* Botón regresar a bloques en móvil */}
+            {activeBranchId && mobileScreen === 'block' && !mobileFullscreen && (
               <button
                 type="button"
                 onClick={() => setMobileScreen('home')}
@@ -341,14 +437,16 @@ export default function BankPIPCModal({
             )}
 
             {/* Toggle sidebar en Desktop */}
-            <button
-              type="button"
-              onClick={() => setShowSidebar((s) => !s)}
-              className="hidden md:inline-flex p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800"
-              title={showSidebar ? 'Ocultar menú lateral' : 'Mostrar menú lateral'}
-            >
-              {showSidebar ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
-            </button>
+            {activeBranchId && (
+              <button
+                type="button"
+                onClick={() => setShowSidebar((s) => !s)}
+                className="hidden md:inline-flex p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800"
+                title={showSidebar ? 'Ocultar menú lateral' : 'Mostrar menú lateral'}
+              >
+                {showSidebar ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
+              </button>
+            )}
 
             <div className="w-8 h-8 rounded-lg bg-[#004650] text-white flex items-center justify-center shrink-0">
               <Landmark className="w-4 h-4" />
@@ -357,45 +455,54 @@ export default function BankPIPCModal({
             <div className="min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
-                  {bankData?.sucursal?.trim()
-                    ? `${bankLabel} · ${bankData.sucursal.toUpperCase()}`
-                    : `PIPC Bancario · ${bankLabel}`}
+                  {activeBranchId && bankData
+                    ? bankData.sucursal?.trim()
+                      ? `${bankLabel} · ${bankData.sucursal.toUpperCase()}`
+                      : `PIPC Bancario · ${bankLabel}`
+                    : 'PIPC Bancarios'}
                 </h2>
-                {bankData?.sirh && (
+                {activeBranchId && bankData?.sirh && (
                   <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded bg-slate-100 dark:bg-gray-800 text-[10px] font-bold text-slate-600 dark:text-gray-300">
                     SIRH {bankData.sirh}
                   </span>
                 )}
               </div>
               <p className="text-[11px] text-slate-500 dark:text-gray-400 truncate">
-                {munLabel} · Ejercicio {bankData?.ejercicio || '2026'}
-                {progress ? ` · Avance ${progress.overallPercent}%` : ''}
+                {activeBranchId && bankData
+                  ? `${munLabel} · Ejercicio ${bankData.ejercicio || '2026'}${progress ? ` · Avance ${progress.overallPercent}%` : ''}`
+                  : `${branches.filter((b) => !b.archived).length} sucursales registradas`}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             {/* Indicador real de guardado */}
-            <span
-              className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium ${
-                saveState === 'saving'
-                  ? 'text-blue-700 bg-blue-50 dark:bg-blue-950/30 dark:text-blue-300'
+            {activeBranchId && (
+              <span
+                className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium ${
+                  saveState === 'saving'
+                    ? 'text-blue-700 bg-blue-50 dark:bg-blue-950/30 dark:text-blue-300'
+                    : saveState === 'error'
+                      ? 'text-red-700 bg-red-50 dark:bg-red-950/30 dark:text-red-300'
+                      : saveState === 'local_only'
+                        ? 'text-amber-700 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300'
+                        : 'text-slate-500 bg-slate-100 dark:bg-gray-800 dark:text-gray-400'
+                }`}
+              >
+                {saveState === 'saving'
+                  ? 'Guardando...'
                   : saveState === 'error'
-                    ? 'text-red-700 bg-red-50 dark:bg-red-950/30 dark:text-red-300'
-                    : 'text-slate-500 bg-slate-100 dark:bg-gray-800 dark:text-gray-400'
-              }`}
-            >
-              {saveState === 'saving'
-                ? 'Guardando...'
-                : saveState === 'error'
-                  ? 'Error de guardado'
-                  : saveState === 'saved'
-                    ? 'Cambios guardados'
-                    : 'Listo'}
-            </span>
+                    ? 'Error de guardado'
+                    : saveState === 'local_only'
+                      ? 'Guardado local'
+                      : saveState === 'saved'
+                        ? 'Cambios guardados'
+                        : 'Listo'}
+              </span>
+            )}
 
             {/* Pantalla completa móvil para planos/mapas */}
-            {mobileScreen === 'block' && (
+            {activeBranchId && mobileScreen === 'block' && (
               <button
                 type="button"
                 onClick={() => setMobileFullscreen((f) => !f)}
@@ -407,14 +514,16 @@ export default function BankPIPCModal({
             )}
 
             {/* Toggle resumen derecho en Desktop */}
-            <button
-              type="button"
-              onClick={() => setShowSummaryPanel((s) => !s)}
-              className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800"
-              title={showSummaryPanel ? 'Ocultar resumen' : 'Mostrar resumen'}
-            >
-              {showSummaryPanel ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
-            </button>
+            {activeBranchId && (
+              <button
+                type="button"
+                onClick={() => setShowSummaryPanel((s) => !s)}
+                className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800"
+                title={showSummaryPanel ? 'Ocultar resumen' : 'Mostrar resumen'}
+              >
+                {showSummaryPanel ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
+              </button>
+            )}
 
             <button
               type="button"
@@ -428,7 +537,20 @@ export default function BankPIPCModal({
           </div>
         </header>
 
-        {/* Cuerpo Principal: Desktop Workspace + Móvil Dedicado */}
+        {/* Cuerpo Principal: Dashboard de Sucursales O Workspace Editor */}
+        {!activeBranchId || !bankData ? (
+          <div className="flex-1 overflow-y-auto overscroll-contain bg-slate-50/70 dark:bg-gray-950">
+            <BankBranchesDashboard
+              branches={branches}
+              loadingCloud={loadingCloud}
+              onOpenBranch={openBranchEditor}
+              onCreateBranch={handleCreateBranch}
+              onDuplicateBranch={handleDuplicateBranch}
+              onToggleArchive={handleToggleArchiveBranch}
+              onDeleteBranch={handleDeleteBranch}
+            />
+          </div>
+        ) : (
         <div className="flex-1 flex min-h-0 overflow-hidden bg-slate-50/70 dark:bg-gray-950">
           {/* DESKTOP: Sidebar izquierdo de 5 bloques */}
           {showSidebar && (
@@ -717,6 +839,7 @@ export default function BankPIPCModal({
             </aside>
           )}
         </div>
+        )}
 
         {/* Barra de progreso al ensamblar PDF */}
         {generating && (
@@ -734,7 +857,8 @@ export default function BankPIPCModal({
           </div>
         )}
 
-        {/* Barra inferior fija (navegación + guardado + acciones) */}
+        {/* Barra inferior fija (solo visible dentro del editor de sucursal) */}
+        {activeBranchId && bankData && (
         <footer
           className="px-3 sm:px-5 pt-2.5 bg-white dark:bg-gray-950 border-t border-slate-200 dark:border-gray-800 flex items-center justify-between gap-2 shrink-0"
           style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
@@ -779,6 +903,7 @@ export default function BankPIPCModal({
             </button>
           </div>
         </footer>
+        )}
       </div>
     </div>
   );

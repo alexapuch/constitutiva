@@ -1,0 +1,228 @@
+import {
+  BANK_PROFILES,
+  BankInstitutionId,
+  BankMunicipalityId,
+  BankPIPCData,
+  MUNICIPALITY_PROFILES,
+  createDefaultBankPIPCData,
+  duplicateBankPIPCForNewYear
+} from './pipcBankTypes';
+import { computeWorkspaceProgress } from './bankPIPCProgress';
+
+export interface BankBranchRecord {
+  id: string;
+  commercialName: string;
+  progressPercent: number;
+  archived?: boolean;
+  updatedAt: string;
+  data: BankPIPCData;
+}
+
+const BRANCHES_STORAGE_KEY = 'pipc_bank_branches_v1';
+
+// Caché en memoria de archivos binarios pesados (PDFs/ZIPs) por sucursal durante la sesión actual
+const sessionDocFiles = new Map<string, Map<string, string>>();
+
+export function stripHeavyDocBinaries(branchId: string, data: BankPIPCData): BankPIPCData {
+  if (!sessionDocFiles.has(branchId)) {
+    sessionDocFiles.set(branchId, new Map());
+  }
+  const branchFiles = sessionDocFiles.get(branchId)!;
+  for (const doc of data.documents || []) {
+    if (doc.dataUrl) {
+      branchFiles.set(doc.id, doc.dataUrl);
+    }
+  }
+  return {
+    ...data,
+    documents: (data.documents || []).map((d) => ({
+      ...d,
+      dataUrl: undefined
+    }))
+  };
+}
+
+export function hydrateSessionDocBinaries(branchId: string, data: BankPIPCData): BankPIPCData {
+  const branchFiles = sessionDocFiles.get(branchId);
+  if (!branchFiles) return data;
+  return {
+    ...data,
+    documents: (data.documents || []).map((d) => ({
+      ...d,
+      dataUrl: d.dataUrl || branchFiles.get(d.id)
+    }))
+  };
+}
+
+export function loadBranchesLocal(): BankBranchRecord[] {
+  try {
+    const raw = localStorage.getItem(BRANCHES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.map((b: BankBranchRecord) => ({
+        ...b,
+        data: hydrateSessionDocBinaries(b.id, b.data)
+      }));
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+function writeBranchesLocal(records: BankBranchRecord[]): void {
+  const slim = records.map((r) => ({
+    ...r,
+    data: stripHeavyDocBinaries(r.id, r.data)
+  }));
+  localStorage.setItem(BRANCHES_STORAGE_KEY, JSON.stringify(slim));
+}
+
+export function saveBranchLocal(record: BankBranchRecord): BankBranchRecord[] {
+  const list = loadBranchesLocal();
+  const idx = list.findIndex((r) => r.id === record.id);
+  const progress = computeWorkspaceProgress(record.data);
+  const profile = BANK_PROFILES[record.data.bankId] || BANK_PROFILES.banamex;
+  const nextRec: BankBranchRecord = {
+    ...record,
+    commercialName: profile.commercialNameFormat(record.data.sucursal, record.data.sirh),
+    progressPercent: progress.overallPercent,
+    updatedAt: new Date().toISOString()
+  };
+  const updated =
+    idx >= 0
+      ? list.map((r, i) => (i === idx ? nextRec : r))
+      : [nextRec, ...list];
+  writeBranchesLocal(updated);
+  return updated;
+}
+
+export function deleteBranchLocal(branchId: string): BankBranchRecord[] {
+  const list = loadBranchesLocal().filter((r) => r.id !== branchId);
+  sessionDocFiles.delete(branchId);
+  writeBranchesLocal(list);
+  return list;
+}
+
+export function createNewBankBranch(params: {
+  bankId: BankInstitutionId;
+  municipalityId: BankMunicipalityId;
+  sucursal: string;
+  sirh: string;
+  ejercicio: string;
+}): BankBranchRecord {
+  const id = `bank_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const fresh = createDefaultBankPIPCData(null, []);
+  const profile = BANK_PROFILES[params.bankId] || BANK_PROFILES.banamex;
+  const mun = MUNICIPALITY_PROFILES[params.municipalityId] || MUNICIPALITY_PROFILES.merida;
+
+  const data: BankPIPCData = {
+    ...fresh,
+    bankId: params.bankId,
+    municipalityId: params.municipalityId,
+    sucursal: params.sucursal.trim().toUpperCase(),
+    sirh: params.sirh.trim().toUpperCase(),
+    ejercicio: params.ejercicio.trim() || String(new Date().getFullYear()),
+    municipio: mun.name.replace(/\s*\(.*\)$/, ''),
+    estado: mun.state,
+    razonSocial: profile.razonSocial,
+    giro: profile.giro,
+    descripcionActividades: profile.descripcionActividades,
+    telefonoInstitucional: profile.telefonoInstitucional,
+    horario: profile.horario,
+    representanteLegal: profile.representanteLegalDefault,
+    responsableElaboracion: profile.responsableElaboracionDefault,
+    areas: profile.areasBase.map((a) => ({ ...a })),
+    alarmasP12: profile.alarmasP12Default,
+    alarmasP16: profile.alarmasP16Default,
+    emergencyAccessNote: profile.emergencyAccessNoteDefault,
+    surroundingsCaption: profile.surroundingsCaptionDefault,
+    // Coordenadas inicialmente limpias para que el usuario ingrese o pegue las suyas
+    coordsInput: ''
+  };
+
+  const progress = computeWorkspaceProgress(data);
+  return {
+    id,
+    commercialName: profile.commercialNameFormat(data.sucursal, data.sirh),
+    progressPercent: progress.overallPercent,
+    archived: false,
+    updatedAt: new Date().toISOString(),
+    data
+  };
+}
+
+export function duplicateBranchRecord(
+  source: BankBranchRecord,
+  nextEjercicio: string
+): BankBranchRecord {
+  const id = `bank_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const dupData = duplicateBankPIPCForNewYear(source.data, nextEjercicio);
+  const progress = computeWorkspaceProgress(dupData);
+  const profile = BANK_PROFILES[dupData.bankId] || BANK_PROFILES.banamex;
+  return {
+    id,
+    commercialName: profile.commercialNameFormat(dupData.sucursal, dupData.sirh),
+    progressPercent: progress.overallPercent,
+    archived: false,
+    updatedAt: new Date().toISOString(),
+    data: dupData
+  };
+}
+
+export async function fetchBranchesFromServer(): Promise<{
+  branches: BankBranchRecord[];
+  missingTable?: boolean;
+}> {
+  try {
+    const res = await fetch('/api/bank-branches');
+    if (!res.ok) return { branches: [] };
+    const json = await res.json();
+    if (json?.missingTable) return { branches: [], missingTable: true };
+    const rows = Array.isArray(json?.branches) ? json.branches : [];
+    const mapped: BankBranchRecord[] = rows
+      .filter((r: any) => r?.id && r?.data)
+      .map((r: any) => ({
+        id: String(r.id),
+        commercialName: String(r.commercial_name || r.data?.sucursal || 'Sucursal'),
+        progressPercent: Number(r.progress_percent || 0),
+        archived: Boolean(r.archived),
+        updatedAt: String(r.updated_at || new Date().toISOString()),
+        data: hydrateSessionDocBinaries(String(r.id), r.data as BankPIPCData)
+      }));
+    return { branches: mapped };
+  } catch {
+    return { branches: [] };
+  }
+}
+
+export async function syncBranchToServer(
+  record: BankBranchRecord
+): Promise<'saved' | 'local_only' | 'error'> {
+  try {
+    const slimRecord: BankBranchRecord = {
+      ...record,
+      data: stripHeavyDocBinaries(record.id, record.data)
+    };
+    const res = await fetch(`/api/bank-branches/${encodeURIComponent(record.id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ record: slimRecord })
+    });
+    if (!res.ok) return 'error';
+    const json = await res.json();
+    if (json?.missingTable) return 'local_only';
+    return json?.success ? 'saved' : 'error';
+  } catch {
+    return 'error';
+  }
+}
+
+export async function deleteBranchFromServer(id: string): Promise<void> {
+  try {
+    await fetch(`/api/bank-branches/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  } catch {
+    // ignore
+  }
+}

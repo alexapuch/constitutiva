@@ -355,6 +355,67 @@ router.get('/documents/:id/bank-pipc', async (req, res) => {
     return res.json({ data: data?.bank_pipc_data || null });
 });
 
+// Multi-branch PIPC Bancario independent cloud storage
+router.get('/bank-branches', async (_req, res) => {
+    const { data, error } = await supabase
+        .from('bank_pipc_branches')
+        .select('id, commercial_name, bank_id, municipality_id, sirh, ejercicio, progress_percent, archived, data, updated_at')
+        .order('updated_at', { ascending: false });
+    if (error) {
+        if (error.message?.includes('bank_pipc_branches') || error.code === '42P01') {
+            return res.json({ branches: [], missingTable: true });
+        }
+        return res.status(500).json({ error: error.message });
+    }
+    return res.json({ branches: data || [] });
+});
+
+router.put('/bank-branches/:id', async (req, res) => {
+    const id = String(req.params.id || '').trim();
+    const record = req.body?.record;
+    if (!id || !record || !record.data) {
+        return res.status(400).json({ error: 'Invalid bank branch payload' });
+    }
+    const row = {
+        id,
+        commercial_name: String(record.commercialName || record.data?.sucursal || 'Sucursal'),
+        bank_id: String(record.data?.bankId || 'banamex'),
+        municipality_id: String(record.data?.municipalityId || 'merida'),
+        sirh: String(record.data?.sirh || ''),
+        ejercicio: String(record.data?.ejercicio || '2026'),
+        progress_percent: Number(record.progressPercent || 0),
+        archived: Boolean(record.archived),
+        data: record.data,
+        updated_at: record.updatedAt || new Date().toISOString()
+    };
+    const { error } = await supabase
+        .from('bank_pipc_branches')
+        .upsert(row, { onConflict: 'id' });
+    if (error) {
+        if (error.message?.includes('bank_pipc_branches') || error.code === '42P01') {
+            return res.json({ success: false, missingTable: true });
+        }
+        return res.status(500).json({ error: error.message });
+    }
+    return res.json({ success: true });
+});
+
+router.delete('/bank-branches/:id', async (req, res) => {
+    const id = String(req.params.id || '').trim();
+    if (!id) return res.status(400).json({ error: 'Invalid id' });
+    const { error } = await supabase
+        .from('bank_pipc_branches')
+        .delete()
+        .eq('id', id);
+    if (error) {
+        if (error.message?.includes('bank_pipc_branches') || error.code === '42P01') {
+            return res.json({ success: false, missingTable: true });
+        }
+        return res.status(500).json({ error: error.message });
+    }
+    return res.json({ success: true });
+});
+
 // PUT bank_pipc_data for a document
 router.put('/documents/:id/bank-pipc', async (req, res) => {
     const docId = Number(req.params.id);
