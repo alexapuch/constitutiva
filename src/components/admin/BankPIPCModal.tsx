@@ -76,22 +76,29 @@ export default function BankPIPCModal({
   const [progressPercent, setProgressPercent] = useState<number>(0);
 
   const activeKey = docInfo?.id || 'standalone_banamex';
+  const hasEditedRef = React.useRef<boolean>(false);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      hasEditedRef.current = false;
+      return;
+    }
     const saved = loadBankPIPCFromLocal(activeKey);
     setBankData(saved || createDefaultBankPIPCData(docInfo || {}, employees || []));
 
     if (docInfo?.id) {
       fetchBankPIPCFromServer(docInfo.id).then((cloudBank) => {
-        if (cloudBank) {
+        if (cloudBank && !hasEditedRef.current) {
           setBankData(cloudBank);
           saveBankPIPCToLocal(activeKey, cloudBank);
         }
       });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, activeKey]);
 
-    if (!mapsApiKey) {
+  useEffect(() => {
+    if (isOpen && !mapsApiKey) {
       fetch('/api/maps-key')
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
@@ -99,7 +106,7 @@ export default function BankPIPCModal({
         })
         .catch(() => {});
     }
-  }, [isOpen, activeKey, docInfo, employees, mapsApiKey]);
+  }, [isOpen, mapsApiKey]);
 
   if (!isOpen) return null;
 
@@ -214,6 +221,7 @@ export default function BankPIPCModal({
               <BankPIPCModalSection
                 data={bankData}
                 onChange={(nextBank) => {
+                  hasEditedRef.current = true;
                   setBankData(nextBank);
                   saveBankPIPCToLocal(activeKey, nextBank);
                 }}

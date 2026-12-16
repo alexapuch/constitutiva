@@ -53,13 +53,15 @@ export default function BankPlanEditor({
   const [undoStack, setUndoStack] = useState<PlanPlacedElement[][]>([]);
   const [redoStack, setRedoStack] = useState<PlanPlacedElement[][]>([]);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [draftElements, setDraftElements] = useState<PlanPlacedElement[] | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const canvasBoxRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const currentLevel = data.planLevels[activeLevelIdx] || null;
-  const layerElements = data.planElements.filter(
+  const allElements = draftElements ?? data.planElements;
+  const layerElements = allElements.filter(
     (el) => el.layer === activeLayer && el.levelIndex === activeLevelIdx
   );
   const selectedEl = layerElements.find((el) => el.id === selectedElId) || null;
@@ -159,11 +161,20 @@ export default function BankPlanEditor({
     const rect = canvasBoxRef.current.getBoundingClientRect();
     const xPct = Math.max(3, Math.min(97, ((e.clientX - rect.left) / rect.width) * 100));
     const yPct = Math.max(3, Math.min(97, ((e.clientY - rect.top) / rect.height) * 100));
-    onChange({
-      planElements: data.planElements.map((el) =>
-        el.id === draggingId ? { ...el, xPct, yPct } : el
-      )
-    });
+    const source = draftElements ?? data.planElements;
+    setDraftElements(
+      source.map((el) => (el.id === draggingId ? { ...el, xPct, yPct } : el))
+    );
+  };
+
+  const commitDrag = () => {
+    if (draggingId) {
+      if (draftElements) {
+        onChange({ planElements: draftElements });
+      }
+      setDraggingId(null);
+      setDraftElements(null);
+    }
   };
 
   const exportSingleLayer = async (layerId: PlanLayerId): Promise<string | null> => {
@@ -367,10 +378,17 @@ export default function BankPlanEditor({
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => addElement({ kind: 'arrow', xPct: 50, yPct: 50, rotation: 0, scale: 1, color: '#dc2626' })}
-              className="px-2.5 py-1 rounded bg-red-600 text-white text-xs font-bold inline-flex items-center gap-1"
+              onClick={() => addElement({ kind: 'arrow', xPct: 50, yPct: 50, rotation: 0, scale: 1, color: '#16a34a' })}
+              className="px-2.5 py-1.5 rounded bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 touch-manipulation"
             >
-              <Plus className="w-3.5 h-3.5" /> Flecha salida/ruta
+              <Plus className="w-3.5 h-3.5" /> Flecha ruta (verde)
+            </button>
+            <button
+              type="button"
+              onClick={() => addElement({ kind: 'arrow', xPct: 50, yPct: 50, rotation: 0, scale: 1, color: '#dc2626' })}
+              className="px-2.5 py-1.5 rounded bg-red-600 text-white text-xs font-bold inline-flex items-center gap-1 touch-manipulation"
+            >
+              <Plus className="w-3.5 h-3.5" /> Flecha roja
             </button>
             <button type="button" disabled={undoStack.length === 0} onClick={handleUndo} className="p-1.5 rounded border border-slate-200 disabled:opacity-40" title="Deshacer">
               <Undo2 className="w-3.5 h-3.5" />
@@ -453,6 +471,87 @@ export default function BankPlanEditor({
         </div>
       </div>
 
+      {/* Controles del elemento seleccionado (arriba del lienzo para acceso inmediato en móvil) */}
+      {selectedEl && (
+        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 border-2 border-amber-300 dark:border-amber-700 text-xs shadow-xs">
+          <span className="font-extrabold text-amber-900 dark:text-amber-200 truncate max-w-full">
+            Editando: {selectedEl.label || selectedEl.signalType || 'Flecha'} ({Math.round((selectedEl.scale || 1) * 100)}% · {selectedEl.rotation || 0}°)
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                pushElements(
+                  data.planElements.map((el) =>
+                    el.id === selectedEl.id ? { ...el, rotation: ((el.rotation || 0) + 45) % 360 } : el
+                  )
+                )
+              }
+              className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 inline-flex items-center gap-1 font-bold touch-manipulation"
+            >
+              <RotateCw className="w-3.5 h-3.5" /> Rotar 45°
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                pushElements(
+                  data.planElements.map((el) =>
+                    el.id === selectedEl.id ? { ...el, scale: Math.max(0.25, +((el.scale || 1) - 0.1).toFixed(2)) } : el
+                  )
+                )
+              }
+              className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 font-extrabold touch-manipulation"
+            >
+              − Chico
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                pushElements(
+                  data.planElements.map((el) =>
+                    el.id === selectedEl.id ? { ...el, scale: Math.min(2.5, +((el.scale || 1) + 0.1).toFixed(2)) } : el
+                  )
+                )
+              }
+              className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 font-extrabold touch-manipulation"
+            >
+              + Grande
+            </button>
+            {selectedEl.kind === 'arrow' && (
+              <button
+                type="button"
+                onClick={() =>
+                  pushElements(
+                    data.planElements.map((el) =>
+                      el.id === selectedEl.id
+                        ? { ...el, color: el.color === '#dc2626' ? '#16a34a' : '#dc2626' }
+                        : el
+                    )
+                  )
+                }
+                className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 font-bold inline-flex items-center gap-1 touch-manipulation"
+              >
+                <span
+                  className="w-3 h-3 rounded-full inline-block"
+                  style={{ backgroundColor: selectedEl.color === '#dc2626' ? '#16a34a' : '#dc2626' }}
+                />
+                {selectedEl.color === '#dc2626' ? 'A verde' : 'A roja'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                pushElements(data.planElements.filter((el) => el.id !== selectedEl.id));
+                setSelectedElId(null);
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-red-600 text-white inline-flex items-center gap-1 font-bold touch-manipulation"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Borrar
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Lienzo interactivo */}
       <div className="overflow-auto border border-slate-300 dark:border-gray-700 rounded-xl bg-slate-100 dark:bg-gray-950 p-2 max-h-[520px]">
         {!currentLevel ? (
@@ -463,8 +562,8 @@ export default function BankPlanEditor({
           <div
             ref={canvasBoxRef}
             onPointerMove={handlePointerMove}
-            onPointerUp={() => setDraggingId(null)}
-            onPointerLeave={() => setDraggingId(null)}
+            onPointerUp={commitDrag}
+            onPointerCancel={commitDrag}
             style={{ width: `${Math.round(100 * zoom)}%` }}
             className="relative mx-auto bg-white shadow select-none touch-none"
           >
@@ -493,14 +592,24 @@ export default function BankPlanEditor({
                   className={`absolute cursor-move ${isSel ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`}
                 >
                   {el.kind === 'label' && (
-                    <div className="px-2 py-0.5 bg-white border-2 border-blue-700 text-[#0f294a] text-[10px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs">
+                    <div className="px-1.5 py-0.5 bg-white border-2 border-blue-700 text-[#0f294a] text-[9px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs">
                       {el.label}
                     </div>
                   )}
                   {el.kind === 'arrow' && (
-                    <div className="text-red-600 font-black text-xl drop-shadow-[0_1px_1px_rgba(255,255,255,0.95)]">
-                      ➜
-                    </div>
+                    <svg
+                      width="34"
+                      height="24"
+                      viewBox="0 0 34 24"
+                      className="drop-shadow-[0_1px_1px_rgba(255,255,255,0.95)]"
+                    >
+                      <polygon
+                        points="2,8 20,8 20,2 32,12 20,22 20,16 2,16"
+                        fill={el.color || '#16a34a'}
+                        stroke="#ffffff"
+                        strokeWidth="1.5"
+                      />
+                    </svg>
                   )}
                   {el.kind === 'signal' && (
                     sigMeta?.imgUrl ? (
@@ -520,66 +629,6 @@ export default function BankPlanEditor({
           </div>
         )}
       </div>
-
-      {/* Controles del elemento seleccionado */}
-      {selectedEl && (
-        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-xs">
-          <span className="font-bold text-amber-900 dark:text-amber-200">
-            Seleccionado: {selectedEl.label || selectedEl.signalType || 'Flecha'}
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                pushElements(
-                  data.planElements.map((el) =>
-                    el.id === selectedEl.id ? { ...el, rotation: ((el.rotation || 0) + 45) % 360 } : el
-                  )
-                )
-              }
-              className="px-2 py-1 rounded bg-white border border-slate-300 inline-flex items-center gap-1 font-semibold"
-            >
-              <RotateCw className="w-3.5 h-3.5" /> Rotar 45°
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                pushElements(
-                  data.planElements.map((el) =>
-                    el.id === selectedEl.id ? { ...el, scale: Math.min(2, +((el.scale || 1) + 0.15).toFixed(2)) } : el
-                  )
-                )
-              }
-              className="px-2 py-1 rounded bg-white border border-slate-300 font-bold"
-            >
-              A+
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                pushElements(
-                  data.planElements.map((el) =>
-                    el.id === selectedEl.id ? { ...el, scale: Math.max(0.5, +((el.scale || 1) - 0.15).toFixed(2)) } : el
-                  )
-                )
-              }
-              className="px-2 py-1 rounded bg-white border border-slate-300 font-bold"
-            >
-              A-
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                pushElements(data.planElements.filter((el) => el.id !== selectedEl.id));
-                setSelectedElId(null);
-              }}
-              className="px-2 py-1 rounded bg-red-600 text-white inline-flex items-center gap-1 font-bold"
-            >
-              <Trash2 className="w-3.5 h-3.5" /> Eliminar
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

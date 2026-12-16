@@ -44,6 +44,8 @@ export default function BankAccessibilityEditor({
     id: string;
     end: 'start' | 'end';
   } | null>(null);
+  const [draftArrows, setDraftArrows] = useState<SatelliteArrow[] | null>(null);
+  const visibleArrows = draftArrows ?? data.accessibilityArrows;
   const [satImgUrl, setSatImgUrl] = useState<string>('');
   const [loadingSat, setLoadingSat] = useState(false);
   const [loadingStreet, setLoadingStreet] = useState(false);
@@ -139,17 +141,22 @@ export default function BankAccessibilityEditor({
     ctx.font = '11px Arial, sans-serif';
     ctx.fillText('Imágenes © Google Maps', W - 200, H - 9);
 
-    onChange({ accessibilitySateliteExportUrl: c.toDataURL('image/jpeg', 0.92) });
+    onChange({
+      accessibilityArrows: arrowsToDraw,
+      accessibilitySateliteExportUrl: c.toDataURL('image/jpeg', 0.92)
+    });
   };
 
   const pushArrows = (next: SatelliteArrow[]) => {
     setUndoStack((u) => [...u.slice(-14), data.accessibilityArrows]);
+    setDraftArrows(null);
     onChange({ accessibilityArrows: next });
     exportSatelliteWithArrows(next);
   };
 
   const handleAddArrow = () => {
-    const offset = (data.accessibilityArrows.length % 4) * 8;
+    const base = visibleArrows;
+    const offset = (base.length % 4) * 8;
     const newArr: SatelliteArrow = {
       id: `arr-${Date.now()}`,
       x1Pct: 22 + offset,
@@ -158,7 +165,7 @@ export default function BankAccessibilityEditor({
       y2Pct: 48,
       strokeWidth: 5
     };
-    pushArrows([...data.accessibilityArrows, newArr]);
+    pushArrows([...base, newArr]);
     setSelectedArrowId(newArr.id);
   };
 
@@ -167,19 +174,23 @@ export default function BankAccessibilityEditor({
     const rect = mapContainerRef.current.getBoundingClientRect();
     const xPct = Math.max(2, Math.min(98, ((e.clientX - rect.left) / rect.width) * 100));
     const yPct = Math.max(2, Math.min(98, ((e.clientY - rect.top) / rect.height) * 100));
-    const next = data.accessibilityArrows.map((a) => {
+    const source = draftArrows ?? data.accessibilityArrows;
+    const next = source.map((a) => {
       if (a.id !== draggingHandle.id) return a;
       return draggingHandle.end === 'start'
         ? { ...a, x1Pct: xPct, y1Pct: yPct }
         : { ...a, x2Pct: xPct, y2Pct: yPct };
     });
-    onChange({ accessibilityArrows: next });
+    setDraftArrows(next);
   };
 
   const handlePointerUp = () => {
     if (draggingHandle) {
+      const finalArrows = draftArrows ?? data.accessibilityArrows;
       setDraggingHandle(null);
-      exportSatelliteWithArrows(data.accessibilityArrows);
+      setDraftArrows(null);
+      onChange({ accessibilityArrows: finalArrows });
+      exportSatelliteWithArrows(finalArrows);
     }
   };
 
@@ -313,7 +324,7 @@ export default function BankAccessibilityEditor({
                 <polygon points="0 0, 4 2, 0 4" fill="#dc2626" />
               </marker>
             </defs>
-            {data.accessibilityArrows.map((arr) => (
+            {visibleArrows.map((arr) => (
               <g key={arr.id} onClick={() => setSelectedArrowId(arr.id)}>
                 <line
                   x1={arr.x1Pct}
@@ -338,7 +349,7 @@ export default function BankAccessibilityEditor({
             ))}
           </svg>
 
-          {data.accessibilityArrows.map((arr) => (
+          {visibleArrows.map((arr) => (
             <React.Fragment key={`handles-${arr.id}`}>
               <div
                 onPointerDown={(e) => {
