@@ -329,7 +329,7 @@ export default function BankPlanEditor({
       </div>
 
       {/* Selector de capas */}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-nowrap overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible gap-1.5">
         {PLAN_LAYERS.map((layer) => {
           const count = data.planElements.filter(
             (el) => el.layer === layer.id && el.levelIndex === activeLevelIdx
@@ -342,7 +342,7 @@ export default function BankPlanEditor({
                 setActiveLayer(layer.id);
                 setSelectedElId(null);
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+              className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors touch-manipulation ${
                 activeLayer === layer.id
                   ? 'bg-[#0f294a] text-white border-[#0f294a]'
                   : 'bg-white dark:bg-gray-900 text-slate-700 dark:text-gray-300 border-slate-200 dark:border-gray-700 hover:bg-slate-100'
@@ -481,6 +481,7 @@ export default function BankPlanEditor({
                   key={el.id}
                   onPointerDown={(e) => {
                     e.stopPropagation();
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
                     setSelectedElId(el.id);
                     setDraggingId(el.id);
                   }}

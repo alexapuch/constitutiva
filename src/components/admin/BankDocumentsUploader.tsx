@@ -154,7 +154,7 @@ export default function BankDocumentsUploader({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 min-w-0">
                 <select
                   value={d.slotId}
                   onChange={(e) =>
@@ -166,7 +166,7 @@ export default function BankDocumentsUploader({
                       )
                     )
                   }
-                  className="px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-semibold"
+                  className="min-w-0 flex-1 sm:flex-initial max-w-full px-2 py-1.5 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-semibold"
                 >
                   {BANK_DOCUMENT_SLOTS.map((slot) => (
                     <option key={slot.id} value={slot.id}>

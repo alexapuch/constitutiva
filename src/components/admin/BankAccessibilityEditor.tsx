@@ -343,21 +343,23 @@ export default function BankAccessibilityEditor({
               <div
                 onPointerDown={(e) => {
                   e.stopPropagation();
+                  e.currentTarget.setPointerCapture?.(e.pointerId);
                   setSelectedArrowId(arr.id);
                   setDraggingHandle({ id: arr.id, end: 'start' });
                 }}
                 style={{ left: `${arr.x1Pct}%`, top: `${arr.y1Pct}%` }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-2 border-red-600 cursor-grab shadow"
+                className="absolute -translate-x-1/2 -translate-y-1/2 w-6 h-6 sm:w-4 sm:h-4 rounded-full bg-white border-2 border-red-600 cursor-grab shadow touch-none"
                 title="Arrastrar origen"
               />
               <div
                 onPointerDown={(e) => {
                   e.stopPropagation();
+                  e.currentTarget.setPointerCapture?.(e.pointerId);
                   setSelectedArrowId(arr.id);
                   setDraggingHandle({ id: arr.id, end: 'end' });
                 }}
                 style={{ left: `${arr.x2Pct}%`, top: `${arr.y2Pct}%` }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-red-600 border-2 border-white cursor-grab shadow"
+                className="absolute -translate-x-1/2 -translate-y-1/2 w-6 h-6 sm:w-4 sm:h-4 rounded-full bg-red-600 border-2 border-white cursor-grab shadow touch-none"
                 title="Arrastrar punta"
               />
             </React.Fragment>

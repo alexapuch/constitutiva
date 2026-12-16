@@ -157,9 +157,18 @@ export default function BankPIPCModal({
       onClick={generating ? undefined : onClose}
     >
       <div
-        className="bg-white dark:bg-gray-900 w-full h-full sm:h-[92vh] sm:max-w-5xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-gray-200 dark:border-gray-800"
+        className="bg-white dark:bg-gray-900 w-full h-[100dvh] sm:h-[92dvh] sm:max-w-5xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-gray-200 dark:border-gray-800"
         onClick={(e) => e.stopPropagation()}
       >
+        <style>{`
+          @media (max-width: 639px) {
+            .bank-pipc-scope input,
+            .bank-pipc-scope select,
+            .bank-pipc-scope textarea {
+              font-size: 16px !important;
+            }
+          }
+        `}</style>
         {/* Header */}
         <div
           className="px-4 sm:px-6 py-3.5 bg-gradient-to-r from-[#0f294a] to-[#1a3e6e] text-white flex items-center justify-between gap-3 shrink-0"
@@ -193,7 +202,7 @@ export default function BankPIPCModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 bg-slate-50 dark:bg-gray-950">
+        <div className="bank-pipc-scope flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5 bg-slate-50 dark:bg-gray-950">
           {bankData ? (
             <React.Suspense
               fallback={
