@@ -1,6 +1,7 @@
 import { PDFDocument, PDFPage, PDFImage, PDFEmbeddedPage, rgb } from 'pdf-lib';
 import {
   BankPIPCData,
+  DEFAULT_BANK_EXIT_DOORS,
   computeBankFireRiskEvaluation,
   getRegisteredFixedPopulation,
   syncInventoriesFromPlanElements
@@ -1611,6 +1612,63 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
   }
 
   drawJustifiedBlock(ref.page, conclusion, 44, ref.y, 524, fonts.regular, 9, 12.4);
+
+  return ref.pages;
+}
+
+/** Pág. 74 — Croquis resaltado de Salidas de Emergencia, Zonas y Medidas */
+export async function renderSalidasEvacuacionP74(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
+  const ref = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Salidas de emergencia',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'CROQUIS Y DESCRIPCIÓN DE SALIDAS DE EMERGENCIA',
+    ref.y,
+    'Localización resaltada en plano de las salidas de emergencia, zona a la que pertenecen y sus medidas.'
+  );
+
+  const im = await embedImage(
+    data.exportedLayerImages.evacuacion ||
+      data.exportedLayerImages.salidas_exterior ||
+      data.planLevels[0]?.imageDataUrl
+  );
+  if (im) {
+    drawFittedImageInBox(ref.page, im, 44, ref.y - 285, 524, 285);
+    ref.y -= 300;
+  } else {
+    drawParagraphs(outDoc, ref, fonts, [
+      'Croquis de salidas de emergencia pendiente de exportación en el Editor de Planos (capa Salidas y rutas de evacuación).'
+    ]);
+  }
+
+  const doors =
+    data.exitDoors && data.exitDoors.length > 0 ? data.exitDoors : DEFAULT_BANK_EXIT_DOORS;
+
+  const rows = doors.map((d, i) => [
+    d.name || `Salida ${i + 1}`,
+    d.swingAndType || 'Área operativa',
+    d.dimensions || '2.20 m × 1.80 m',
+    d.signalAndStatus || 'Salida de evacuación señalizada.'
+  ]);
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Salida', 'Zona / Ubicación', 'Medidas (Alto × Ancho)', 'Descripción'],
+    rows,
+    [105, 115, 124, 180],
+    { boldCol0: true, fontSize: 8.3 }
+  );
 
   return ref.pages;
 }

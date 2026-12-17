@@ -26,6 +26,7 @@ import {
   BankInstitutionId,
   BankMunicipalityId,
   BankPIPCData,
+  DEFAULT_BANK_EXIT_DOORS,
   FireSolidsBreakdown,
   MUNICIPALITY_PROFILES,
   computeBankCapacities,
@@ -711,6 +712,74 @@ export default function BankPIPCModalSection({
                     onChange={(val) => patch({ escalerasDescripcion: val })}
                     placeholder="Describe si existen escaleras interiores o exteriores, material, barandales..."
                   />
+                </div>
+                <div className="pt-2 border-t border-slate-200 dark:border-gray-700 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-700 dark:text-gray-200">
+                      Salidas de emergencia y medidas (Pág. 74)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cur = data.exitDoors?.length ? data.exitDoors : DEFAULT_BANK_EXIT_DOORS;
+                        patch({
+                          exitDoors: [
+                            ...cur,
+                            {
+                              id: `exit-${Date.now()}`,
+                              name: `Salida ${cur.length + 1}`,
+                              dimensions: '2.10 m de alto × 0.90 m de ancho',
+                              swingAndType: 'Pasillos internos',
+                              signalAndStatus: 'Salida de evacuación señalizada.'
+                            }
+                          ]
+                        });
+                      }}
+                      className="text-[11px] font-bold text-[#004650] dark:text-teal-300 hover:underline"
+                    >
+                      + Agregar salida
+                    </button>
+                  </div>
+                  {(data.exitDoors?.length ? data.exitDoors : DEFAULT_BANK_EXIT_DOORS).map((door, idx) => (
+                    <div key={door.id} className="grid grid-cols-1 sm:grid-cols-4 gap-2 p-2.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 text-xs">
+                      <input
+                        value={door.name}
+                        onChange={(e) => {
+                          const base = data.exitDoors?.length ? data.exitDoors : DEFAULT_BANK_EXIT_DOORS;
+                          patch({ exitDoors: base.map((d, i) => (i === idx ? { ...d, name: e.target.value } : d)) });
+                        }}
+                        placeholder="Salida"
+                        className="px-2 py-1 rounded border border-slate-200 dark:border-gray-700 font-bold"
+                      />
+                      <input
+                        value={door.swingAndType}
+                        onChange={(e) => {
+                          const base = data.exitDoors?.length ? data.exitDoors : DEFAULT_BANK_EXIT_DOORS;
+                          patch({ exitDoors: base.map((d, i) => (i === idx ? { ...d, swingAndType: e.target.value } : d)) });
+                        }}
+                        placeholder="Zona / Ubicación"
+                        className="px-2 py-1 rounded border border-slate-200 dark:border-gray-700"
+                      />
+                      <input
+                        value={door.dimensions}
+                        onChange={(e) => {
+                          const base = data.exitDoors?.length ? data.exitDoors : DEFAULT_BANK_EXIT_DOORS;
+                          patch({ exitDoors: base.map((d, i) => (i === idx ? { ...d, dimensions: e.target.value } : d)) });
+                        }}
+                        placeholder="Medidas (Alto × Ancho)"
+                        className="px-2 py-1 rounded border border-slate-200 dark:border-gray-700"
+                      />
+                      <input
+                        value={door.signalAndStatus}
+                        onChange={(e) => {
+                          const base = data.exitDoors?.length ? data.exitDoors : DEFAULT_BANK_EXIT_DOORS;
+                          patch({ exitDoors: base.map((d, i) => (i === idx ? { ...d, signalAndStatus: e.target.value } : d)) });
+                        }}
+                        placeholder="Descripción breve"
+                        className="px-2 py-1 rounded border border-slate-200 dark:border-gray-700"
+                      />
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>

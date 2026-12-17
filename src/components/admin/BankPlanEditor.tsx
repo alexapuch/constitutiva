@@ -283,6 +283,31 @@ export default function BankPlanEditor({
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+      } else if (el.kind === 'highlight') {
+        const bw = 96 * sc;
+        const bh = 54 * sc;
+        const col = el.color || '#16a34a';
+        ctx.save();
+        ctx.globalAlpha = 0.28;
+        ctx.fillStyle = col;
+        ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+        ctx.globalAlpha = 0.95;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 4 * sc;
+        ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+        if (el.label) {
+          const txt = el.label.toUpperCase();
+          ctx.font = `bold ${Math.round(13 * sc)}px Arial, sans-serif`;
+          const tw = ctx.measureText(txt).width + 14 * sc;
+          const th = 22 * sc;
+          ctx.fillStyle = col;
+          ctx.fillRect(-tw / 2, -bh / 2 - th - 2, tw, th);
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(txt, 0, -bh / 2 - th / 2 - 2);
+        }
+        ctx.restore();
       } else if (el.kind === 'signal') {
         const sz = 46 * sc;
         const im = el.signalType ? sigImgs[el.signalType] : null;
@@ -377,6 +402,47 @@ export default function BankPlanEditor({
               {lvl.name}
             </button>
           ))}
+        </div>
+
+        {/* Resaltadores de Salidas de Emergencia (Pág. 74) */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-gray-800">
+          <span className="text-[11px] font-bold text-slate-500 mr-1">Resaltar salidas (Pág. 74):</span>
+          <button
+            type="button"
+            onClick={() =>
+              addElement({
+                kind: 'highlight',
+                xPct: 50,
+                yPct: 75,
+                label: 'SALIDA PRINCIPAL',
+                area: 'Acceso principal / Fachada',
+                color: '#16a34a',
+                scale: 1,
+                rotation: 0
+              })
+            }
+            className="px-2.5 py-1 rounded border border-emerald-600 bg-emerald-50 text-emerald-800 text-[11px] font-bold hover:bg-emerald-100"
+          >
+            + Salida Principal (2.20×1.80 m)
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              addElement({
+                kind: 'highlight',
+                xPct: 50,
+                yPct: 45,
+                label: 'SALIDA PASILLOS INTERNOS',
+                area: 'PASILLOS INTERNOS',
+                color: '#0284c7',
+                scale: 1,
+                rotation: 0
+              })
+            }
+            className="px-2.5 py-1 rounded border border-sky-600 bg-sky-50 text-sky-800 text-[11px] font-bold hover:bg-sky-100"
+          >
+            + Salida Pasillos Internos (2.10×0.90 m)
+          </button>
         </div>
       </div>
 
@@ -509,6 +575,47 @@ export default function BankPlanEditor({
               <span>{sig.label}</span>
             </button>
           ))}
+        </div>
+
+        {/* Resaltadores de Salidas de Emergencia (Pág. 74) */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-gray-800">
+          <span className="text-[11px] font-bold text-slate-500 mr-1">Resaltar salidas (Pág. 74):</span>
+          <button
+            type="button"
+            onClick={() =>
+              addElement({
+                kind: 'highlight',
+                xPct: 50,
+                yPct: 75,
+                label: 'SALIDA PRINCIPAL',
+                area: 'Acceso principal / Fachada',
+                color: '#16a34a',
+                scale: 1,
+                rotation: 0
+              })
+            }
+            className="px-2.5 py-1 rounded border border-emerald-600 bg-emerald-50 text-emerald-800 text-[11px] font-bold hover:bg-emerald-100"
+          >
+            + Salida Principal (2.20×1.80 m)
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              addElement({
+                kind: 'highlight',
+                xPct: 50,
+                yPct: 45,
+                label: 'SALIDA PASILLOS INTERNOS',
+                area: 'PASILLOS INTERNOS',
+                color: '#0284c7',
+                scale: 1,
+                rotation: 0
+              })
+            }
+            className="px-2.5 py-1 rounded border border-sky-600 bg-sky-50 text-sky-800 text-[11px] font-bold hover:bg-sky-100"
+          >
+            + Salida Pasillos Internos (2.10×0.90 m)
+          </button>
         </div>
       </div>
 
@@ -680,6 +787,25 @@ export default function BankPlanEditor({
                         strokeWidth="1.5"
                       />
                     </svg>
+                  )}
+                  {el.kind === 'highlight' && (
+                    <div className="relative pointer-events-none select-none flex flex-col items-center">
+                      {el.label && (
+                        <div
+                          className="px-1.5 py-0.5 rounded text-white text-[9px] font-extrabold whitespace-nowrap shadow mb-0.5"
+                          style={{ backgroundColor: el.color || '#16a34a' }}
+                        >
+                          {el.label}
+                        </div>
+                      )}
+                      <div
+                        className="w-16 h-9 rounded border-2"
+                        style={{
+                          borderColor: el.color || '#16a34a',
+                          backgroundColor: `${el.color || '#16a34a'}40`
+                        }}
+                      />
+                    </div>
                   )}
                   {el.kind === 'signal' && (
                     sigMeta?.imgUrl ? (

@@ -227,7 +227,7 @@ export const PLAN_LAYERS: { id: PlanLayerId; label: string; refPage: string }[] 
   { id: 'detectores_humo', label: 'Detectores de humo', refPage: 'Pág. 79' }
 ];
 
-export type PlanElementKind = 'label' | 'arrow' | 'signal';
+export type PlanElementKind = 'label' | 'arrow' | 'signal' | 'highlight';
 
 export interface PlanPlacedElement {
   id: string;
@@ -516,6 +516,23 @@ export interface BankPIPCData {
   disabledDocumentSlots?: BankDocSlotId[];
 }
 
+export const DEFAULT_BANK_EXIT_DOORS: BankExitDoorItem[] = [
+  {
+    id: 'exit-principal',
+    name: 'Salida Principal',
+    dimensions: '2.20 m de alto × 1.80 m de ancho',
+    swingAndType: 'Acceso principal / Fachada de la sucursal',
+    signalAndStatus: 'Puerta principal de acceso y evacuación hacia el exterior, debidamente señalizada.'
+  },
+  {
+    id: 'exit-pasillos',
+    name: 'Salida Pasillos Internos',
+    dimensions: '2.10 m de alto × 0.90 m (90 cm) de ancho',
+    swingAndType: 'Pasillos internos',
+    signalAndStatus: 'Puerta interior ubicada en pasillos internos sobre ruta de evacuación.'
+  }
+];
+
 export const DEFAULT_NATURAL_MATRICES: BankRiskMatrixRow[] = [
   { id: 'nat-1', category: 'Origen geológico', phenomenon: 'Sismos / inestabilidad de suelos', selectedValue: 'Muy bajo', preloadedValue: 'Muy bajo' },
   { id: 'nat-2', category: 'Origen geológico', phenomenon: 'Hundimientos o kársticos', selectedValue: 'Bajo', preloadedValue: 'Bajo' },
@@ -672,7 +689,7 @@ export function createDefaultBankPIPCData(
     instructivosImages: [],
     extinguishers: [],
     botiquines: { items: [] },
-    exitDoors: [],
+    exitDoors: DEFAULT_BANK_EXIT_DOORS.map((d) => ({ ...d })),
     stairsList: [],
     meetingPointLocation: '',
     meetingPointCharacteristics: '',

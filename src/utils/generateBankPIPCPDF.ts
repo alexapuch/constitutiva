@@ -28,6 +28,7 @@ import {
   renderExtintoresP72,
   renderRecursosMaterialesP37,
   renderRiesgosCircundantes,
+  renderSalidasEvacuacionP74,
   renderSenalizacionP65
 } from './bankDynamicPages';
 
@@ -271,6 +272,10 @@ export async function generateBankPIPCPDF(
     }
     if (pNum === 72) {
       pushDynamicPages(72, renderExtintoresP72(ctx));
+      continue;
+    }
+    if (pNum === 74) {
+      pushDynamicPages(74, await renderSalidasEvacuacionP74(ctx));
       continue;
     }
     if (pNum === 76) {
@@ -519,12 +524,6 @@ export async function generateBankPIPCPDF(
       }
     } else if (pNum === 71) {
       const im = await embedImageAuto(outDoc, data.exportedLayerImages.equipos_emergencia || data.planLevels[0]?.imageDataUrl);
-      if (im) {
-        page.drawRectangle({ x: 48, y: 240, width: 516, height: 360, color: rgb(1, 1, 1) });
-        drawImageFitted(page, im, 52, 244, 508, 352);
-      }
-    } else if (pNum === 74) {
-      const im = await embedImageAuto(outDoc, data.exportedLayerImages.evacuacion || data.planLevels[0]?.imageDataUrl);
       if (im) {
         page.drawRectangle({ x: 48, y: 240, width: 516, height: 360, color: rgb(1, 1, 1) });
         drawImageFitted(page, im, 52, 244, 508, 352);
