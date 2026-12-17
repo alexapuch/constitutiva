@@ -141,9 +141,10 @@ export async function generateBankPIPCPDF(
 
   report('Preparando páginas permanentes y renderizadores dinámicos...', 15);
   const srcPageCount = srcDoc.getPageCount();
-  const v15HeaderEmbed = await outDoc.embedPage(srcDoc.getPage(7), {
+  // Pág. 2 (índice 1) contiene el logo oficial Banamex (/Im1) y las franjas roja/azul del encabezado
+  const v15HeaderEmbed = await outDoc.embedPage(srcDoc.getPage(1), {
     left: 0,
-    bottom: 720,
+    bottom: 722,
     right: 612,
     top: 792
   });
@@ -607,7 +608,9 @@ export async function generateBankPIPCPDF(
     const { width: pw } = pg.getSize();
 
     if (meta.isStaticV15) {
-      // Actualizar solo el encabezado variable derecho ([Sucursal] / [Ejercicio]) en páginas permanentes
+      // Unificar encabezado con logo oficial Banamex (/Im1) y franjas roja/azul en todas las páginas
+      pg.drawRectangle({ x: 0, y: 722, width: pw, height: 70, color: rgb(1, 1, 1) });
+      pg.drawPage(v15HeaderEmbed, { x: 0, y: 722 });
       pg.drawRectangle({ x: pw - 210, y: 741, width: 170, height: 14, color: rgb(1, 1, 1) });
       const headerRight = `${sucursalClean} / ${ejercicioClean}`;
       const hw = fontBold.widthOfTextAtSize(headerRight, 8);

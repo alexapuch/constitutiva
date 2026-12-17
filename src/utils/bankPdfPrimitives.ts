@@ -80,8 +80,8 @@ export function createBanamexPage(
 ): PDFPage {
   const page = outDoc.addPage([612, 792]);
   if (v15HeaderEmbed) {
-    // Encabezado vectorial original del V15 con el logo oficial de Banamex arriba a la izquierda
-    page.drawPage(v15HeaderEmbed, { x: 0, y: 720 });
+    // Encabezado vectorial original del V15 con el logo oficial de Banamex arriba a la izquierda y franjas roja/azul
+    page.drawPage(v15HeaderEmbed, { x: 0, y: 722 });
     page.drawRectangle({ x: 410, y: 740, width: 165, height: 16, color: rgb(1, 1, 1) });
     const rightHeader = `${cleanPdfText(sucursal)} / ${cleanPdfText(ejercicio)}`;
     const rw = fonts.bold.widthOfTextAtSize(rightHeader, 8);
