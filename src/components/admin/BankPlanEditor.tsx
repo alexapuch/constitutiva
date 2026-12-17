@@ -31,11 +31,12 @@ interface BankPlanEditorProps {
 
 const SIGNAL_PALETTE: { type: string; label: string; imgUrl?: string; badgeColor?: string }[] = [
   { type: 'extintor', label: 'Extintor', imgUrl: '/senales/extintor.png' },
-  { type: 'detector_humo', label: 'Detector de humo', badgeColor: '#dc2626' },
+  { type: 'detector_humo', label: 'Detector de humo', imgUrl: '/senales/detector_humo.png' },
   { type: 'botiquin', label: 'Botiquín', imgUrl: '/senales/botiquin.png' },
   { type: 'ruta_evacuacion', label: 'Ruta de evacuación', imgUrl: '/senales/ruta_evacuacion.png' },
   { type: 'salida_emergencia', label: 'Salida de emergencia', imgUrl: '/senales/salida_emergencia.png' },
   { type: 'no_fumar', label: 'No fumar', imgUrl: '/senales/no_fumar.png' },
+  { type: 'que_hacer_emergencia', label: 'Qué hacer en caso de sismo / incendio', imgUrl: '/senales/que_hacer_emergencia.jpg' },
   { type: 'riesgo_electrico', label: 'Riesgo eléctrico', imgUrl: '/senales/riesgo_electrico.png' },
   { type: 'punto_reunion', label: 'Punto de reunión', badgeColor: '#16a34a' }
 ];
@@ -284,9 +285,14 @@ export default function BankPlanEditor({
         const sz = 46 * sc;
         const im = el.signalType ? sigImgs[el.signalType] : null;
         if (im) {
+          const nw = im.naturalWidth || im.width || sz;
+          const nh = im.naturalHeight || im.height || sz;
+          const ratio = Math.min(sz / nw, sz / nh);
+          const dw = nw * ratio;
+          const dh = nh * ratio;
           ctx.fillStyle = '#ffffff';
-          ctx.fillRect(-sz / 2 - 2, -sz / 2 - 2, sz + 4, sz + 4);
-          ctx.drawImage(im, -sz / 2, -sz / 2, sz, sz);
+          ctx.fillRect(-dw / 2 - 2, -dh / 2 - 2, dw + 4, dh + 4);
+          ctx.drawImage(im, -dw / 2, -dh / 2, dw, dh);
         } else {
           const pal = SIGNAL_PALETTE.find((s) => s.type === el.signalType);
           ctx.fillStyle = pal?.badgeColor || '#16a34a';
