@@ -19,7 +19,8 @@ import {
   BankPlanLevel,
   PLAN_LAYERS,
   PlanLayerId,
-  PlanPlacedElement
+  PlanPlacedElement,
+  syncInventoriesFromPlanElements
 } from '../../utils/pipcBankTypes';
 import { loadCrossOriginImage } from '../../utils/generateCroquis250mImage';
 
@@ -73,7 +74,8 @@ export default function BankPlanEditor({
   const pushElements = (next: PlanPlacedElement[]) => {
     setUndoStack((u) => [...u.slice(-19), data.planElements]);
     setRedoStack([]);
-    onChange({ planElements: next });
+    const synced = syncInventoriesFromPlanElements(next, data);
+    onChange({ planElements: next, ...synced });
   };
 
   const handleUndo = () => {
@@ -514,9 +516,39 @@ export default function BankPlanEditor({
       {selectedEl && (
         <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 border-2 border-amber-300 dark:border-amber-700 text-xs shadow-xs">
           <span className="font-extrabold text-amber-900 dark:text-amber-200 truncate max-w-full">
-            Editando: {selectedEl.label || selectedEl.signalType || 'Flecha'} ({Math.round((selectedEl.scale || 1) * 100)}% · {selectedEl.rotation || 0}°)
+            Editando: {selectedEl.label || selectedEl.signalType || 'Flecha'}{selectedEl.area ? ` · ${selectedEl.area}` : ''} ({Math.round((selectedEl.scale || 1) * 100)}% · {selectedEl.rotation || 0}°)
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
+            {(selectedEl.kind === 'signal' || selectedEl.kind === 'arrow') && (
+              <select
+                value={selectedEl.area || ''}
+                onChange={(e) =>
+                  pushElements(
+                    data.planElements.map((el) =>
+                      el.id === selectedEl.id ? { ...el, area: e.target.value } : el
+                    )
+                  )
+                }
+                aria-label="Ubicación o área"
+                className="px-2 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 font-bold text-slate-800 dark:text-gray-100 max-w-[180px]"
+              >
+                <option value="">Ubicación / Área...</option>
+                {Array.from(
+                  new Set([
+                    ...bankLabels,
+                    'ZONA ASEO',
+                    'PASILLOS INTERNOS',
+                    ...data.planElements
+                      .filter((x) => x.kind === 'label' && x.label)
+                      .map((x) => x.label!)
+                  ])
+                ).map((areaOpt) => (
+                  <option key={areaOpt} value={areaOpt}>
+                    {areaOpt}
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               onClick={() =>

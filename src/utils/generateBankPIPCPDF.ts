@@ -26,7 +26,9 @@ import {
   renderAplicacionIncendioP55,
   renderBotiquinesP76,
   renderExtintoresP72,
-  renderRiesgosCircundantes
+  renderRecursosMaterialesP37,
+  renderRiesgosCircundantes,
+  renderSenalizacionP65
 } from './bankDynamicPages';
 
 export interface BankPDFResult {
@@ -242,9 +244,13 @@ export async function generateBankPIPCPDF(
 
     if (absorbedPages.has(pNum)) continue;
 
-    // Páginas reconstruidas únicamente para tablas multi-página dinámicas y P15 accesibilidad 3x2
+    // Páginas reconstruidas dinámicamente
     if (pNum === 15) {
       pushDynamicPages(15, await renderAccesibilidadP15(ctx));
+      continue;
+    }
+    if (pNum === 37) {
+      pushDynamicPages(37, renderRecursosMaterialesP37(ctx));
       continue;
     }
     if (pNum === 54) {
@@ -257,6 +263,10 @@ export async function generateBankPIPCPDF(
     }
     if (pNum === 56) {
       pushDynamicPages(56, await renderRiesgosCircundantes(ctx));
+      continue;
+    }
+    if (pNum === 65) {
+      pushDynamicPages(65, await renderSenalizacionP65(ctx));
       continue;
     }
     if (pNum === 72) {

@@ -125,7 +125,9 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
       'ZONA COMUNICACIÓN',
       'BAÑOS',
       'COMEDOR',
-      'TABLEROS ELÉCTRICOS'
+      'TABLEROS ELÉCTRICOS',
+      'ZONA ASEO',
+      'PASILLOS INTERNOS'
     ],
     alarmasP12Default:
       'Una alarma que se encuentra en la zona de comunicaciones, manejada con sistema de seguridad de manera interna y controlada y, de igual manera, dos alarmas en la sala de atención a clientes del banco.',
@@ -149,7 +151,7 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
     responsableElaboracionDefault: 'Jorge Humberto Meza Contreras',
     commercialNameFormat: (sucursal, sirh) => `BBVA SUC. ${sucursal || ''} CR ${sirh || ''}`.trim(),
     areasBase: [],
-    zoneLabels: ['CAJEROS AUTOMÁTICOS', 'EJECUTIVOS', 'SALA DE ESPERA', 'CAJEROS', 'BAÑOS'],
+    zoneLabels: ['CAJEROS AUTOMÁTICOS', 'EJECUTIVOS', 'SALA DE ESPERA', 'CAJEROS', 'BAÑOS', 'ZONA ASEO', 'PASILLOS INTERNOS'],
     alarmasP12Default: '',
     alarmasP16Default: '',
     emergencyAccessNoteDefault: '',
@@ -237,6 +239,7 @@ export interface PlanPlacedElement {
   x2Pct?: number;
   y2Pct?: number;
   label?: string;
+  area?: string;
   signalType?: string;
   rotation?: number;
   scale?: number;
@@ -1233,6 +1236,174 @@ export function computeBankFireRiskFromM2(
     fireSolidsBreakdown: breakdown,
     fireSolidsIsEstimate: true,
     fireSolidsMethod: activeMethod
+  };
+}
+
+export const BANK_SIGNAL_STANDARDS: Record<
+  string,
+  { label: string; resourceLabel: string; dimensionsCm: string; color: string }
+> = {
+  extintor: {
+    label: 'Extintor',
+    resourceLabel: 'Extintor portátil / Señalización de extintor',
+    dimensionsCm: '20 x 25 cm',
+    color: 'Rojo / Blanco'
+  },
+  detector_humo: {
+    label: 'Detector de humo',
+    resourceLabel: 'Detector de humo / Señalización',
+    dimensionsCm: '15 x 15 cm',
+    color: 'Rojo / Blanco'
+  },
+  botiquin: {
+    label: 'Botiquín de primeros auxilios',
+    resourceLabel: 'Botiquín de primeros auxilios',
+    dimensionsCm: '20 x 25 cm',
+    color: 'Verde / Blanco'
+  },
+  ruta_evacuacion: {
+    label: 'Ruta de evacuación',
+    resourceLabel: 'Señalética Ruta de evacuación',
+    dimensionsCm: '20 x 40 cm',
+    color: 'Verde / Blanco'
+  },
+  salida_emergencia: {
+    label: 'Salida de emergencia',
+    resourceLabel: 'Señalética Salida de emergencia',
+    dimensionsCm: '20 x 40 cm',
+    color: 'Verde / Blanco'
+  },
+  no_fumar: {
+    label: 'Prohibido fumar',
+    resourceLabel: 'Señalética Prohibido fumar',
+    dimensionsCm: '20 x 25 cm',
+    color: 'Rojo / Blanco / Negro'
+  },
+  que_hacer_emergencia: {
+    label: 'Qué hacer en caso de sismo / incendio',
+    resourceLabel: 'Cartel Qué hacer en caso de sismo e incendio',
+    dimensionsCm: '28 x 43 cm',
+    color: 'Azul / Blanco'
+  },
+  riesgo_electrico: {
+    label: 'Riesgo eléctrico',
+    resourceLabel: 'Señalética Riesgo eléctrico',
+    dimensionsCm: '20 x 25 cm',
+    color: 'Amarillo / Negro'
+  },
+  punto_reunion: {
+    label: 'Punto de reunión',
+    resourceLabel: 'Señalética Punto de reunión',
+    dimensionsCm: '30 x 40 cm',
+    color: 'Verde / Blanco'
+  }
+};
+
+/**
+ * Sincroniza automáticamente las cantidades y ubicaciones de recursos materiales (Pág. 37),
+ * inventario de señalización (Pág. 65), extintores (Pág. 72) y detectores de humo (Pág. 79)
+ * a partir de los elementos colocados en el Editor de Planos / Croquis.
+ */
+export function syncInventoriesFromPlanElements(
+  elements: PlanPlacedElement[],
+  existingData: BankPIPCData
+): Partial<BankPIPCData> {
+  const signalEls = elements.filter((el) => el.kind === 'signal' && el.signalType);
+
+  // Agrupar por tipo + área para Pág. 65 (Señalización) y Pág. 37 (Recursos materiales)
+  const byTypeAndArea = new Map<string, { type: string; area: string; count: number }>();
+  const byTypeTotal = new Map<string, { count: number; areas: Set<string> }>();
+
+  for (const el of signalEls) {
+    const t = el.signalType!;
+    const area = (el.area || '').trim() || 'Por asignar en sucursal';
+    const key = `${t}__${area}`;
+    const prev = byTypeAndArea.get(key) || { type: t, area, count: 0 };
+    prev.count += 1;
+    byTypeAndArea.set(key, prev);
+
+    const tot = byTypeTotal.get(t) || { count: 0, areas: new Set<string>() };
+    tot.count += 1;
+    if (el.area?.trim()) tot.areas.add(el.area.trim());
+    byTypeTotal.set(t, tot);
+  }
+
+  const signalInventoryRows: BankSignalInventoryRow[] = Array.from(byTypeAndArea.values()).map(
+    (entry, idx) => {
+      const std = BANK_SIGNAL_STANDARDS[entry.type];
+      return {
+        id: `sig-plan-${idx + 1}`,
+        quantity: String(entry.count),
+        typeOrNum: std?.label || entry.type,
+        area: entry.area,
+        color: std?.color || 'Verde / Blanco',
+        dimensionsCm: std?.dimensionsCm || '20 x 25 cm'
+      };
+    }
+  );
+
+  const resourceInventoryRows = Array.from(byTypeTotal.entries()).map(([type, info], idx) => {
+    const std = BANK_SIGNAL_STANDARDS[type];
+    const areasList = Array.from(info.areas);
+    return {
+      id: `res-plan-${idx + 1}`,
+      cantidad: String(info.count),
+      equipo: std?.resourceLabel || type,
+      ubicacion: areasList.length > 0 ? areasList.join(', ') : 'Según croquis de sucursal',
+      medida: std?.dimensionsCm || '20 x 25 cm'
+    };
+  });
+
+  // Sincronizar extintores colocados en el croquis (priorizando capa equipos_emergencia o senalizacion)
+  const extEls = signalEls.filter((el) => el.signalType === 'extintor');
+  const extUniqueEls = extEls.some((el) => el.layer === 'equipos_emergencia')
+    ? extEls.filter((el) => el.layer === 'equipos_emergencia')
+    : extEls;
+
+  let nextExtinguishers = existingData.extinguishers;
+  if (extUniqueEls.length > 0) {
+    nextExtinguishers = extUniqueEls.map((el, idx) => {
+      const cur = existingData.extinguishers[idx];
+      return {
+        id: cur?.id || `ext-plan-${idx + 1}`,
+        code: cur?.code || `EXT-${String(idx + 1).padStart(2, '0')}`,
+        provider: cur?.provider || '',
+        agentType: cur?.agentType || 'PQS',
+        capacityKg: cur?.capacityKg || '4.5 kg',
+        area: (el.area || '').trim() || cur?.area || 'Por asignar',
+        rechargeDate: cur?.rechargeDate || '',
+        hydrostaticDate: cur?.hydrostaticDate || '',
+        status: cur?.status || 'Vigente',
+        linkedPlanElementId: el.id
+      };
+    });
+  }
+
+  // Sincronizar detectores de humo colocados en el croquis
+  const detEls = signalEls.filter((el) => el.signalType === 'detector_humo');
+  const detUniqueEls = detEls.some((el) => el.layer === 'detectores_humo')
+    ? detEls.filter((el) => el.layer === 'detectores_humo')
+    : detEls;
+
+  let nextDetectors = existingData.smokeDetectors;
+  if (detUniqueEls.length > 0) {
+    nextDetectors = detUniqueEls.map((el, idx) => {
+      const cur = existingData.smokeDetectors[idx];
+      return {
+        id: cur?.id || `det-plan-${idx + 1}`,
+        area: (el.area || '').trim() || cur?.area || 'Por asignar',
+        detectorType: cur?.detectorType || 'Fotoeléctrico',
+        installOrCheckDate: cur?.installOrCheckDate || '',
+        status: cur?.status || 'Operativo'
+      };
+    });
+  }
+
+  return {
+    signalInventoryRows,
+    resourceInventoryRows,
+    extinguishers: nextExtinguishers,
+    smokeDetectors: nextDetectors
   };
 }
 

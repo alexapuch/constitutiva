@@ -2,7 +2,8 @@ import { PDFDocument, PDFPage, PDFImage, PDFEmbeddedPage, rgb } from 'pdf-lib';
 import {
   BankPIPCData,
   computeBankFireRiskEvaluation,
-  getRegisteredFixedPopulation
+  getRegisteredFixedPopulation,
+  syncInventoriesFromPlanElements
 } from './pipcBankTypes';
 import {
   BANAMEX_BORDER,
@@ -766,24 +767,30 @@ export function renderDirectorioP36(ctx: DynamicRenderCtx): PDFPage[] {
   return ref.pages;
 }
 
-/** Pág. 37 — Inventario de Recursos Materiales */
+/** Pág. 37 — Inventario de Recursos Materiales (sin columna de foto; medidas estándar y cantidades desde croquis) */
 export function renderRecursosMaterialesP37(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Recursos materiales', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Recursos materiales', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
     'INVENTARIO DE RECURSOS MATERIALES DE EMERGENCIA',
     ref.y,
-    'Equipos y recursos disponibles en la sucursal para la atención de contingencias.'
+    'Equipos, señaléticas y recursos disponibles en la sucursal con medidas estándar de referencia.'
   );
 
+  const synced = data.planElements.length > 0 ? syncInventoriesFromPlanElements(data.planElements, data) : null;
+  const resourceRows =
+    (synced?.resourceInventoryRows && synced.resourceInventoryRows.length > 0)
+      ? synced.resourceInventoryRows
+      : data.resourceInventoryRows;
+
   const rows =
-    data.resourceInventoryRows.length > 0
-      ? data.resourceInventoryRows.map((r) => [r.cantidad || '0', r.equipo || '—', r.ubicacion || '—', r.medida || 'Pieza'])
+    resourceRows.length > 0
+      ? resourceRows.map((r) => [r.cantidad || '0', r.equipo || '—', r.ubicacion || '—', r.medida || '20 x 25 cm'])
       : [['0', 'Sin recursos registrados', '—', '—']];
 
-  drawCorporateTable(outDoc, ref, fonts, ['Cant.', 'Equipo / Recurso', 'Ubicación / Área', 'Medida'], rows, [48, 206, 170, 100], {
+  drawCorporateTable(outDoc, ref, fonts, ['Cant.', 'Equipo / Recurso / Señalética', 'Ubicación / Área', 'Medidas estándar'], rows, [48, 206, 170, 100], {
     boldCol0: true,
     fontSize: 8.5
   });
@@ -920,8 +927,8 @@ export async function renderRiesgosInternosP60(ctx: DynamicRenderCtx): Promise<P
 
 /** Pág. 65 — Inventario de señalización e instructivos */
 export async function renderSenalizacionP65(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean, embedImage } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Inventario señalización', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Inventario señalización', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
@@ -930,9 +937,15 @@ export async function renderSenalizacionP65(ctx: DynamicRenderCtx): Promise<PDFP
     'Señaléticas informativas, preventivas, prohibitivas y de obligación instaladas en el inmueble.'
   );
 
+  const synced = data.planElements.length > 0 ? syncInventoriesFromPlanElements(data.planElements, data) : null;
+  const sigRows =
+    (synced?.signalInventoryRows && synced.signalInventoryRows.length > 0)
+      ? synced.signalInventoryRows
+      : data.signalInventoryRows;
+
   const rows =
-    data.signalInventoryRows.length > 0
-      ? data.signalInventoryRows.map((s) => [s.quantity || '0', s.typeOrNum || '—', s.area || '—', s.dimensionsCm ? `${s.dimensionsCm} cm` : '—'])
+    sigRows.length > 0
+      ? sigRows.map((s) => [s.quantity || '0', s.typeOrNum || '—', s.area || '—', s.dimensionsCm || '20 x 25 cm'])
       : [['0', 'Sin señaléticas registradas', '—', '—']];
   drawCorporateTable(outDoc, ref, fonts, ['Cant.', 'Tipo de señalética', 'Ubicación / Área', 'Dimensiones'], rows, [48, 200, 186, 90], {
     boldCol0: true,
