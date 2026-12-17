@@ -37,6 +37,7 @@ import {
   duplicateBankPIPCForNewYear,
   findNearestAlternateBankBranch,
   getRegisteredFixedPopulation,
+  syncPlanFromInventoryEdits,
   translatePlaceToSpanishCategory,
   validateBankPIPCData
 } from '../../utils/pipcBankTypes';
@@ -1152,7 +1153,7 @@ export default function BankPIPCModalSection({
           <div className="p-4 space-y-5 border-t border-slate-200 dark:border-gray-700">
             <PIPCBotiquinesPanel
               data={data.botiquines}
-              onChange={(nextBot) => patch({ botiquines: nextBot })}
+              onChange={(nextBot) => patch(syncPlanFromInventoryEdits({ botiquines: nextBot }, data))}
               onSyncFromInventory={() => {}}
               onCompressImageFile={onCompressFile}
             />
@@ -1171,36 +1172,46 @@ export default function BankPIPCModalSection({
                 <button
                   type="button"
                   onClick={() =>
-                    patch({
-                      extinguishers: [
-                        ...data.extinguishers,
+                    patch(
+                      syncPlanFromInventoryEdits(
                         {
-                          id: `ext-${Date.now()}`,
-                          code: `EXT-${data.extinguishers.length + 1}`,
-                          area: '',
-                          provider: '',
-                          agentType: 'PQS ABC',
-                          capacityKg: '4.5',
-                          rechargeDate: '',
-                          hydrostaticDate: '',
-                          status: 'Vigente / Bueno'
-                        }
-                      ]
-                    })
+                          extinguishers: [
+                            ...data.extinguishers,
+                            {
+                              id: `ext-${Date.now()}`,
+                              code: `EXT-${data.extinguishers.length + 1}`,
+                              area: '',
+                              provider: '',
+                              agentType: 'PQS ABC',
+                              capacityKg: '4.5',
+                              rechargeDate: '',
+                              hydrostaticDate: '',
+                              status: 'Vigente / Bueno'
+                            }
+                          ]
+                        },
+                        data
+                      )
+                    )
                   }
                   className="px-2.5 py-1 rounded bg-[#0f294a] text-white text-xs font-bold inline-flex items-center gap-1"
                 >
                   <Plus className="w-3.5 h-3.5" /> Agregar extintor
                 </button>
               </div>
+              <datalist id="bank-areas-datalist">
+                {(BANK_PROFILES[data.bankId]?.zoneLabels || []).map((z) => (
+                  <option key={z} value={z} />
+                ))}
+              </datalist>
               {data.extinguishers.map((ext) => (
                 <div key={ext.id} className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs">
                   <input value={ext.code} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, code: e.target.value } : x) })} placeholder="ID" className="px-2 py-1 rounded border border-slate-200" />
-                  <input value={ext.area} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, area: e.target.value } : x) })} placeholder="Área" className="px-2 py-1 rounded border border-slate-200" />
+                  <input list="bank-areas-datalist" value={ext.area} onChange={(e) => patch(syncPlanFromInventoryEdits({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, area: e.target.value } : x) }, data))} placeholder="Área / Zona" className="px-2 py-1 rounded border border-slate-200" />
                   <input value={ext.agentType} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, agentType: e.target.value } : x) })} placeholder="Tipo (PQS/CO2)" className="px-2 py-1 rounded border border-slate-200" />
                   <input value={ext.capacityKg} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, capacityKg: e.target.value } : x) })} placeholder="kg" className="px-2 py-1 rounded border border-slate-200" />
                   <input value={ext.rechargeDate} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, rechargeDate: e.target.value } : x) })} placeholder="Fecha recarga" className="px-2 py-1 rounded border border-slate-200" />
-                  <button type="button" onClick={() => patch({ extinguishers: data.extinguishers.filter((x) => x.id !== ext.id) })} className="text-red-600 text-xs font-bold">Eliminar</button>
+                  <button type="button" onClick={() => patch(syncPlanFromInventoryEdits({ extinguishers: data.extinguishers.filter((x) => x.id !== ext.id) }, data))} className="text-red-600 text-xs font-bold">Eliminar</button>
                 </div>
               ))}
             </div>
@@ -1219,12 +1230,17 @@ export default function BankPIPCModalSection({
                 <button
                   type="button"
                   onClick={() =>
-                    patch({
-                      smokeDetectors: [
-                        ...data.smokeDetectors,
-                        { id: `det-${Date.now()}`, area: 'Sala de espera', detectorType: 'Óptico', installOrCheckDate: data.fechaElaboracion, status: 'Operativo' }
-                      ]
-                    })
+                    patch(
+                      syncPlanFromInventoryEdits(
+                        {
+                          smokeDetectors: [
+                            ...data.smokeDetectors,
+                            { id: `det-${Date.now()}`, area: 'SALA DE ESPERA', detectorType: 'Óptico', installOrCheckDate: data.fechaElaboracion, status: 'Operativo' }
+                          ]
+                        },
+                        data
+                      )
+                    )
                   }
                   className="px-2.5 py-1 rounded bg-[#0f294a] text-white text-xs font-bold"
                 >
@@ -1232,6 +1248,61 @@ export default function BankPIPCModalSection({
                 </button>
               </div>
             </div>
+
+            {data.smokeDetectors.length > 0 && (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200 space-y-2">
+                <div className="text-xs font-bold">Detectores de humo registrados (Pág. 79 — sincronizados con el croquis)</div>
+                {data.smokeDetectors.map((det, idx) => (
+                  <div key={det.id} className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+                    <div className="px-2 py-1 font-bold text-slate-600">DET-{String(idx + 1).padStart(2, '0')}</div>
+                    <input
+                      list="bank-areas-datalist"
+                      value={det.area}
+                      onChange={(e) =>
+                        patch(
+                          syncPlanFromInventoryEdits(
+                            {
+                              smokeDetectors: data.smokeDetectors.map((d) =>
+                                d.id === det.id ? { ...d, area: e.target.value } : d
+                              )
+                            },
+                            data
+                          )
+                        )
+                      }
+                      placeholder="Área / Zona"
+                      className="px-2 py-1 rounded border border-slate-200"
+                    />
+                    <input
+                      value={det.detectorType}
+                      onChange={(e) =>
+                        patch({
+                          smokeDetectors: data.smokeDetectors.map((d) =>
+                            d.id === det.id ? { ...d, detectorType: e.target.value } : d
+                          )
+                        })
+                      }
+                      placeholder="Tipo"
+                      className="px-2 py-1 rounded border border-slate-200"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patch(
+                          syncPlanFromInventoryEdits(
+                            { smokeDetectors: data.smokeDetectors.filter((d) => d.id !== det.id) },
+                            data
+                          )
+                        )
+                      }
+                      className="text-red-600 text-xs font-bold text-left sm:text-center"
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

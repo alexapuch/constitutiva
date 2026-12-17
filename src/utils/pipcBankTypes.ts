@@ -360,6 +360,7 @@ export interface BankSmokeDetectorItem {
   installOrCheckDate: string;
   status: string;
   photoDataUrl?: string;
+  linkedPlanElementId?: string;
 }
 
 export interface BankSignalInventoryRow {
@@ -1345,6 +1346,21 @@ export function syncInventoriesFromPlanElements(
     byTypeTotal.set(t, tot);
   }
 
+  // Si hay botiquines confirmados en Sección 7 y no se colocaron señales de botiquín en el croquis,
+  // reflejar su cantidad y ubicaciones en Pág. 37 y Pág. 65
+  const confirmedBots = (existingData.botiquines?.items || []).filter((b) => b.confirmed !== false);
+  if (!byTypeTotal.has('botiquin') && confirmedBots.length > 0) {
+    const botAreas = confirmedBots.map((b) => (b.ubicacion || '').trim()).filter(Boolean);
+    byTypeTotal.set('botiquin', { count: confirmedBots.length, areas: new Set(botAreas) });
+    for (const b of confirmedBots) {
+      const area = (b.ubicacion || '').trim() || 'Por asignar en sucursal';
+      const key = `botiquin__${area}`;
+      const prev = byTypeAndArea.get(key) || { type: 'botiquin', area, count: 0 };
+      prev.count += 1;
+      byTypeAndArea.set(key, prev);
+    }
+  }
+
   const signalInventoryRows: BankSignalInventoryRow[] = Array.from(byTypeAndArea.values()).map(
     (entry, idx) => {
       const std = BANK_SIGNAL_STANDARDS[entry.type];
@@ -1380,7 +1396,9 @@ export function syncInventoriesFromPlanElements(
   let nextExtinguishers = existingData.extinguishers;
   if (extUniqueEls.length > 0) {
     nextExtinguishers = extUniqueEls.map((el, idx) => {
-      const cur = existingData.extinguishers[idx];
+      const cur =
+        existingData.extinguishers.find((x) => x.linkedPlanElementId === el.id) ||
+        existingData.extinguishers[idx];
       return {
         id: cur?.id || `ext-plan-${idx + 1}`,
         code: cur?.code || `EXT-${String(idx + 1).padStart(2, '0')}`,
@@ -1405,22 +1423,150 @@ export function syncInventoriesFromPlanElements(
   let nextDetectors = existingData.smokeDetectors;
   if (detUniqueEls.length > 0) {
     nextDetectors = detUniqueEls.map((el, idx) => {
-      const cur = existingData.smokeDetectors[idx];
+      const cur =
+        existingData.smokeDetectors.find((x) => x.linkedPlanElementId === el.id) ||
+        existingData.smokeDetectors[idx];
       return {
         id: cur?.id || `det-plan-${idx + 1}`,
         area: (el.area || '').trim() || cur?.area || 'Por asignar',
         detectorType: cur?.detectorType || 'Fotoeléctrico',
         installOrCheckDate: cur?.installOrCheckDate || '',
-        status: cur?.status || 'Operativo'
+        status: cur?.status || 'Operativo',
+        linkedPlanElementId: el.id
       };
     });
+  }
+
+  // Sincronizar ubicaciones de botiquines si fueron colocados en el croquis
+  const botEls = signalEls.filter((el) => el.signalType === 'botiquin');
+  let nextBotiquines = existingData.botiquines;
+  if (botEls.length > 0 && existingData.botiquines?.items?.length > 0) {
+    nextBotiquines = {
+      ...existingData.botiquines,
+      items: existingData.botiquines.items.map((b, idx) => {
+        const el = botEls[idx];
+        if (el?.area?.trim() && (!b.ubicacion || b.ubicacion === 'Por asignar')) {
+          return { ...b, ubicacion: el.area.trim() };
+        }
+        return b;
+      })
+    };
   }
 
   return {
     signalInventoryRows,
     resourceInventoryRows,
     extinguishers: nextExtinguishers,
-    smokeDetectors: nextDetectors
+    smokeDetectors: nextDetectors,
+    botiquines: nextBotiquines
+  };
+}
+
+/**
+ * Sincronización inversa: cuando el usuario agrega, edita o elimina equipos (extintores,
+ * detectores de humo, botiquines) desde el formulario de Inventarios (Sección 7),
+ * refleja automáticamente las cantidades y zonas en el Croquis (planElements), Pág. 37 y Pág. 65.
+ */
+export function syncPlanFromInventoryEdits(
+  patchInput: Partial<BankPIPCData>,
+  currentData: BankPIPCData
+): Partial<BankPIPCData> {
+  const merged: BankPIPCData = { ...currentData, ...patchInput };
+  let nextPlanElements = [...(merged.planElements || [])];
+
+  // 1. Sincronizar extintores -> planElements (capa equipos_emergencia)
+  if (patchInput.extinguishers) {
+    const extList = patchInput.extinguishers;
+    const validLinkedIds = new Set(extList.map((e) => e.linkedPlanElementId).filter(Boolean));
+
+    // Eliminar elementos del croquis que correspondían a extintores eliminados
+    nextPlanElements = nextPlanElements.filter(
+      (el) =>
+        !(
+          el.kind === 'signal' &&
+          el.signalType === 'extintor' &&
+          el.layer === 'equipos_emergencia' &&
+          !validLinkedIds.has(el.id)
+        )
+    );
+
+    const updatedExts = extList.map((ext, idx) => {
+      if (ext.linkedPlanElementId) {
+        nextPlanElements = nextPlanElements.map((el) =>
+          el.id === ext.linkedPlanElementId ? { ...el, area: ext.area } : el
+        );
+        return ext;
+      }
+      const newElId = `el-ext-${Date.now()}-${idx}`;
+      nextPlanElements.push({
+        id: newElId,
+        layer: 'equipos_emergencia',
+        levelIndex: 0,
+        kind: 'signal',
+        xPct: Math.min(85, 25 + idx * 12),
+        yPct: 50,
+        signalType: 'extintor',
+        area: ext.area,
+        scale: 1,
+        rotation: 0
+      });
+      return { ...ext, linkedPlanElementId: newElId };
+    });
+    patchInput = { ...patchInput, extinguishers: updatedExts };
+  }
+
+  // 2. Sincronizar detectores de humo -> planElements (capa detectores_humo)
+  if (patchInput.smokeDetectors) {
+    const detList = patchInput.smokeDetectors;
+    const validLinkedIds = new Set(detList.map((d) => d.linkedPlanElementId).filter(Boolean));
+
+    nextPlanElements = nextPlanElements.filter(
+      (el) =>
+        !(
+          el.kind === 'signal' &&
+          el.signalType === 'detector_humo' &&
+          el.layer === 'detectores_humo' &&
+          !validLinkedIds.has(el.id)
+        )
+    );
+
+    const updatedDets = detList.map((det, idx) => {
+      if (det.linkedPlanElementId) {
+        nextPlanElements = nextPlanElements.map((el) =>
+          el.id === det.linkedPlanElementId ? { ...el, area: det.area } : el
+        );
+        return det;
+      }
+      const newElId = `el-det-${Date.now()}-${idx}`;
+      nextPlanElements.push({
+        id: newElId,
+        layer: 'detectores_humo',
+        levelIndex: 0,
+        kind: 'signal',
+        xPct: Math.min(85, 30 + idx * 12),
+        yPct: 45,
+        signalType: 'detector_humo',
+        area: det.area,
+        scale: 1,
+        rotation: 0
+      });
+      return { ...det, linkedPlanElementId: newElId };
+    });
+    patchInput = { ...patchInput, smokeDetectors: updatedDets };
+  }
+
+  // 3. Reconstruir tablas de Pág. 37 y Pág. 65 con las cantidades y zonas unificadas
+  const syncedFromPlan = syncInventoriesFromPlanElements(nextPlanElements, {
+    ...merged,
+    ...patchInput,
+    planElements: nextPlanElements
+  });
+
+  return {
+    ...patchInput,
+    planElements: nextPlanElements,
+    signalInventoryRows: syncedFromPlan.signalInventoryRows,
+    resourceInventoryRows: syncedFromPlan.resourceInventoryRows
   };
 }
 
