@@ -9,7 +9,8 @@ import {
   Check,
   ZoomIn,
   ZoomOut,
-  Camera
+  Camera,
+  ClipboardPaste
 } from 'lucide-react';
 import { BankPIPCData, SatelliteArrow } from '../../utils/pipcBankTypes';
 import { loadCrossOriginImage } from '../../utils/generateCroquis250mImage';
@@ -232,6 +233,42 @@ export default function BankAccessibilityEditor({
     const dataUrl = await onCompressFile(file);
     if (target === 'facade') onChange({ facadePhotoDataUrl: dataUrl });
     else onChange({ surroundingsPhotoDataUrl: dataUrl });
+  };
+
+  const handlePasteEvent = async (
+    target: 'facade' | 'surroundings',
+    e: React.ClipboardEvent
+  ) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    for (const item of items) {
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          await handleManualPhoto(target, file);
+          break;
+        }
+      }
+    }
+  };
+
+  const handleClipboardButton = async (target: 'facade' | 'surroundings') => {
+    try {
+      if (navigator.clipboard && 'read' in navigator.clipboard) {
+        const clipItems = await navigator.clipboard.read();
+        for (const ci of clipItems) {
+          const imgType = ci.types.find((t) => t.startsWith('image/'));
+          if (imgType) {
+            const blob = await ci.getType(imgType);
+            const file = new File([blob], `pegado.${imgType.split('/')[1] || 'png'}`, { type: imgType });
+            await handleManualPhoto(target, file);
+            return;
+          }
+        }
+      }
+    } catch {
+      // Fallback: el usuario puede presionar Ctrl+V / Cmd+V sobre la tarjeta
+    }
   };
 
   const accessDescPreview = `El acceso a BANAMEX SUC. ${data.sucursal || '[Sucursal]'} SIRH ${data.sirh || '[SIRH]'} se puede realizar ${
@@ -478,14 +515,26 @@ export default function BankAccessibilityEditor({
             </button>
           </div>
 
-          <div className="aspect-[16/10] bg-slate-100 dark:bg-gray-800 rounded-lg overflow-hidden border border-slate-200 flex items-center justify-center">
+          <div
+            tabIndex={0}
+            onPaste={(e) => handlePasteEvent('facade', e)}
+            className="aspect-[16/10] bg-slate-100 dark:bg-gray-800 rounded-lg overflow-hidden border border-slate-200 flex flex-col items-center justify-center relative group focus:outline-none focus:ring-2 focus:ring-[#004650]/40"
+          >
             {data.facadePhotoDataUrl ? (
               <img src={data.facadePhotoDataUrl} alt="Fachada" className="w-full h-full object-cover" />
             ) : (
               <span className="text-[11px] text-slate-400 px-3 text-center">
-                Selecciona orientación en Street View o sube/pega una fotografía de la fachada.
+                Selecciona orientación en Street View, sube manual o haz clic aquí y pega con Ctrl+V / Cmd+V.
               </span>
             )}
+            <button
+              type="button"
+              onClick={() => handleClipboardButton('facade')}
+              className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/95 dark:bg-gray-900/95 border border-slate-200 dark:border-gray-700 text-[11px] font-bold text-[#0f294a] dark:text-blue-200 shadow-sm hover:bg-white touch-manipulation"
+              title="Pegar imagen del portapapeles (Ctrl+V / Cmd+V)"
+            >
+              <ClipboardPaste className="w-3 h-3" /> Pegar
+            </button>
           </div>
 
           <div>
@@ -540,14 +589,26 @@ export default function BankAccessibilityEditor({
             </button>
           </div>
 
-          <div className="aspect-[16/10] bg-slate-100 dark:bg-gray-800 rounded-lg overflow-hidden border border-slate-200 flex items-center justify-center">
+          <div
+            tabIndex={0}
+            onPaste={(e) => handlePasteEvent('surroundings', e)}
+            className="aspect-[16/10] bg-slate-100 dark:bg-gray-800 rounded-lg overflow-hidden border border-slate-200 flex flex-col items-center justify-center relative group focus:outline-none focus:ring-2 focus:ring-[#004650]/40"
+          >
             {data.surroundingsPhotoDataUrl ? (
               <img src={data.surroundingsPhotoDataUrl} alt="Alrededores" className="w-full h-full object-cover" />
             ) : (
               <span className="text-[11px] text-slate-400 px-3 text-center">
-                Selecciona orientación o sube una fotografía de los alrededores.
+                Selecciona orientación, sube manual o haz clic aquí y pega con Ctrl+V / Cmd+V.
               </span>
             )}
+            <button
+              type="button"
+              onClick={() => handleClipboardButton('surroundings')}
+              className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/95 dark:bg-gray-900/95 border border-slate-200 dark:border-gray-700 text-[11px] font-bold text-[#0f294a] dark:text-blue-200 shadow-sm hover:bg-white touch-manipulation"
+              title="Pegar imagen del portapapeles (Ctrl+V / Cmd+V)"
+            >
+              <ClipboardPaste className="w-3 h-3" /> Pegar
+            </button>
           </div>
 
           <div>
