@@ -23,7 +23,11 @@ const BRANCHES_STORAGE_KEY = 'pipc_bank_branches_v1';
 // Caché en memoria de archivos binarios pesados (PDFs/ZIPs) por sucursal durante la sesión actual
 const sessionDocFiles = new Map<string, Map<string, string>>();
 
-export function stripHeavyDocBinaries(branchId: string, data: BankPIPCData): BankPIPCData {
+export function stripHeavyDocBinaries(
+  branchId: string,
+  data: BankPIPCData,
+  maxBytes = 2_400_000
+): BankPIPCData {
   if (!sessionDocFiles.has(branchId)) {
     sessionDocFiles.set(branchId, new Map());
   }
@@ -33,20 +37,80 @@ export function stripHeavyDocBinaries(branchId: string, data: BankPIPCData): Ban
       branchFiles.set(doc.id, doc.dataUrl);
     }
   }
-  return {
+  const cacheArr = (arr?: { id: string; dataUrl?: string }[]) => {
+    for (const it of arr || []) {
+      if (it.dataUrl) branchFiles.set(`img_${it.id}`, it.dataUrl);
+    }
+  };
+  cacheArr(data.pastedEvidenceP38);
+  cacheArr(data.generalEvidenceImages);
+  cacheArr(data.instructivosImages);
+  cacheArr(data.internalDrillPhotos);
+  cacheArr(data.idEquipmentPhotos);
+  for (const [k, v] of Object.entries(data.exportedLayerImages || {})) {
+    if (v) branchFiles.set(`layer_${k}`, v);
+  }
+
+  let candidate: BankPIPCData = {
     ...data,
     documents: (data.documents || []).map((d) => ({
       ...d,
       dataUrl: undefined
     }))
   };
+
+  if (JSON.stringify(candidate).length <= maxBytes) return candidate;
+
+  // Nivel 1: omitir exportedLayerImages (se regeneran automáticamente desde planLevels + planElements)
+  candidate = { ...candidate, exportedLayerImages: {} };
+  if (JSON.stringify(candidate).length <= maxBytes) return candidate;
+
+  // Nivel 2: omitir dataUrl de galerías de evidencias pesadas (conservando metadatos)
+  const stripImgs = <T extends { dataUrl?: string }>(arr: T[]): T[] =>
+    arr.map((it) => ({ ...it, dataUrl: undefined }));
+  candidate = {
+    ...candidate,
+    pastedEvidenceP38: stripImgs(candidate.pastedEvidenceP38 || []),
+    generalEvidenceImages: stripImgs(candidate.generalEvidenceImages || []),
+    instructivosImages: stripImgs(candidate.instructivosImages || []),
+    internalDrillPhotos: stripImgs(candidate.internalDrillPhotos || []),
+    idEquipmentPhotos: stripImgs(candidate.idEquipmentPhotos || [])
+  };
+  if (JSON.stringify(candidate).length <= maxBytes) return candidate;
+
+  // Nivel 3: omitir imágenes pesadas de planos manteniendo las coordenadas de elementos
+  return {
+    ...candidate,
+    sateliteMapDataUrl: undefined,
+    accessibilitySateliteExportUrl: undefined,
+    croquis200mDataUrl: undefined,
+    planLevels: (candidate.planLevels || []).map((lvl) => ({ ...lvl, imageDataUrl: '' }))
+  };
 }
 
 export function hydrateSessionDocBinaries(branchId: string, data: BankPIPCData): BankPIPCData {
   const branchFiles = sessionDocFiles.get(branchId);
   if (!branchFiles) return data;
+  const rehydrateArr = <T extends { id: string; dataUrl?: string }>(arr: T[]): T[] =>
+    (arr || []).map((it) => ({
+      ...it,
+      dataUrl: it.dataUrl || branchFiles.get(`img_${it.id}`)
+    }));
+  const nextLayers = { ...(data.exportedLayerImages || {}) };
+  for (const [k, v] of branchFiles.entries()) {
+    if (k.startsWith('layer_')) {
+      const layerKey = k.slice(6) as keyof typeof nextLayers;
+      if (!nextLayers[layerKey]) nextLayers[layerKey] = v;
+    }
+  }
   return {
     ...data,
+    exportedLayerImages: nextLayers,
+    pastedEvidenceP38: rehydrateArr(data.pastedEvidenceP38 || []),
+    generalEvidenceImages: rehydrateArr(data.generalEvidenceImages || []),
+    instructivosImages: rehydrateArr(data.instructivosImages || []),
+    internalDrillPhotos: rehydrateArr(data.internalDrillPhotos || []),
+    idEquipmentPhotos: rehydrateArr(data.idEquipmentPhotos || []),
     documents: (data.documents || []).map((d) => ({
       ...d,
       dataUrl: d.dataUrl || branchFiles.get(d.id)
@@ -72,11 +136,24 @@ export function loadBranchesLocal(): BankBranchRecord[] {
 }
 
 function writeBranchesLocal(records: BankBranchRecord[]): void {
-  const slim = records.map((r) => ({
-    ...r,
-    data: stripHeavyDocBinaries(r.id, r.data)
-  }));
-  localStorage.setItem(BRANCHES_STORAGE_KEY, JSON.stringify(slim));
+  try {
+    const slim = records.map((r) => ({
+      ...r,
+      data: stripHeavyDocBinaries(r.id, r.data, 1_000_000)
+    }));
+    localStorage.setItem(BRANCHES_STORAGE_KEY, JSON.stringify(slim));
+  } catch {
+    // Fallback si localStorage está cerca de su cuota (~5 MB)
+    try {
+      const compact = records.map((r) => ({
+        ...r,
+        data: stripHeavyDocBinaries(r.id, r.data, 150_000)
+      }));
+      localStorage.setItem(BRANCHES_STORAGE_KEY, JSON.stringify(compact));
+    } catch {
+      // ignore quota errors; cloud sync still runs
+    }
+  }
 }
 
 export function saveBranchLocal(record: BankBranchRecord): BankBranchRecord[] {
