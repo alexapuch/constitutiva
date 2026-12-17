@@ -1,5 +1,6 @@
 import { PDFDocument, PDFPage, StandardFonts, rgb } from 'pdf-lib';
 import {
+  BANK_DOCUMENT_SLOTS,
   BANK_PROFILES,
   BankDocSlotId,
   BankPIPCData,
@@ -16,6 +17,7 @@ import {
   BANAMEX_ROW_ALT,
   BANAMEX_TEAL,
   cleanPdfText,
+  createBanamexPage,
   stampBanamexFooterAndPageNum,
   wrapTextLines
 } from './bankPdfPrimitives';
@@ -202,6 +204,8 @@ export async function generateBankPIPCPDF(
 
   const appendUploadedSlotDocs = async (slotId: BankDocSlotId) => {
     const slotDocs = docsBySlot.get(slotId) || [];
+    const slotLabel = BANK_DOCUMENT_SLOTS.find((s) => s.id === slotId)?.label || 'Documentación anexa';
+    const sectionLabel = `ANEXO | ${slotLabel}`;
     for (const item of slotDocs) {
       if (!item.dataUrl) continue;
       if (item.mimeType === 'application/pdf' || item.fileName.toLowerCase().endsWith('.pdf')) {
@@ -209,13 +213,25 @@ export async function generateBankPIPCPDF(
           const b64 = item.dataUrl.split(',')[1];
           const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
           const extPdf = await PDFDocument.load(bytes);
-          const extPages = await outDoc.copyPages(
-            extPdf,
-            Array.from({ length: extPdf.getPageCount() }, (_, i) => i)
-          );
-          for (const ep of extPages) {
-            outDoc.addPage(ep);
-            finalPagesMeta.push({ page: ep, skipFrame: true });
+          const totalExt = extPdf.getPageCount();
+          for (let epIdx = 0; epIdx < totalExt; epIdx++) {
+            const srcEp = extPdf.getPage(epIdx);
+            const emb = await outDoc.embedPage(srcEp);
+            const pg = createBanamexPage(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
+            const boxX = 36;
+            const boxY = 54;
+            const boxW = 540;
+            const boxH = 660;
+            const scale = Math.min(boxW / emb.width, boxH / emb.height);
+            const dw = emb.width * scale;
+            const dh = emb.height * scale;
+            pg.drawPage(emb, {
+              x: boxX + (boxW - dw) / 2,
+              y: boxY + (boxH - dh) / 2,
+              width: dw,
+              height: dh
+            });
+            finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
           }
         } catch {
           // ignore malformed pdf
@@ -223,12 +239,16 @@ export async function generateBankPIPCPDF(
       } else {
         const im = await embedImageAuto(outDoc, item.dataUrl);
         if (im) {
-          const pg = outDoc.addPage([612, 792]);
-          const scale = Math.min(540 / im.width, 690 / im.height);
+          const pg = createBanamexPage(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
+          const boxX = 36;
+          const boxY = 54;
+          const boxW = 540;
+          const boxH = 660;
+          const scale = Math.min(boxW / im.width, boxH / im.height);
           const w = im.width * scale;
           const h = im.height * scale;
-          pg.drawImage(im, { x: (612 - w) / 2, y: (792 - h) / 2, width: w, height: h });
-          finalPagesMeta.push({ page: pg, skipFrame: true });
+          pg.drawImage(im, { x: boxX + (boxW - w) / 2, y: boxY + (boxH - h) / 2, width: w, height: h });
+          finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
         }
       }
     }
@@ -288,18 +308,18 @@ export async function generateBankPIPCPDF(
       v15ToFinalPage.set(38, finalPagesMeta.length + 1);
       if (data.pastedEvidenceP38.length > 0) {
         for (let i = 0; i < data.pastedEvidenceP38.length; i += 2) {
-          const pg = outDoc.addPage([612, 792]);
-          finalPagesMeta.push({ page: pg, isStaticV15: false });
+          const pg = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Evidencia fotográfica', sucursalClean, ejercicioClean, v15HeaderEmbed);
+          finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
           const im1 = await embedImageAuto(outDoc, data.pastedEvidenceP38[i].dataUrl);
           if (im1) {
-            const sc1 = Math.min(540 / im1.width, 325 / im1.height);
-            pg.drawImage(im1, { x: 36 + (540 - im1.width * sc1) / 2, y: 405, width: im1.width * sc1, height: im1.height * sc1 });
+            const sc1 = Math.min(540 / im1.width, 315 / im1.height);
+            pg.drawImage(im1, { x: 36 + (540 - im1.width * sc1) / 2, y: 390, width: im1.width * sc1, height: im1.height * sc1 });
           }
           if (data.pastedEvidenceP38[i + 1]) {
             const im2 = await embedImageAuto(outDoc, data.pastedEvidenceP38[i + 1].dataUrl);
             if (im2) {
-              const sc2 = Math.min(540 / im2.width, 325 / im2.height);
-              pg.drawImage(im2, { x: 36 + (540 - im2.width * sc2) / 2, y: 56, width: im2.width * sc2, height: im2.height * sc2 });
+              const sc2 = Math.min(540 / im2.width, 315 / im2.height);
+              pg.drawImage(im2, { x: 36 + (540 - im2.width * sc2) / 2, y: 58, width: im2.width * sc2, height: im2.height * sc2 });
             }
           }
         }
