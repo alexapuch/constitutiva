@@ -383,28 +383,35 @@ export function stampBanamexFooterAndPageNum(
   totalPages: number
 ) {
   const { width: pw } = page.getSize();
-  // Limpiar banda inferior para evitar numeraciones residuales
-  page.drawRectangle({ x: 30, y: 8, width: pw - 60, height: 22, color: rgb(1, 1, 1) });
+  // Barra azul institucional completa de Banamex V15 (sin plastas blancas)
+  page.drawRectangle({ x: 0, y: 0, width: pw, height: 38, color: BANAMEX_TEAL });
   page.drawLine({
-    start: { x: 44, y: 31 },
-    end: { x: pw - 44, y: 31 },
-    thickness: 0.6,
-    color: BANAMEX_BORDER
+    start: { x: 0, y: 38 },
+    end: { x: pw, y: 38 },
+    thickness: 1.5,
+    color: BANAMEX_RED
+  });
+  page.drawText('PROGRAMA INTERNO DE PROTECCIÓN CIVIL', {
+    x: 44,
+    y: 23,
+    size: 7.5,
+    font: fonts.bold,
+    color: rgb(1, 1, 1)
   });
   page.drawText(`${cleanPdfText(sucursal)} · SIRH ${cleanPdfText(sirh)}`, {
     x: 44,
-    y: 16,
-    size: 8,
+    y: 11,
+    size: 7.5,
     font: fonts.regular,
-    color: BANAMEX_MUTED
+    color: rgb(0.88, 0.94, 0.95)
   });
   const numStr = `${String(pageNum).padStart(2, '0')} / ${String(totalPages).padStart(2, '0')}`;
-  const nw = fonts.bold.widthOfTextAtSize(numStr, 8.5);
+  const nw = fonts.bold.widthOfTextAtSize(numStr, 9);
   page.drawText(numStr, {
     x: pw - 44 - nw,
     y: 16,
-    size: 8.5,
+    size: 9,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: rgb(1, 1, 1)
   });
 }
