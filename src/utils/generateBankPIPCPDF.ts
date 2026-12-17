@@ -27,6 +27,8 @@ import {
   renderAnalisisIncendioP54,
   renderAplicacionIncendioP55,
   renderBotiquinesP76,
+  renderCartografiaP41,
+  renderCartografiaRegionalP47,
   renderExtintoresP72,
   renderRecursosMaterialesP37,
   renderRiesgosCircundantes,
@@ -111,6 +113,7 @@ export async function generateBankPIPCPDF(
   options: {
     preview?: boolean;
     docDate?: string;
+    mapsApiKey?: string;
     onProgress?: (text: string, pct: number) => void;
   } = {}
 ): Promise<BankPDFResult> {
@@ -191,6 +194,7 @@ export async function generateBankPIPCPDF(
     ejercicioClean,
     domicilioFull,
     v15HeaderEmbed,
+    mapsApiKey: options.mapsApiKey,
     embedImage: (url) => embedImageAuto(outDoc, url)
   };
 
@@ -272,6 +276,14 @@ export async function generateBankPIPCPDF(
     }
     if (pNum === 37) {
       pushDynamicPages(37, renderRecursosMaterialesP37(ctx));
+      continue;
+    }
+    if (pNum === 41) {
+      pushDynamicPages(41, await renderCartografiaP41(ctx));
+      continue;
+    }
+    if (pNum === 47) {
+      pushDynamicPages(47, await renderCartografiaRegionalP47(ctx));
       continue;
     }
     if (pNum === 54) {

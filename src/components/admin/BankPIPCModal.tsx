@@ -364,6 +364,7 @@ export default function BankPIPCModal({
       const res = await generateBankPIPCPDF(bankData, {
         preview: true,
         docDate: docInfo?.date,
+        mapsApiKey,
         onProgress: (txt, pct) => {
           setProgressText(txt);
           setProgressPercent(pct);
@@ -392,6 +393,7 @@ export default function BankPIPCModal({
       await generateBankPIPCPDF(bankData, {
         preview: false,
         docDate: docInfo?.date,
+        mapsApiKey,
         onProgress: (txt, pct) => {
           setProgressText(txt);
           setProgressPercent(pct);

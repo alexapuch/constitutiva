@@ -34,6 +34,7 @@ export interface DynamicRenderCtx {
   ejercicioClean: string;
   domicilioFull: string;
   v15HeaderEmbed?: PDFEmbeddedPage;
+  mapsApiKey?: string;
   embedImage: (dataUrl?: string) => Promise<PDFImage | null>;
 }
 
@@ -1668,6 +1669,228 @@ export async function renderSalidasEvacuacionP74(ctx: DynamicRenderCtx): Promise
     rows,
     [105, 115, 124, 180],
     { boldCol0: true, fontSize: 8.3 }
+  );
+
+  return ref.pages;
+}
+
+async function fetchMapImageWithFallback(
+  ctx: DynamicRenderCtx,
+  staticMapUrl: string | null,
+  fallbackPublicPath: string
+): Promise<PDFImage | null> {
+  const tryUrlToDataUrl = async (url: string): Promise<string | null> => {
+    try {
+      const resp = await fetch(url);
+      if (!resp.ok) return null;
+      const blob = await resp.blob();
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  if (staticMapUrl) {
+    const dataUrl = await tryUrlToDataUrl(staticMapUrl);
+    if (dataUrl) {
+      const im = await ctx.embedImage(dataUrl);
+      if (im) return im;
+    }
+  }
+  const fbUrl = await tryUrlToDataUrl(fallbackPublicPath);
+  if (fbUrl) return ctx.embedImage(fbUrl);
+  return null;
+}
+
+/** Pág. 41 — Análisis de riesgos internos/externos y Localización (Cartografía de referencia Mérida) */
+export async function renderCartografiaP41(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, commercialName, sucursalClean, sirhClean, ejercicioClean, domicilioFull, v15HeaderEmbed, mapsApiKey } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Análisis de riesgos y localización', sucursalClean, ejercicioClean, v15HeaderEmbed);
+
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'ANÁLISIS DE RIESGOS INTERNOS Y EXTERNOS',
+    ref.y,
+    `${commercialName} · SIRH ${sirhClean}`
+  );
+
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    'La identificación de riesgos del inmueble permite reconocer los fenómenos que pueden afectar a las personas, la infraestructura y la continuidad de las operaciones bancarias. Comprende tanto las condiciones del establecimiento como las amenazas del entorno urbano de Mérida, Yucatán.',
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    9,
+    12.2
+  );
+  ref.y -= 6;
+
+  ref.page.drawText('Riesgos internos', { x: 44, y: ref.y, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
+  ref.y -= 13;
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    'Se analizan las instalaciones eléctricas, equipos electrónicos, mobiliario, materiales combustibles, condiciones de circulación, accesos y salidas, así como las actividades de atención al público y las situaciones de emergencia médica. La evaluación considera el estado real de las instalaciones, la exposición de los ocupantes y las medidas de prevención disponibles.',
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    8.8,
+    12
+  );
+  ref.y -= 6;
+
+  ref.page.drawText('Riesgos externos', { x: 44, y: ref.y, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
+  ref.y -= 13;
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    'Se estudian los fenómenos naturales y antropogénicos de la región, las actividades de los predios colindantes, la circulación vehicular y peatonal y los establecimientos que pueden constituir amenazas o recursos de apoyo. El análisis del entorno inmediato comprende un radio mínimo de 200 metros conforme al esquema municipal.',
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    8.8,
+    12
+  );
+  ref.y -= 10;
+
+  ref.page.drawText('Localización del inmueble — Cartografía de referencia (Mérida, Yucatán)', {
+    x: 44,
+    y: ref.y,
+    size: 10,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  ref.y -= 8;
+
+  const lat = data.lat || 20.96737;
+  const lng = data.lng || -89.592586;
+  const staticUrl = mapsApiKey
+    ? `https://maps.googleapis.com/maps/api/staticmap?center=${lat},${lng}&zoom=13&size=640x320&scale=2&maptype=roadmap&markers=color:red|${lat},${lng}&key=${encodeURIComponent(mapsApiKey)}`
+    : null;
+
+  const mapIm = await fetchMapImageWithFallback(ctx, staticUrl, '/maps/merida_localizacion_ref.png');
+  if (mapIm) {
+    drawFittedImageInBox(ref.page, mapIm, 44, ref.y - 215, 524, 215);
+    ref.y -= 228;
+  }
+
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    `Identificación del inmueble: ${commercialName} · ${domicilioFull}. Coordenadas: ${lat.toFixed(6)}, ${lng.toFixed(6)}.`,
+    44,
+    ref.y,
+    524,
+    fonts.bold,
+    8.5,
+    11.5
+  );
+  ref.y -= 4;
+
+  drawJustifiedBlock(
+    ref.page,
+    'El diagnóstico regional proporciona una referencia preventiva; su aplicación al inmueble depende de la exposición, vulnerabilidad y recursos verificados durante el levantamiento.',
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    8.5,
+    11.5,
+    BANAMEX_MUTED
+  );
+
+  return ref.pages;
+}
+
+/** Pág. 47 — Identificación de agentes perturbadores y Cartografía regional (Península de Yucatán) */
+export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, commercialName, sucursalClean, sirhClean, ejercicioClean, domicilioFull, v15HeaderEmbed, mapsApiKey } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Cartografía regional', sucursalClean, ejercicioClean, v15HeaderEmbed);
+
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'IDENTIFICACIÓN DE AGENTES PERTURBADORES',
+    ref.y,
+    `Conclusión regional y cartografía territorial · ${commercialName} (SIRH ${sirhClean})`
+  );
+
+  ref.page.drawText('Conclusión de la evaluación regional', { x: 44, y: ref.y, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
+  ref.y -= 13;
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    'La planeación preventiva de las sucursales de Mérida debe dar especial atención a lluvias intensas, inundaciones, ciclones tropicales y calor extremo, así como a las interrupciones de servicios esenciales. La naturaleza del terreno exige considerar hundimientos y agrietamientos en la evaluación física de cada inmueble. En el ámbito bancario se añaden los riesgos eléctricos, incendios, urgencias médicas e incidentes de seguridad y continuidad de operaciones.',
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    8.8,
+    12
+  );
+  ref.y -= 5;
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    'La valoración específica de la sucursal se obtiene al contrastar estas amenazas con las condiciones verificadas de la construcción, ocupación, equipos, accesibilidad y actividades de los predios circundantes. Los resultados permiten determinar medidas de prevención, recursos de respuesta y procedimientos aplicables.',
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    8.8,
+    12
+  );
+  ref.y -= 10;
+
+  ref.page.drawText('Cartografía regional de fuente oficial — Mapa de referencia territorial (Península de Yucatán)', {
+    x: 44,
+    y: ref.y,
+    size: 9.5,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  ref.y -= 8;
+
+  const lat = data.lat || 20.96737;
+  const lng = data.lng || -89.592586;
+  const staticUrl = mapsApiKey
+    ? `https://maps.googleapis.com/maps/api/staticmap?center=20.75,-89.10&zoom=7&size=640x320&scale=2&maptype=terrain&markers=color:0x004650|label:M|${lat},${lng}&key=${encodeURIComponent(mapsApiKey)}`
+    : null;
+
+  const mapIm = await fetchMapImageWithFallback(ctx, staticUrl, '/maps/peninsula_yucatan_regional_ref.png');
+  if (mapIm) {
+    drawFittedImageInBox(ref.page, mapIm, 44, ref.y - 210, 524, 210);
+    ref.y -= 224;
+  }
+
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    `Identificación: ${commercialName} · ${domicilioFull}. Fuente y fecha de capa: Google Maps / PROCIVY Yucatán — Atlas de Peligros y PACMUN Mérida (${ejercicioClean}).`,
+    44,
+    ref.y,
+    524,
+    fonts.bold,
+    8.5,
+    11.5
+  );
+  ref.y -= 6;
+
+  ref.page.drawText('Referencias territoriales:', { x: 44, y: ref.y, size: 9, font: fonts.bold, color: BANAMEX_TEAL });
+  ref.y -= 12;
+  drawJustifiedBlock(
+    ref.page,
+    'Ayuntamiento de Mérida. Actualización del Plan de Acción Climática Municipal (PACMUN), 2024, sección 7.1. Coordinación Estatal de Protección Civil de Yucatán (PROCIVY). Atlas de Peligros por Fenómenos Naturales; Programa Especial de Protección Civil, temporada de lluvias y ciclones tropicales. Consulta: merida.gob.mx/proteccioncivil/ · atlasderiesgos.yucatan.gob.mx/',
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    8.3,
+    11.3,
+    BANAMEX_MUTED
   );
 
   return ref.pages;
