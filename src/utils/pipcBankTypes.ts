@@ -497,6 +497,9 @@ export interface BankPIPCData {
   fireSolidsKg: string;
   firePyrophoricKg: string;
   fireRiskGrade: 'Ordinario' | 'Alto';
+  fireSolidsBreakdown?: FireSolidsBreakdown;
+  fireSolidsIsEstimate?: boolean;
+  fireConstructiveNote?: string;
   internalRisks: BankInternalRiskItem[];
 
   // Simulacro interno P96
@@ -992,30 +995,191 @@ export function translatePlaceToSpanishCategory(
   return 'Comercio / Servicio — Establecimiento comercial o de atención al público.';
 }
 
+export interface FireSolidsBreakdown {
+  personalMobiliarioKg: number; // 60 kg por trabajador (ref. NOM-002-STPS-2010 oficinas)
+  atencionYSalaEsperaKg: number; // Mobiliario atención a clientes, sillones y sillas de espera
+  archivosYPapeleriaKg: number; // Archivos, expedientes y papelería bancaria
+  cartonEquiposCableadoKg: number; // Cartón, embalajes, equipos electrónicos y cableado
+  divisionesAcabadosTextilesKg: number; // Divisiones, acabados combustibles, plásticos y textiles
+}
+
+export interface BankFireRiskEvaluation {
+  status: 'Ordinario' | 'Alto' | 'Pendiente';
+  m2: number;
+  gas: number;
+  flamm: number;
+  comb: number;
+  solids: number;
+  pyro: number;
+  ratioGas: number;
+  ratioFlamm: number;
+  ratioComb: number;
+  ratioSolids: number;
+  formulaResult: number; // Sin redondear antes de comparar >= 1
+  reasons: string[];
+  missingFields: string[];
+  isEstimateSolids: boolean;
+}
+
+export function computeBankSolidsEstimate(
+  m2Input: string | number,
+  workersCount: number
+): { breakdown: FireSolidsBreakdown; totalKg: number } {
+  const m2 = Math.max(0, parseFloat(String(m2Input || '0').replace(/,/g, '')) || 0);
+  const w = Math.max(0, Math.floor(workersCount || 0));
+  const personalMobiliarioKg = w * 60;
+  const atencionYSalaEsperaKg = m2 > 0 ? Math.round(m2 * 1.8) : 0;
+  const archivosYPapeleriaKg = m2 > 0 ? Math.round(m2 * 2.2) : 0;
+  const cartonEquiposCableadoKg = m2 > 0 ? Math.round(m2 * 1.2) : 0;
+  const divisionesAcabadosTextilesKg = m2 > 0 ? Math.round(m2 * 1.0) : 0;
+  const totalKg =
+    personalMobiliarioKg +
+    atencionYSalaEsperaKg +
+    archivosYPapeleriaKg +
+    cartonEquiposCableadoKg +
+    divisionesAcabadosTextilesKg;
+  return {
+    breakdown: {
+      personalMobiliarioKg,
+      atencionYSalaEsperaKg,
+      archivosYPapeleriaKg,
+      cartonEquiposCableadoKg,
+      divisionesAcabadosTextilesKg
+    },
+    totalKg
+  };
+}
+
+function parseOptionalNonNeg(val: unknown): number | null {
+  const s = String(val ?? '').trim();
+  if (s === '') return null;
+  const n = parseFloat(s.replace(/,/g, ''));
+  if (isNaN(n) || n < 0) return null;
+  return n;
+}
+
+/**
+ * Evaluación normativa exacta NOM-002-STPS-2010, Apéndice A (Tabla A.1, A.1.3 y A.1.4).
+ * No redondea el resultado antes de determinar la clasificación.
+ */
+export function computeBankFireRiskEvaluation(params: {
+  superficieConstruida: string | number;
+  fireGasLiters: string | number;
+  fireFlammableLiqLiters: string | number;
+  fireCombustibleLiqLiters: string | number;
+  fireSolidsKg: string | number;
+  firePyrophoricKg: string | number;
+  fireSolidsIsEstimate?: boolean;
+}): BankFireRiskEvaluation {
+  const m2 = parseOptionalNonNeg(params.superficieConstruida) ?? 0;
+  const gasOpt = parseOptionalNonNeg(params.fireGasLiters);
+  const flammOpt = parseOptionalNonNeg(params.fireFlammableLiqLiters);
+  const combOpt = parseOptionalNonNeg(params.fireCombustibleLiqLiters);
+  const solidsOpt = parseOptionalNonNeg(params.fireSolidsKg);
+  const pyroOpt = parseOptionalNonNeg(params.firePyrophoricKg);
+
+  const missingFields: string[] = [];
+  if (m2 <= 0) missingFields.push('Superficie construida');
+  if (gasOpt === null) missingFields.push('Gases inflamables');
+  if (flammOpt === null) missingFields.push('Líquidos inflamables');
+  if (combOpt === null) missingFields.push('Líquidos combustibles');
+  if (solidsOpt === null) missingFields.push('Sólidos combustibles');
+  if (pyroOpt === null) missingFields.push('Materiales pirofóricos y explosivos');
+
+  const gas = gasOpt ?? 0;
+  const flamm = flammOpt ?? 0;
+  const comb = combOpt ?? 0;
+  const solids = solidsOpt ?? 0;
+  const pyro = pyroOpt ?? 0;
+
+  const ratioGas = gas / 3000;
+  const ratioFlamm = flamm / 1400;
+  const ratioComb = comb / 2000;
+  const ratioSolids = solids / 15000;
+  const formulaResult = ratioGas + ratioFlamm + ratioComb + ratioSolids;
+
+  if (missingFields.length > 0) {
+    return {
+      status: 'Pendiente',
+      m2,
+      gas,
+      flamm,
+      comb,
+      solids,
+      pyro,
+      ratioGas,
+      ratioFlamm,
+      ratioComb,
+      ratioSolids,
+      formulaResult,
+      reasons: [],
+      missingFields,
+      isEstimateSolids: Boolean(params.fireSolidsIsEstimate)
+    };
+  }
+
+  const reasons: string[] = [];
+  if (m2 >= 3000) reasons.push(`Superficie construida (${m2.toLocaleString('es-MX')} m²) >= 3,000 m²`);
+  if (formulaResult >= 1) reasons.push(`Resultado de la fórmula (${formulaResult.toFixed(4)}) >= 1`);
+  if (pyro > 0) reasons.push(`Presencia de materiales pirofóricos o explosivos (${pyro} kg > 0)`);
+
+  const status: 'Ordinario' | 'Alto' = reasons.length > 0 ? 'Alto' : 'Ordinario';
+
+  return {
+    status,
+    m2,
+    gas,
+    flamm,
+    comb,
+    solids,
+    pyro,
+    ratioGas,
+    ratioFlamm,
+    ratioComb,
+    ratioSolids,
+    formulaResult,
+    reasons,
+    missingFields: [],
+    isEstimateSolids: Boolean(params.fireSolidsIsEstimate)
+  };
+}
+
 /**
  * Calcula automáticamente los parámetros de riesgo de incendio conforme a NOM-002-STPS-2010
- * para una sucursal bancaria con base en su superficie construida (m²).
+ * para una sucursal bancaria con base en su superficie construida (m²) y trabajadores.
  */
-export function computeBankFireRiskFromM2(m2Input: string | number): {
+export function computeBankFireRiskFromM2(
+  m2Input: string | number,
+  workersCount = 0
+): {
   fireGasLiters: string;
   fireFlammableLiqLiters: string;
   fireCombustibleLiqLiters: string;
   fireSolidsKg: string;
   firePyrophoricKg: string;
   fireRiskGrade: 'Ordinario' | 'Alto';
+  fireSolidsBreakdown: FireSolidsBreakdown;
+  fireSolidsIsEstimate: boolean;
 } {
-  const m2 = Math.max(0, parseFloat(String(m2Input || '0').replace(/,/g, '')) || 0);
-  // En una sucursal bancaria no se almacenan gases, líquidos inflamables ni pirofóricos;
-  // la carga sólida corresponde a papelería, archivo y mobiliario (~1.5 kg/m²).
-  const solidsKg = m2 > 0 ? Math.round(m2 * 1.5) : 0;
-  const isHigh = m2 >= 3000 || solidsKg >= 15000;
+  const { breakdown, totalKg } = computeBankSolidsEstimate(m2Input, workersCount);
+  const evalRes = computeBankFireRiskEvaluation({
+    superficieConstruida: m2Input,
+    fireGasLiters: '0',
+    fireFlammableLiqLiters: '0',
+    fireCombustibleLiqLiters: '0',
+    fireSolidsKg: String(totalKg),
+    firePyrophoricKg: '0',
+    fireSolidsIsEstimate: true
+  });
   return {
     fireGasLiters: '0',
     fireFlammableLiqLiters: '0',
     fireCombustibleLiqLiters: '0',
-    fireSolidsKg: String(solidsKg),
+    fireSolidsKg: String(totalKg),
     firePyrophoricKg: '0',
-    fireRiskGrade: isHigh ? 'Alto' : 'Ordinario'
+    fireRiskGrade: evalRes.status === 'Alto' ? 'Alto' : 'Ordinario',
+    fireSolidsBreakdown: breakdown,
+    fireSolidsIsEstimate: true
   };
 }
 

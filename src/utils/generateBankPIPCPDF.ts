@@ -4,7 +4,6 @@ import {
   BankDocSlotId,
   BankPIPCData,
   PIPC_BANAMEX_MERIDA_V15_URL,
-  computeBankFireRiskFromM2,
   translatePlaceToSpanishCategory
 } from './pipcBankTypes';
 import { generatePdfName } from './pdfNameGenerator';
@@ -23,6 +22,8 @@ import {
 import {
   DynamicRenderCtx,
   renderAccesibilidadP15,
+  renderAnalisisIncendioP54,
+  renderAplicacionIncendioP55,
   renderBotiquinesP76,
   renderExtintoresP72,
   renderRiesgosCircundantes
@@ -244,6 +245,14 @@ export async function generateBankPIPCPDF(
     // Páginas reconstruidas únicamente para tablas multi-página dinámicas y P15 accesibilidad 3x2
     if (pNum === 15) {
       pushDynamicPages(15, await renderAccesibilidadP15(ctx));
+      continue;
+    }
+    if (pNum === 54) {
+      pushDynamicPages(54, renderAnalisisIncendioP54(ctx));
+      continue;
+    }
+    if (pNum === 55) {
+      pushDynamicPages(55, renderAplicacionIncendioP55(ctx));
       continue;
     }
     if (pNum === 56) {
@@ -492,24 +501,6 @@ export async function generateBankPIPCPDF(
         drawMaskedText(page, per.officePhone || data.telefonoInstitucional, 346.4, ry, 110, 15, fontRegular, 8.5);
         drawMaskedText(page, per.authorizedPhone || data.telefonoInstitucional, 461.7, ry, 100, 15, fontRegular, 8.5);
       });
-    } else if (pNum === 54) {
-      drawMaskedText(page, `A.1 Evaluación del Nivel de Riesgo de Incendio en las Instalaciones de ${data.razonSocial} · ${commercialName}`, 44, 636.2, 524, 15, fontBold, 9.5);
-    } else if (pNum === 55) {
-      const autoFire = computeBankFireRiskFromM2(data.superficieConstruida || data.superficieTotal);
-      const gas = data.fireGasLiters && data.fireGasLiters !== '0' ? data.fireGasLiters : autoFire.fireGasLiters;
-      const flamm = data.fireFlammableLiqLiters && data.fireFlammableLiqLiters !== '0' ? data.fireFlammableLiqLiters : autoFire.fireFlammableLiqLiters;
-      const comb = data.fireCombustibleLiqLiters && data.fireCombustibleLiqLiters !== '0' ? data.fireCombustibleLiqLiters : autoFire.fireCombustibleLiqLiters;
-      const solids = data.fireSolidsKg && data.fireSolidsKg !== '0' ? data.fireSolidsKg : autoFire.fireSolidsKg;
-      const pyro = data.firePyrophoricKg && data.firePyrophoricKg !== '0' ? data.firePyrophoricKg : autoFire.firePyrophoricKg;
-      const grade = data.superficieConstruida ? autoFire.fireRiskGrade : data.fireRiskGrade || autoFire.fireRiskGrade;
-
-      drawMaskedText(page, `${data.superficieConstruida || '0'} m²`, 419.8, 633.4, 130, 14, fontBold, 9.5);
-      drawMaskedText(page, `${gas} litros`, 419.8, 604.7, 130, 14, fontRegular, 9.5);
-      drawMaskedText(page, `${flamm} litros`, 419.8, 576.1, 130, 14, fontRegular, 9.5);
-      drawMaskedText(page, `${comb} litros`, 419.8, 547.4, 130, 14, fontRegular, 9.5);
-      drawMaskedText(page, `${solids} kg`, 419.8, 518.8, 130, 14, fontRegular, 9.5);
-      drawMaskedText(page, `${pyro} kg`, 419.8, 490.1, 130, 14, fontRegular, 9.5);
-      drawMaskedText(page, `Resultado: Riesgo ${grade}.`, 44, 461.5, 220, 15, fontBold, 10, BANAMEX_TEAL);
     } else if (pNum === 66) {
       const im = await embedImageAuto(outDoc, data.exportedLayerImages.senalizacion || data.planLevels[0]?.imageDataUrl);
       if (im) {

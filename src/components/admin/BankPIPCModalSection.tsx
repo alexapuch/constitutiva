@@ -25,9 +25,12 @@ import {
   BankInstitutionId,
   BankMunicipalityId,
   BankPIPCData,
+  FireSolidsBreakdown,
   MUNICIPALITY_PROFILES,
   computeBankCapacities,
+  computeBankFireRiskEvaluation,
   computeBankFireRiskFromM2,
+  computeBankSolidsEstimate,
   duplicateBankPIPCForNewYear,
   findNearestAlternateBankBranch,
   getRegisteredFixedPopulation,
@@ -105,6 +108,7 @@ export default function BankPIPCModalSection({
 }: BankPIPCModalSectionProps) {
   const [openSec, setOpenSec] = useState<number>(1);
   const [busyGeo, setBusyGeo] = useState(false);
+  const [showSolidsBreakdown, setShowSolidsBreakdown] = useState(false);
   const isControlled = typeof controlledSubSection === 'number';
   const activeSec = controlledSubSection ?? openSec;
 
@@ -497,10 +501,11 @@ export default function BankPIPCModalSection({
                         m2PerPerson: munCfg.ocupacionM2PorPersona,
                         habitualFactor: bankCfg.ocupacionHabitualFactor
                       });
+                      const workersForFire = Math.max(0, parseInt(currentFixed || '0', 10) || regFixed);
                       patch({
                         superficieConstruida: clean,
                         ...caps,
-                        ...computeBankFireRiskFromM2(clean || '0')
+                        ...computeBankFireRiskFromM2(clean || '0', workersForFire)
                       });
                     }}
                     placeholder="Ej. 280"
@@ -580,9 +585,14 @@ export default function BankPIPCModalSection({
                       const habNum = Math.max(0, parseInt(data.capacidadHabitual || '0', 10) || 0);
                       const rawFixed = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value, 10) || 0);
                       const floatNum = Math.max(0, habNum - rawFixed);
+                      const fireUpdate =
+                        data.fireSolidsIsEstimate !== false && data.superficieConstruida
+                          ? computeBankFireRiskFromM2(data.superficieConstruida, rawFixed)
+                          : {};
                       patch({
                         poblacionFija: e.target.value === '' ? '' : String(rawFixed),
-                        poblacionFlotante: String(floatNum)
+                        poblacionFlotante: String(floatNum),
+                        ...fireUpdate
                       });
                     }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-semibold"
@@ -1174,20 +1184,228 @@ export default function BankPIPCModalSection({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 p-3 rounded-lg bg-slate-50 dark:bg-gray-800 text-xs">
-              <div><label className="block text-[10px] font-bold">Gases (L)</label><input value={data.fireGasLiters} onChange={(e) => patch({ fireGasLiters: e.target.value })} className="w-full px-2 py-1 rounded border" /></div>
-              <div><label className="block text-[10px] font-bold">Líq. infl. (L)</label><input value={data.fireFlammableLiqLiters} onChange={(e) => patch({ fireFlammableLiqLiters: e.target.value })} className="w-full px-2 py-1 rounded border" /></div>
-              <div><label className="block text-[10px] font-bold">Líq. comb. (L)</label><input value={data.fireCombustibleLiqLiters} onChange={(e) => patch({ fireCombustibleLiqLiters: e.target.value })} className="w-full px-2 py-1 rounded border" /></div>
-              <div><label className="block text-[10px] font-bold">Sólidos (kg)</label><input value={data.fireSolidsKg} onChange={(e) => patch({ fireSolidsKg: e.target.value })} className="w-full px-2 py-1 rounded border" /></div>
-              <div><label className="block text-[10px] font-bold">Pirofóricos (kg)</label><input value={data.firePyrophoricKg} onChange={(e) => patch({ firePyrophoricKg: e.target.value })} className="w-full px-2 py-1 rounded border" /></div>
-              <div>
-                <label className="block text-[10px] font-bold">Grado (NOM-002)</label>
-                <select value={data.fireRiskGrade} onChange={(e) => patch({ fireRiskGrade: e.target.value as any })} className="w-full px-2 py-1 rounded border font-bold">
-                  <option value="Ordinario">Ordinario</option>
-                  <option value="Alto">Alto</option>
-                </select>
-              </div>
-            </div>
+            {(() => {
+              const fireEval = computeBankFireRiskEvaluation(data);
+              const regWorkers =
+                getRegisteredFixedPopulation(data) ||
+                Math.max(0, parseInt(data.poblacionFija || '0', 10) || 0);
+              const currentBreakdown: FireSolidsBreakdown =
+                data.fireSolidsBreakdown ||
+                computeBankSolidsEstimate(data.superficieConstruida || '0', regWorkers).breakdown;
+
+              const statusBadgeCls =
+                fireEval.status === 'Alto'
+                  ? 'bg-rose-50 dark:bg-rose-900/20 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                  : fireEval.status === 'Pendiente'
+                  ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
+                  : 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200';
+
+              const updateFireField = (fieldPatch: Partial<BankPIPCData>) => {
+                const nextData = { ...data, ...fieldPatch };
+                const nextEval = computeBankFireRiskEvaluation(nextData);
+                patch({
+                  ...fieldPatch,
+                  fireRiskGrade: nextEval.status === 'Alto' ? 'Alto' : 'Ordinario'
+                });
+              };
+
+              const updateBreakdownItem = (key: keyof FireSolidsBreakdown, val: string) => {
+                const num = Math.max(0, parseFloat(val) || 0);
+                const nextBr: FireSolidsBreakdown = { ...currentBreakdown, [key]: num };
+                const sumKg = Math.round(
+                  nextBr.personalMobiliarioKg +
+                    nextBr.atencionYSalaEsperaKg +
+                    nextBr.archivosYPapeleriaKg +
+                    nextBr.cartonEquiposCableadoKg +
+                    nextBr.divisionesAcabadosTextilesKg
+                );
+                updateFireField({
+                  fireSolidsBreakdown: nextBr,
+                  fireSolidsKg: String(sumKg),
+                  fireSolidsIsEstimate: true
+                });
+              };
+
+              return (
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-gray-800/60 border border-slate-200 dark:border-gray-700 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-[#0f294a] dark:text-gray-100">
+                        Análisis de Riesgo de Incendio (NOM-002-STPS-2010, Apéndice A — Págs. 54–55)
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-gray-400">
+                        Vinculado automáticamente a {data.superficieConstruida || '0'} m² construidos y {regWorkers} trabajador(es).
+                      </div>
+                    </div>
+                    <div className={`px-3 py-1.5 rounded-lg border font-extrabold text-xs ${statusBadgeCls}`}>
+                      {fireEval.status === 'Alto'
+                        ? 'RIESGO ALTO'
+                        : fireEval.status === 'Pendiente'
+                        ? 'PENDIENTE DE EVALUACIÓN'
+                        : 'RIESGO ORDINARIO'}{' '}
+                      · R = {fireEval.formulaResult.toFixed(4)}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold mb-1">Gases inflamables (L)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={data.fireGasLiters}
+                        onChange={(e) => updateFireField({ fireGasLiters: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold mb-1">Líq. inflamables (L)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={data.fireFlammableLiqLiters}
+                        onChange={(e) => updateFireField({ fireFlammableLiqLiters: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold mb-1">Líq. combustibles (L)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={data.fireCombustibleLiqLiters}
+                        onChange={(e) => updateFireField({ fireCombustibleLiqLiters: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold mb-1">Sólidos comb. (kg)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={data.fireSolidsKg}
+                        onChange={(e) =>
+                          updateFireField({ fireSolidsKg: e.target.value, fireSolidsIsEstimate: false })
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold mb-1">Pirofóricos / expl. (kg)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={data.firePyrophoricKg}
+                        onChange={(e) => updateFireField({ firePyrophoricKg: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 font-semibold"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowSolidsBreakdown((v) => !v)}
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#004650] dark:text-teal-300 hover:underline"
+                    >
+                      {showSolidsBreakdown ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                      Ver desglose de materiales ({data.fireSolidsIsEstimate !== false ? 'Estimación bancaria' : 'Valor verificado manualmente'})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const recalc = computeBankFireRiskFromM2(
+                          data.superficieConstruida || '0',
+                          regWorkers
+                        );
+                        patch({
+                          fireSolidsKg: recalc.fireSolidsKg,
+                          fireSolidsBreakdown: recalc.fireSolidsBreakdown,
+                          fireSolidsIsEstimate: true,
+                          fireRiskGrade: recalc.fireRiskGrade
+                        });
+                      }}
+                      className="text-[11px] font-semibold text-slate-600 dark:text-gray-300 hover:text-[#004650] underline"
+                    >
+                      Recalcular sólidos por m² y personal
+                    </button>
+                  </div>
+
+                  {showSolidsBreakdown && (
+                    <div className="p-3 rounded-lg bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 space-y-2">
+                      <div className="text-[11px] text-slate-500 dark:text-gray-400">
+                        Estimación interna bancaria (sin duplicar los 60 kg/trabajador de referencia de oficinas):
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-semibold">Mobiliario oficinas (60 kg × trabajador)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={currentBreakdown.personalMobiliarioKg}
+                            onChange={(e) => updateBreakdownItem('personalMobiliarioKg', e.target.value)}
+                            className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-slate-50 dark:bg-gray-800"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold">Atención a clientes y sala de espera (kg)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={currentBreakdown.atencionYSalaEsperaKg}
+                            onChange={(e) => updateBreakdownItem('atencionYSalaEsperaKg', e.target.value)}
+                            className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-slate-50 dark:bg-gray-800"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold">Archivos, expedientes y papelería (kg)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={currentBreakdown.archivosYPapeleriaKg}
+                            onChange={(e) => updateBreakdownItem('archivosYPapeleriaKg', e.target.value)}
+                            className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-slate-50 dark:bg-gray-800"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold">Cartón, equipos electrónicos y cableado (kg)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={currentBreakdown.cartonEquiposCableadoKg}
+                            onChange={(e) => updateBreakdownItem('cartonEquiposCableadoKg', e.target.value)}
+                            className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-slate-50 dark:bg-gray-800"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold">Divisiones, acabados y textiles (kg)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={currentBreakdown.divisionesAcabadosTextilesKg}
+                            onChange={(e) => updateBreakdownItem('divisionesAcabadosTextilesKg', e.target.value)}
+                            className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-slate-50 dark:bg-gray-800"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[10px] font-bold mb-1">
+                      Características constructivas verificadas (opcional — no se asume resistencia al fuego sin verificación)
+                    </label>
+                    <input
+                      type="text"
+                      value={data.fireConstructiveNote || ''}
+                      onChange={(e) => patch({ fireConstructiveNote: e.target.value })}
+                      placeholder="Ej. Muros de mampostería y losa de concreto armado (sin dictamen de resistencia al fuego)."
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900"
+                    />
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>

@@ -1,6 +1,11 @@
 import { PDFDocument, PDFPage, PDFImage, PDFEmbeddedPage, rgb } from 'pdf-lib';
-import { BankPIPCData } from './pipcBankTypes';
 import {
+  BankPIPCData,
+  computeBankFireRiskEvaluation,
+  getRegisteredFixedPopulation
+} from './pipcBankTypes';
+import {
+  BANAMEX_BORDER,
   BANAMEX_CARD_BG,
   BANAMEX_DARK_TEXT,
   BANAMEX_MUTED,
@@ -1145,5 +1150,417 @@ export function renderContinuidadP126(ctx: DynamicRenderCtx): PDFPage[] {
     boldCol0: true,
     fontSize: 8.5
   });
+  return ref.pages;
+}
+
+const SOFT_GREEN_BG = rgb(225 / 255, 243 / 255, 232 / 255);
+const SOFT_GREEN_TEXT = rgb(20 / 255, 95 / 255, 48 / 255);
+const SOFT_RED_BG = rgb(249 / 255, 226 / 255, 228 / 255);
+const SOFT_RED_TEXT = rgb(165 / 255, 24 / 255, 44 / 255);
+const SOFT_AMBER_BG = rgb(254 / 255, 243 / 255, 199 / 255);
+const SOFT_AMBER_TEXT = rgb(146 / 255, 64 / 255, 14 / 255);
+
+function drawJustifiedBlock(
+  page: PDFPage,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  font: BankFonts['regular'],
+  size: number,
+  lineHeight: number,
+  color = BANAMEX_DARK_TEXT
+): number {
+  const lines = wrapTextLines(text, font, size, maxWidth);
+  let curY = y;
+  lines.forEach((ln, idx) => {
+    const isLast = idx === lines.length - 1;
+    const words = ln.trim().split(/\s+/);
+    if (!isLast && words.length > 1) {
+      const wordsWidth = words.reduce((acc, w) => acc + font.widthOfTextAtSize(w, size), 0);
+      const totalGap = maxWidth - wordsWidth;
+      const gap = totalGap / (words.length - 1);
+      if (gap > 0 && gap < size * 1.4) {
+        let wx = x;
+        for (const w of words) {
+          page.drawText(w, { x: wx, y: curY, size, font, color });
+          wx += font.widthOfTextAtSize(w, size) + gap;
+        }
+        curY -= lineHeight;
+        return;
+      }
+    }
+    page.drawText(ln, { x, y: curY, size, font, color });
+    curY -= lineHeight;
+  });
+  return curY;
+}
+
+/** Pág. 54 — Análisis de Riesgo de Incendio (NOM-002-STPS-2010, Tabla A.1) */
+export function renderAnalisisIncendioP54(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, commercialName, sucursalClean, sirhClean, ejercicioClean, domicilioFull, v15HeaderEmbed } = ctx;
+  const ref = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Análisis de Riesgo de Incendio',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'ANÁLISIS DE RIESGO DE INCENDIO',
+    ref.y,
+    'Fundamento normativo y metodología de evaluación conforme al Apéndice A de la NOM-002-STPS-2010.'
+  );
+
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    `El presente estudio determina el grado de riesgo de incendio para las instalaciones de ${data.razonSocial}, sucursal ${commercialName} (SIRH ${sirhClean}), ubicada en ${domicilioFull}, en cumplimiento a la Norma Oficial Mexicana NOM-002-STPS-2010, "Condiciones de seguridad - Prevención y protección contra incendios en los centros de trabajo", Apéndice A, Tabla A.1 y numerales A.1.3 y A.1.4.`,
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    9.5,
+    13.2
+  );
+  ref.y -= 6;
+
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    'La metodología normativa evalúa la superficie construida del centro de trabajo y los inventarios máximos presentes de gases inflamables, líquidos inflamables, líquidos combustibles, sólidos combustibles (incluyendo el mobiliario) y materiales pirofóricos o explosivos, clasificándolos en Riesgo Ordinario o Riesgo Alto de acuerdo con los umbrales de la Tabla A.1:',
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    9.5,
+    13.2
+  );
+  ref.y -= 10;
+
+  const colWidths = [244, 140, 140];
+  const x0 = 44;
+  const headerH = 24;
+  ref.page.drawRectangle({ x: x0, y: ref.y - headerH, width: 524, height: headerH, color: BANAMEX_TEAL });
+  ref.page.drawText('Concepto', { x: x0 + 8, y: ref.y - 15.5, size: 9.5, font: fonts.bold, color: rgb(1, 1, 1) });
+  ref.page.drawText('Riesgo Ordinario', { x: x0 + colWidths[0] + 24, y: ref.y - 15.5, size: 9.5, font: fonts.bold, color: rgb(1, 1, 1) });
+  ref.page.drawText('Riesgo Alto', { x: x0 + colWidths[0] + colWidths[1] + 38, y: ref.y - 15.5, size: 9.5, font: fonts.bold, color: rgb(1, 1, 1) });
+  ref.y -= headerH;
+
+  const tablaA1Rows: Array<[string, string, string]> = [
+    ['Superficie construida (m²)', 'Menor de 3,000', 'Igual o mayor de 3,000'],
+    ['Inventario de gases inflamables (litros)', 'Menor de 3,000', 'Igual o mayor de 3,000'],
+    ['Inventario de líquidos inflamables (litros)', 'Menor de 1,400', 'Igual o mayor de 1,400'],
+    ['Inventario de líquidos combustibles (litros)', 'Menor de 2,000', 'Igual o mayor de 2,000'],
+    ['Inventario de sólidos combustibles, incluido el mobiliario del centro de trabajo (kg)', 'Menor de 15,000', 'Igual o mayor de 15,000'],
+    ['Materiales pirofóricos y explosivos (kg)', 'No aplica', 'Cualquier cantidad']
+  ];
+
+  for (const [concepto, ordTxt, altoTxt] of tablaA1Rows) {
+    const cLines = wrapTextLines(concepto, fonts.regular, 8.8, colWidths[0] - 14);
+    const rowH = Math.max(24, cLines.length * 11.5 + 10);
+    // Celdas con bordes y colorimetría diferenciada
+    ref.page.drawRectangle({
+      x: x0,
+      y: ref.y - rowH,
+      width: colWidths[0],
+      height: rowH,
+      color: rgb(1, 1, 1),
+      borderColor: BANAMEX_BORDER,
+      borderWidth: 0.6
+    });
+    ref.page.drawRectangle({
+      x: x0 + colWidths[0],
+      y: ref.y - rowH,
+      width: colWidths[1],
+      height: rowH,
+      color: SOFT_GREEN_BG,
+      borderColor: BANAMEX_BORDER,
+      borderWidth: 0.6
+    });
+    ref.page.drawRectangle({
+      x: x0 + colWidths[0] + colWidths[1],
+      y: ref.y - rowH,
+      width: colWidths[2],
+      height: rowH,
+      color: SOFT_RED_BG,
+      borderColor: BANAMEX_BORDER,
+      borderWidth: 0.6
+    });
+
+    let ty = ref.y - 14;
+    for (const ln of cLines) {
+      ref.page.drawText(ln, { x: x0 + 8, y: ty, size: 8.8, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+      ty -= 11.5;
+    }
+    const midY = ref.y - rowH / 2 - 3;
+    const ordW = fonts.bold.widthOfTextAtSize(ordTxt, 8.8);
+    ref.page.drawText(ordTxt, {
+      x: x0 + colWidths[0] + (colWidths[1] - ordW) / 2,
+      y: midY,
+      size: 8.8,
+      font: fonts.bold,
+      color: SOFT_GREEN_TEXT
+    });
+    const altoW = fonts.bold.widthOfTextAtSize(altoTxt, 8.8);
+    ref.page.drawText(altoTxt, {
+      x: x0 + colWidths[0] + colWidths[1] + (colWidths[2] - altoW) / 2,
+      y: midY,
+      size: 8.8,
+      font: fonts.bold,
+      color: SOFT_RED_TEXT
+    });
+
+    ref.y -= rowH;
+  }
+
+  ref.y -= 14;
+  ref.page.drawText('Criterios normativos de clasificación (numerales A.1.3 y A.1.4):', {
+    x: 44,
+    y: ref.y,
+    size: 10,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  ref.y -= 15;
+
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    '1. Los centros de trabajo con superficie construida igual o mayor a 3,000 m², o que manejen materiales pirofóricos o explosivos en cualquier cantidad, o que igualen o superen alguno de los umbrales individuales de la Tabla A.1, se clasificarán automáticamente como Riesgo de Incendio Alto.',
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    9,
+    12.5
+  );
+  ref.y -= 5;
+
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    '2. Cuando existan inventarios combinados por debajo de los umbrales individuales, se aplicará la suma de cocientes R = (Gases / 3,000) + (Líq. Inflamables / 1,400) + (Líq. Combustibles / 2,000) + (Sólidos Combustibles / 15,000). Si el resultado es igual o mayor a la unidad (R >= 1), el riesgo será Alto; si es menor a la unidad (R < 1) y la superficie es menor a 3,000 m², el riesgo será Ordinario.',
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    9,
+    12.5
+  );
+
+  return ref.pages;
+}
+
+/** Pág. 55 — Aplicación del Apéndice A y Conclusión Técnica */
+export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, commercialName, sucursalClean, sirhClean, ejercicioClean, domicilioFull, v15HeaderEmbed } = ctx;
+  const ref = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Aplicación del Apéndice A',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+
+  const evalRes = computeBankFireRiskEvaluation(data);
+  const regWorkers =
+    getRegisteredFixedPopulation(data) ||
+    Math.max(0, parseInt(data.poblacionFija || '0', 10) || 0);
+
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'APLICACIÓN DEL APÉNDICE A',
+    ref.y,
+    `Evaluación particular de las instalaciones, superficie construida e inventario de materiales combustibles de ${commercialName}.`
+  );
+
+  const m2Str =
+    evalRes.m2 > 0
+      ? `${evalRes.m2.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²`
+      : 'Pendiente de capturar';
+
+  const constructiveDesc = data.fireConstructiveNote?.trim()
+    ? data.fireConstructiveNote.trim()
+    : 'Inmueble de uso bancario y atención a clientes (sin dictamen específico de resistencia al fuego adjunto en esta evaluación).';
+
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    `Para la sucursal ${commercialName} (SIRH ${sirhClean}), ubicada en ${domicilioFull}, se registró una superficie construida de ${m2Str}. Características constructivas: ${constructiveDesc}`,
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    9.2,
+    12.8
+  );
+  ref.y -= 5;
+
+  const solidsExplanation = evalRes.isEstimateSolids
+    ? `El inventario de sólidos combustibles (${evalRes.solids.toLocaleString('es-MX')} kg) se obtuvo mediante estimación técnica bancaria considerando 60 kg por trabajador (${regWorkers} trabajador(es), sin duplicar mobiliario administrativo) más el mobiliario de atención a clientes, sala de espera, archivos, papelería, embalajes, componentes electrónicos, cableado y acabados combustibles.`
+    : `El inventario de sólidos combustibles (${evalRes.solids.toLocaleString('es-MX')} kg) corresponde a los valores verificados registrados directamente para el establecimiento.`;
+
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    solidsExplanation,
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    9.2,
+    12.8
+  );
+  ref.y -= 10;
+
+  const colW = [42, 332, 150];
+  const x0 = 44;
+  const headerH = 22;
+  ref.page.drawRectangle({ x: x0, y: ref.y - headerH, width: 524, height: headerH, color: BANAMEX_TEAL });
+  ref.page.drawText('Id.', { x: x0 + 14, y: ref.y - 14.5, size: 9, font: fonts.bold, color: rgb(1, 1, 1) });
+  ref.page.drawText('Concepto', { x: x0 + colW[0] + 8, y: ref.y - 14.5, size: 9, font: fonts.bold, color: rgb(1, 1, 1) });
+  ref.page.drawText('Cantidad', { x: x0 + colW[0] + colW[1] + 45, y: ref.y - 14.5, size: 9, font: fonts.bold, color: rgb(1, 1, 1) });
+  ref.y -= headerH;
+
+  const missingSet = new Set(evalRes.missingFields);
+  const appRows: Array<{ id: string; label: string; qty: string; isHigh: boolean; isPending: boolean }> = [
+    {
+      id: 'A',
+      label: 'Superficie construida',
+      qty: evalRes.m2 > 0 ? m2Str : 'Pendiente',
+      isHigh: evalRes.m2 >= 3000,
+      isPending: missingSet.has('Superficie construida')
+    },
+    {
+      id: 'B',
+      label: 'Gases inflamables',
+      qty: missingSet.has('Gases inflamables') ? 'Pendiente' : `${evalRes.gas.toLocaleString('es-MX')} L`,
+      isHigh: evalRes.gas >= 3000,
+      isPending: missingSet.has('Gases inflamables')
+    },
+    {
+      id: 'C',
+      label: 'Líquidos inflamables',
+      qty: missingSet.has('Líquidos inflamables') ? 'Pendiente' : `${evalRes.flamm.toLocaleString('es-MX')} L`,
+      isHigh: evalRes.flamm >= 1400,
+      isPending: missingSet.has('Líquidos inflamables')
+    },
+    {
+      id: 'D',
+      label: 'Líquidos combustibles',
+      qty: missingSet.has('Líquidos combustibles') ? 'Pendiente' : `${evalRes.comb.toLocaleString('es-MX')} L`,
+      isHigh: evalRes.comb >= 2000,
+      isPending: missingSet.has('Líquidos combustibles')
+    },
+    {
+      id: 'E',
+      label: 'Sólidos combustibles (incluye mobiliario)',
+      qty: missingSet.has('Sólidos combustibles') ? 'Pendiente' : `${evalRes.solids.toLocaleString('es-MX')} kg`,
+      isHigh: evalRes.solids >= 15000,
+      isPending: missingSet.has('Sólidos combustibles')
+    },
+    {
+      id: 'F',
+      label: 'Materiales pirofóricos y explosivos',
+      qty: missingSet.has('Materiales pirofóricos y explosivos') ? 'Pendiente' : `${evalRes.pyro.toLocaleString('es-MX')} kg`,
+      isHigh: evalRes.pyro > 0,
+      isPending: missingSet.has('Materiales pirofóricos y explosivos')
+    }
+  ];
+
+  for (const row of appRows) {
+    const rowH = 22;
+    const qtyBg = row.isPending ? SOFT_AMBER_BG : row.isHigh ? SOFT_RED_BG : SOFT_GREEN_BG;
+    const qtyFg = row.isPending ? SOFT_AMBER_TEXT : row.isHigh ? SOFT_RED_TEXT : SOFT_GREEN_TEXT;
+
+    ref.page.drawRectangle({ x: x0, y: ref.y - rowH, width: colW[0], height: rowH, color: rgb(1, 1, 1), borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    ref.page.drawRectangle({ x: x0 + colW[0], y: ref.y - rowH, width: colW[1], height: rowH, color: rgb(1, 1, 1), borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    ref.page.drawRectangle({ x: x0 + colW[0] + colW[1], y: ref.y - rowH, width: colW[2], height: rowH, color: qtyBg, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+
+    ref.page.drawText(row.id, { x: x0 + 17, y: ref.y - 14.5, size: 9, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+    ref.page.drawText(row.label, { x: x0 + colW[0] + 8, y: ref.y - 14.5, size: 9, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+    const qw = fonts.bold.widthOfTextAtSize(row.qty, 9);
+    ref.page.drawText(row.qty, { x: x0 + colW[0] + colW[1] + (colW[2] - qw) / 2, y: ref.y - 14.5, size: 9, font: fonts.bold, color: qtyFg });
+    ref.y -= rowH;
+  }
+
+  ref.y -= 12;
+  ref.page.drawText('Aplicación de la fórmula (NOM-002-STPS-2010, Apéndice A):', {
+    x: 44,
+    y: ref.y,
+    size: 9.5,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  ref.y -= 16;
+
+  const expr1 = `R = (${evalRes.gas} / 3,000) + (${evalRes.flamm} / 1,400) + (${evalRes.comb} / 2,000) + (${evalRes.solids} / 15,000)`;
+  const expr2 = `R = ${evalRes.ratioGas.toFixed(4)} + ${evalRes.ratioFlamm.toFixed(4)} + ${evalRes.ratioComb.toFixed(4)} + ${evalRes.ratioSolids.toFixed(4)} = ${evalRes.formulaResult.toFixed(6)}`;
+  const e1w = fonts.regular.widthOfTextAtSize(expr1, 9.5);
+  const e2w = fonts.bold.widthOfTextAtSize(expr2, 10);
+  ref.page.drawText(expr1, { x: Math.max(44, (612 - e1w) / 2), y: ref.y, size: 9.5, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+  ref.y -= 15;
+  ref.page.drawText(expr2, { x: Math.max(44, (612 - e2w) / 2), y: ref.y, size: 10, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+  ref.y -= 18;
+
+  ref.page.drawText('RESULTADO DEL APÉNDICE A', {
+    x: 44,
+    y: ref.y,
+    size: 9.5,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  ref.y -= 8;
+
+  const bannerH = 28;
+  const bannerBg = evalRes.status === 'Alto' ? SOFT_RED_BG : evalRes.status === 'Pendiente' ? SOFT_AMBER_BG : SOFT_GREEN_BG;
+  const bannerFg = evalRes.status === 'Alto' ? SOFT_RED_TEXT : evalRes.status === 'Pendiente' ? SOFT_AMBER_TEXT : SOFT_GREEN_TEXT;
+  const bannerTxt =
+    evalRes.status === 'Alto'
+      ? 'RIESGO ALTO'
+      : evalRes.status === 'Pendiente'
+      ? 'PENDIENTE DE EVALUACIÓN'
+      : 'RIESGO ORDINARIO';
+
+  ref.page.drawRectangle({
+    x: 44,
+    y: ref.y - bannerH,
+    width: 524,
+    height: bannerH,
+    color: bannerBg,
+    borderColor: BANAMEX_BORDER,
+    borderWidth: 0.7
+  });
+  const bw = fonts.bold.widthOfTextAtSize(bannerTxt, 12);
+  ref.page.drawText(bannerTxt, {
+    x: 44 + (524 - bw) / 2,
+    y: ref.y - 18,
+    size: 12,
+    font: fonts.bold,
+    color: bannerFg
+  });
+  ref.y -= bannerH + 14;
+
+  ref.page.drawText('Conclusión técnica:', {
+    x: 44,
+    y: ref.y,
+    size: 9.5,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  ref.y -= 14;
+
+  let conclusion = '';
+  if (evalRes.status === 'Pendiente') {
+    conclusion = `La evaluación de riesgo de incendio de ${commercialName} permanece PENDIENTE DE EVALUACIÓN debido a que faltan datos por confirmar (${evalRes.missingFields.join(', ')}). Una vez capturados los valores reales del inmueble, se determinará automáticamente su clasificación definitiva conforme a la NOM-002-STPS-2010.`;
+  } else if (evalRes.status === 'Alto') {
+    conclusion = `Con base en la evaluación practicada mediante el Apéndice A de la NOM-002-STPS-2010, la sucursal ${commercialName} cuenta con una superficie construida de ${m2Str} y un resultado de fórmula R = ${evalRes.formulaResult.toFixed(6)}, clasificándose con RIESGO DE INCENDIO ALTO debido a: ${evalRes.reasons.join('; ')}. Por lo anterior, deberá cumplir con las medidas de prevención, equipos contra incendio y brigadas aplicables a centros de trabajo de riesgo alto.`;
+  } else {
+    conclusion = `Con base en la evaluación practicada mediante el Apéndice A de la NOM-002-STPS-2010, la sucursal ${commercialName} presenta una superficie construida de ${m2Str} (menor a 3,000 m²), ausencia de materiales pirofóricos o explosivos, inventarios individuales por debajo de los umbrales de la Tabla A.1 y un resultado de fórmula R = ${evalRes.formulaResult.toFixed(6)} (< 1.0000), por lo que se clasifica con RIESGO DE INCENDIO ORDINARIO.`;
+  }
+
+  drawJustifiedBlock(ref.page, conclusion, 44, ref.y, 524, fonts.regular, 9.2, 12.8);
+
   return ref.pages;
 }
