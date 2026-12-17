@@ -29,6 +29,7 @@ import {
   computeBankCapacities,
   computeBankFireRiskFromM2,
   duplicateBankPIPCForNewYear,
+  findNearestAlternateBankBranch,
   getRegisteredFixedPopulation,
   translatePlaceToSpanishCategory,
   validateBankPIPCData
@@ -142,7 +143,10 @@ export default function BankPIPCModalSection({
 
     setBusyGeo(true);
     try {
-      const risks = await discoverSurroundingRisksForCoords(lat, lng, mapsApiKey);
+      const [risks, nearestAlt] = await Promise.all([
+        discoverSurroundingRisksForCoords(lat, lng, mapsApiKey),
+        findNearestAlternateBankBranch(lat, lng, mapsApiKey, BANK_PROFILES[data.bankId]?.name || 'Banamex')
+      ]);
       const six = risks.slice(0, 6).map((r) => ({
         name: r.name,
         category: translatePlaceToSpanishCategory(
@@ -157,10 +161,20 @@ export default function BankPIPCModalSection({
         places: risks,
         mapsApiKey
       });
-      // Detectar posible sucursal Banamex cercana para sede alterna (Pág. 126)
-      const altMatch = risks.find(
-        (r) => /banamex|citibanamex/i.test(r.name) && parseInt(String(r.distance || '0'), 10) > 150
+      // Fallback: sucursal Banamex en el radio de 250 m si Places Text Search no devolvió resultado
+      const altMatch250 = risks.find(
+        (r) => /banamex|citibanamex/i.test(r.name) && parseInt(String(r.distance || '0'), 10) > 80
       );
+      const altName =
+        nearestAlt?.name ||
+        (altMatch250 ? altMatch250.name : coordsChanged ? '' : data.alternateBranchName);
+      const altDist =
+        nearestAlt?.distanceKm ||
+        (altMatch250
+          ? `${(parseInt(String(altMatch250.distance || '0'), 10) / 1000).toFixed(2)} km`
+          : coordsChanged
+            ? ''
+            : data.alternateBranchDistance);
       patch({
         lat,
         lng,
@@ -177,8 +191,8 @@ export default function BankPIPCModalSection({
         surroundingRisks: risks,
         nearbySixPlaces: six,
         croquis200mDataUrl: croqUrl || (coordsChanged ? undefined : data.croquis200mDataUrl),
-        alternateBranchName: altMatch ? altMatch.name : coordsChanged ? '' : data.alternateBranchName,
-        alternateBranchDistance: altMatch ? `${altMatch.distance} m` : coordsChanged ? '' : data.alternateBranchDistance
+        alternateBranchName: altName,
+        alternateBranchDistance: altDist
       });
     } finally {
       setBusyGeo(false);

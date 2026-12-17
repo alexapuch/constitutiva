@@ -1057,3 +1057,75 @@ export function computeBankCapacities(params: {
     poblacionFlotante: String(floating)
   };
 }
+
+function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/**
+ * Busca la sucursal bancaria alterna más cercana en un radio de 15 km mediante Google Places API (New),
+ * excluyendo la ubicación actual (< 80 m) y calculando la distancia en kilómetros.
+ */
+export async function findNearestAlternateBankBranch(
+  lat: number,
+  lng: number,
+  mapsApiKey: string,
+  bankQueryName = 'Banamex'
+): Promise<{ name: string; distanceKm: string } | null> {
+  if (!mapsApiKey || isNaN(lat) || isNaN(lng)) return null;
+  try {
+    const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': mapsApiKey,
+        'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location,places.types'
+      },
+      body: JSON.stringify({
+        textQuery: `${bankQueryName} sucursal`,
+        languageCode: 'es',
+        locationBias: {
+          circle: {
+            center: { latitude: lat, longitude: lng },
+            radius: 15000
+          }
+        },
+        maxResultCount: 12
+      })
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const places: any[] = Array.isArray(json?.places) ? json.places : [];
+    const candidates = places
+      .map((p) => {
+        const pLat = p?.location?.latitude;
+        const pLng = p?.location?.longitude;
+        if (typeof pLat !== 'number' || typeof pLng !== 'number') return null;
+        const distM = haversineMeters(lat, lng, pLat, pLng);
+        const name = String(p?.displayName?.text || '').trim();
+        const types: string[] = Array.isArray(p?.types) ? p.types : [];
+        const isAtmOnly = /cajero|atm/i.test(name) && !/sucursal|banco|banamex/i.test(name);
+        return { name, distM, types, isAtmOnly };
+      })
+      .filter((c): c is NonNullable<typeof c> => Boolean(c && c.name && c.distM >= 80))
+      .sort((a, b) => {
+        if (a.isAtmOnly !== b.isAtmOnly) return a.isAtmOnly ? 1 : -1;
+        return a.distM - b.distM;
+      });
+
+    if (candidates.length === 0) return null;
+    const best = candidates[0];
+    const km = best.distM / 1000;
+    const distStr = km < 1 ? `${km.toFixed(2)} km` : `${km.toFixed(1)} km`;
+    return { name: best.name, distanceKm: distStr };
+  } catch {
+    return null;
+  }
+}
