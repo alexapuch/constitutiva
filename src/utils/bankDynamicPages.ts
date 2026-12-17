@@ -158,8 +158,8 @@ export function renderPortadaPage(ctx: DynamicRenderCtx): PDFPage[] {
 
 /** Págs. 8–9 — Datos Generales y Áreas del Establecimiento */
 export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Datos de la empresa', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, v15HeaderEmbed } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Datos de la empresa', sucursalClean, ejercicioClean, v15HeaderEmbed);
 
   ref.y = drawSectionHeading(
     ref.page,
@@ -196,7 +196,7 @@ export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
 
   ref.y -= 6;
   if (ref.y < 180) {
-    const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Áreas del establecimiento', sucursalClean, ejercicioClean);
+    const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Áreas del establecimiento', sucursalClean, ejercicioClean, v15HeaderEmbed);
     ref.pages.push(p2);
     ref.page = p2;
     ref.y = 702;
@@ -276,8 +276,8 @@ export async function renderEvidenciaGeneral(ctx: DynamicRenderCtx): Promise<PDF
 
 /** Págs. 11–12 — Diagnóstico y Características del Inmueble */
 export function renderDiagnosticoInmueble(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Diagnóstico del inmueble', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Diagnóstico del inmueble', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
@@ -460,8 +460,8 @@ export async function renderAccesibilidadP15(ctx: DynamicRenderCtx): Promise<PDF
 
 /** Pág. 16 — Entorno, 6 establecimientos cercanos, salidas, alarmas, niveles y escaleras */
 export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean, embedImage } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Entorno y salidas', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Entorno y salidas', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
@@ -483,7 +483,7 @@ export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PD
   const exitImg = await embedImage(data.exportedLayerImages.salidas_exterior);
   if (exitImg) {
     if (ref.y < 240) {
-      const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Entorno y salidas', sucursalClean, ejercicioClean);
+      const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Entorno y salidas', sucursalClean, ejercicioClean, v15HeaderEmbed);
       ref.pages.push(p2);
       ref.page = p2;
       ref.y = 702;
@@ -524,8 +524,8 @@ export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PD
 
 /** Pág. 17 — Zonas Principales */
 export async function renderZonasPrincipalesP17(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
-  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, embedImage } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Zonas principales', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, v15HeaderEmbed, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Zonas principales', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
@@ -556,8 +556,8 @@ export async function renderZonasPrincipalesP17(ctx: DynamicRenderCtx): Promise<
 
 /** Pág. 18 — Carta de Responsabilidad */
 export function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Carta de responsabilidad', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, v15HeaderEmbed } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Carta de responsabilidad', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(ref.page, fonts, 'CARTA DE RESPONSABILIDAD Y BAJO PROTESTA', ref.y);
 
   ref.page.drawText(`Mérida, Yucatán, a ${cleanPdfText(data.fechaElaboracion)}.`, {
@@ -596,8 +596,8 @@ export function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): PDFPage[] 
 
 /** Pág. 24 — Organigrama UIPC y Conformación de Brigadas */
 export function renderOrganigramaP24(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Organigrama UIPC', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Organigrama UIPC', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
@@ -718,8 +718,8 @@ export function renderOrganigramaP24(ctx: DynamicRenderCtx): PDFPage[] {
 
 /** Pág. 36 — Directorio de Recursos Humanos */
 export function renderDirectorioP36(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Directorio UIPC', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Directorio UIPC', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
@@ -801,8 +801,8 @@ export function renderRecursosMaterialesP37(ctx: DynamicRenderCtx): PDFPage[] {
 
 /** Págs. 45–46 — Matrices Editables de Riesgos (Naturales y Antropogénicos) */
 export function renderMatricesRiesgos(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Matrices de riesgos', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Matrices de riesgos', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
@@ -1137,8 +1137,8 @@ export async function renderEquipoIdentificacionP83(ctx: DynamicRenderCtx): Prom
 
 /** Págs. 126–127 — Continuidad de Operaciones (Sección dinámica) */
 export function renderContinuidadP126(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean } = ctx;
-  const ref = makeRef(outDoc, fonts, 'RECUPERACIÓN | Continuidad de operaciones', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const ref = makeRef(outDoc, fonts, 'RECUPERACIÓN | Continuidad de operaciones', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
