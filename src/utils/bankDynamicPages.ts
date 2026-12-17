@@ -1398,19 +1398,27 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
   );
   ref.y -= 5;
 
-  const solidsExplanation = evalRes.isEstimateSolids
-    ? `El inventario de sólidos combustibles (${evalRes.solids.toLocaleString('es-MX')} kg) se obtuvo mediante estimación técnica bancaria considerando 60 kg por trabajador (${regWorkers} trabajador(es), sin duplicar mobiliario administrativo) más el mobiliario de atención a clientes, sala de espera, archivos, papelería, embalajes, componentes electrónicos, cableado y acabados combustibles.`
-    : `El inventario de sólidos combustibles (${evalRes.solids.toLocaleString('es-MX')} kg) corresponde a los valores verificados registrados directamente para el establecimiento.`;
+  let solidsExplanation = '';
+  if (evalRes.solidsMethod === 'confirmado') {
+    solidsExplanation = `El inventario de sólidos combustibles (${evalRes.solids.toLocaleString('es-MX')} kg) corresponde a valores verificados directamente para el inmueble.`;
+  } else if (evalRes.solidsMethod === 'desglose_personal') {
+    solidsExplanation = `El inventario de sólidos combustibles (${evalRes.solids.toLocaleString('es-MX')} kg) corresponde a una estimación desglosada que considera 60 kg por trabajador (${regWorkers} trabajador(es), ref. NOM-002-STPS-2010 para oficinas, sin duplicar) más mobiliario de atención, archivos, papelería, embalajes, equipo electrónico, cableado y acabados.`;
+  } else {
+    solidsExplanation = `El inventario de sólidos combustibles (${evalRes.solids.toLocaleString('es-MX')} kg) corresponde a un escenario preliminar de estimación global de 20 kg/m² (referencia técnica preliminar: Baldwin et al., 1970; Culver, 1976; Ding et al., 2024), sin constituir un factor normativo de la NOM ni un inventario máximo verificado.`;
+  }
+  const liquidsNote = evalRes.liquidsConfirmed
+    ? ' Los líquidos inflamables y combustibles se encuentran confirmados conforme a HDS y existencias máximas de limpieza y mantenimiento.'
+    : ' Los inventarios de líquidos y demás materiales quedan sujetos a confirmación documental con Hojas de Datos de Seguridad (HDS).';
 
   ref.y = drawJustifiedBlock(
     ref.page,
-    solidsExplanation,
+    `${solidsExplanation}${liquidsNote}`,
     44,
     ref.y,
     524,
     fonts.regular,
-    9.2,
-    12.8
+    9,
+    12.5
   );
   ref.y -= 10;
 
@@ -1540,9 +1548,34 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
     font: fonts.bold,
     color: bannerFg
   });
-  ref.y -= bannerH + 14;
+  ref.y -= bannerH + 10;
 
-  ref.page.drawText('Conclusión técnica:', {
+  if (evalRes.preventiveWarning80 && evalRes.status === 'Ordinario') {
+    const warnH = 26;
+    ref.page.drawRectangle({
+      x: 44,
+      y: ref.y - warnH,
+      width: 524,
+      height: warnH,
+      color: SOFT_AMBER_BG,
+      borderColor: BANAMEX_BORDER,
+      borderWidth: 0.6
+    });
+    const warnTxt = `ADVERTENCIA PREVENTIVA COMPLEMENTARIA: R = ${evalRes.formulaResult.toFixed(4)} alcanzó >= 80% del umbral normativo (no constituye una tercera categoría).`;
+    const ww = fonts.bold.widthOfTextAtSize(warnTxt, 7.8);
+    ref.page.drawText(warnTxt, {
+      x: 44 + Math.max(6, (524 - ww) / 2),
+      y: ref.y - 16,
+      size: 7.8,
+      font: fonts.bold,
+      color: SOFT_AMBER_TEXT
+    });
+    ref.y -= warnH + 10;
+  } else {
+    ref.y -= 4;
+  }
+
+  ref.page.drawText('Conclusión técnica y evaluación preventiva complementaria:', {
     x: 44,
     y: ref.y,
     size: 9.5,
@@ -1551,16 +1584,20 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
   });
   ref.y -= 14;
 
+  const densityTxt = `Densidad de carga combustible registrada: ${evalRes.densidadCombustibles.toFixed(2)} kg/m².`;
+  const prevNotesTxt = data.firePreventiveNotes?.trim() ? ` Condiciones preventivas registradas: ${data.firePreventiveNotes.trim()}` : '';
+
   let conclusion = '';
   if (evalRes.status === 'Pendiente') {
-    conclusion = `La evaluación de riesgo de incendio de ${commercialName} permanece PENDIENTE DE EVALUACIÓN debido a que faltan datos por confirmar (${evalRes.missingFields.join(', ')}). Una vez capturados los valores reales del inmueble, se determinará automáticamente su clasificación definitiva conforme a la NOM-002-STPS-2010.`;
+    conclusion = `La evaluación de riesgo de incendio de ${commercialName} permanece PENDIENTE DE EVALUACIÓN debido a que faltan datos por confirmar (${evalRes.missingFields.join(', ')}). ${densityTxt}${prevNotesTxt}`;
   } else if (evalRes.status === 'Alto') {
-    conclusion = `Con base en la evaluación practicada mediante el Apéndice A de la NOM-002-STPS-2010, la sucursal ${commercialName} cuenta con una superficie construida de ${m2Str} y un resultado de fórmula R = ${evalRes.formulaResult.toFixed(6)}, clasificándose con RIESGO DE INCENDIO ALTO debido a: ${evalRes.reasons.join('; ')}. Por lo anterior, deberá cumplir con las medidas de prevención, equipos contra incendio y brigadas aplicables a centros de trabajo de riesgo alto.`;
+    conclusion = `Con base en el Apéndice A de la NOM-002-STPS-2010, la sucursal ${commercialName} cuenta con ${m2Str} construidos y R = ${evalRes.formulaResult.toFixed(6)}, clasificándose como RIESGO DE INCENDIO ALTO (${evalRes.reasons.join('; ')}). ${densityTxt}${prevNotesTxt}`;
   } else {
-    conclusion = `Con base en la evaluación practicada mediante el Apéndice A de la NOM-002-STPS-2010, la sucursal ${commercialName} presenta una superficie construida de ${m2Str} (menor a 3,000 m²), ausencia de materiales pirofóricos o explosivos, inventarios individuales por debajo de los umbrales de la Tabla A.1 y un resultado de fórmula R = ${evalRes.formulaResult.toFixed(6)} (< 1.0000), por lo que se clasifica con RIESGO DE INCENDIO ORDINARIO.`;
+    const subjNote = evalRes.isEstimateSolids || !evalRes.liquidsConfirmed ? ' (sujeto a confirmación final de inventarios reales)' : '';
+    conclusion = `Con base en el Apéndice A de la NOM-002-STPS-2010, la sucursal ${commercialName} presenta ${m2Str} construidos (< 3,000 m²), sin materiales pirofóricos o explosivos y R = ${evalRes.formulaResult.toFixed(6)} (< 1.0000), clasificándose como RIESGO DE INCENDIO ORDINARIO${subjNote}. ${densityTxt}${prevNotesTxt}`;
   }
 
-  drawJustifiedBlock(ref.page, conclusion, 44, ref.y, 524, fonts.regular, 9.2, 12.8);
+  drawJustifiedBlock(ref.page, conclusion, 44, ref.y, 524, fonts.regular, 9, 12.4);
 
   return ref.pages;
 }

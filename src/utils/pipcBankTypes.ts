@@ -499,7 +499,10 @@ export interface BankPIPCData {
   fireRiskGrade: 'Ordinario' | 'Alto';
   fireSolidsBreakdown?: FireSolidsBreakdown;
   fireSolidsIsEstimate?: boolean;
+  fireSolidsMethod?: 'global_20kg_m2' | 'desglose_personal' | 'confirmado';
+  fireLiquidsConfirmed?: boolean;
   fireConstructiveNote?: string;
+  firePreventiveNotes?: string;
   internalRisks: BankInternalRiskItem[];
 
   // Simulacro interno P96
@@ -995,6 +998,17 @@ export function translatePlaceToSpanishCategory(
   return 'Comercio / Servicio — Establecimiento comercial o de atención al público.';
 }
 
+/**
+ * Factor preliminar interno de densidad de carga combustible para oficinas/bancos (20 kg/m²).
+ * Referencia técnica preliminar (NO factor NOM ni inventario verificado):
+ * - Baldwin et al. (1970), Fire Research Note 808: promedio de 20 kg/m² en espacios de oficinas.
+ * - Culver (1976), NBS Building Science Series 85: materiales combustibles en edificios de oficinas.
+ * - Ding et al. (2024), Fire Safety Journal: densidad de carga combustible en oficinas comerciales.
+ */
+export const BANK_SOLIDS_PRELIMINARY_KG_PER_M2 = 20;
+
+export type FireSolidsMethod = 'global_20kg_m2' | 'desglose_personal' | 'confirmado';
+
 export interface FireSolidsBreakdown {
   personalMobiliarioKg: number; // 60 kg por trabajador (ref. NOM-002-STPS-2010 oficinas)
   atencionYSalaEsperaKg: number; // Mobiliario atención a clientes, sillones y sillas de espera
@@ -1016,9 +1030,21 @@ export interface BankFireRiskEvaluation {
   ratioComb: number;
   ratioSolids: number;
   formulaResult: number; // Sin redondear antes de comparar >= 1
+  densidadCombustibles: number; // solidosCombustibles / superficieConstruida (kg/m²)
+  preventiveWarning80: boolean; // true cuando formulaResult >= 0.80 (advertencia preventiva independiente)
   reasons: string[];
   missingFields: string[];
   isEstimateSolids: boolean;
+  solidsMethod: FireSolidsMethod;
+  liquidsConfirmed: boolean;
+}
+
+export function computeBankSolidsGlobalEstimate(
+  m2Input: string | number,
+  kgPerM2 = BANK_SOLIDS_PRELIMINARY_KG_PER_M2
+): number {
+  const m2 = Math.max(0, parseFloat(String(m2Input || '0').replace(/,/g, '')) || 0);
+  return m2 > 0 ? Math.round(m2 * kgPerM2) : 0;
 }
 
 export function computeBankSolidsEstimate(
@@ -1070,6 +1096,8 @@ export function computeBankFireRiskEvaluation(params: {
   fireSolidsKg: string | number;
   firePyrophoricKg: string | number;
   fireSolidsIsEstimate?: boolean;
+  fireSolidsMethod?: FireSolidsMethod;
+  fireLiquidsConfirmed?: boolean;
 }): BankFireRiskEvaluation {
   const m2 = parseOptionalNonNeg(params.superficieConstruida) ?? 0;
   const gasOpt = parseOptionalNonNeg(params.fireGasLiters);
@@ -1097,6 +1125,15 @@ export function computeBankFireRiskEvaluation(params: {
   const ratioComb = comb / 2000;
   const ratioSolids = solids / 15000;
   const formulaResult = ratioGas + ratioFlamm + ratioComb + ratioSolids;
+  const densidadCombustibles = m2 > 0 ? solids / m2 : 0;
+  const preventiveWarning80 = formulaResult >= 0.8;
+  const isEstimateSolids =
+    params.fireSolidsMethod === 'confirmado'
+      ? false
+      : params.fireSolidsIsEstimate !== false;
+  const solidsMethod: FireSolidsMethod =
+    params.fireSolidsMethod || (isEstimateSolids ? 'global_20kg_m2' : 'confirmado');
+  const liquidsConfirmed = Boolean(params.fireLiquidsConfirmed);
 
   if (missingFields.length > 0) {
     return {
@@ -1112,9 +1149,13 @@ export function computeBankFireRiskEvaluation(params: {
       ratioComb,
       ratioSolids,
       formulaResult,
+      densidadCombustibles,
+      preventiveWarning80,
       reasons: [],
       missingFields,
-      isEstimateSolids: Boolean(params.fireSolidsIsEstimate)
+      isEstimateSolids,
+      solidsMethod,
+      liquidsConfirmed
     };
   }
 
@@ -1138,19 +1179,25 @@ export function computeBankFireRiskEvaluation(params: {
     ratioComb,
     ratioSolids,
     formulaResult,
+    densidadCombustibles,
+    preventiveWarning80,
     reasons,
     missingFields: [],
-    isEstimateSolids: Boolean(params.fireSolidsIsEstimate)
+    isEstimateSolids,
+    solidsMethod,
+    liquidsConfirmed
   };
 }
 
 /**
  * Calcula automáticamente los parámetros de riesgo de incendio conforme a NOM-002-STPS-2010
  * para una sucursal bancaria con base en su superficie construida (m²) y trabajadores.
+ * Por defecto usa el escenario preliminar global de 20 kg/m² (sin duplicar metodologías).
  */
 export function computeBankFireRiskFromM2(
   m2Input: string | number,
-  workersCount = 0
+  workersCount = 0,
+  method: FireSolidsMethod = 'global_20kg_m2'
 ): {
   fireGasLiters: string;
   fireFlammableLiqLiters: string;
@@ -1160,8 +1207,12 @@ export function computeBankFireRiskFromM2(
   fireRiskGrade: 'Ordinario' | 'Alto';
   fireSolidsBreakdown: FireSolidsBreakdown;
   fireSolidsIsEstimate: boolean;
+  fireSolidsMethod: FireSolidsMethod;
 } {
-  const { breakdown, totalKg } = computeBankSolidsEstimate(m2Input, workersCount);
+  const { breakdown, totalKg: breakdownTotal } = computeBankSolidsEstimate(m2Input, workersCount);
+  const globalTotal = computeBankSolidsGlobalEstimate(m2Input);
+  const activeMethod: FireSolidsMethod = method === 'desglose_personal' ? 'desglose_personal' : 'global_20kg_m2';
+  const totalKg = activeMethod === 'desglose_personal' ? breakdownTotal : globalTotal;
   const evalRes = computeBankFireRiskEvaluation({
     superficieConstruida: m2Input,
     fireGasLiters: '0',
@@ -1169,7 +1220,8 @@ export function computeBankFireRiskFromM2(
     fireCombustibleLiqLiters: '0',
     fireSolidsKg: String(totalKg),
     firePyrophoricKg: '0',
-    fireSolidsIsEstimate: true
+    fireSolidsIsEstimate: true,
+    fireSolidsMethod: activeMethod
   });
   return {
     fireGasLiters: '0',
@@ -1179,7 +1231,8 @@ export function computeBankFireRiskFromM2(
     firePyrophoricKg: '0',
     fireRiskGrade: evalRes.status === 'Alto' ? 'Alto' : 'Ordinario',
     fireSolidsBreakdown: breakdown,
-    fireSolidsIsEstimate: true
+    fireSolidsIsEstimate: true,
+    fireSolidsMethod: activeMethod
   };
 }
 

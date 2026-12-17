@@ -22,6 +22,7 @@ import {
 import Swal from 'sweetalert2';
 import {
   BANK_PROFILES,
+  BANK_SOLIDS_PRELIMINARY_KG_PER_M2,
   BankInstitutionId,
   BankMunicipalityId,
   BankPIPCData,
@@ -31,6 +32,7 @@ import {
   computeBankFireRiskEvaluation,
   computeBankFireRiskFromM2,
   computeBankSolidsEstimate,
+  computeBankSolidsGlobalEstimate,
   duplicateBankPIPCForNewYear,
   findNearestAlternateBankBranch,
   getRegisteredFixedPopulation,
@@ -502,10 +504,33 @@ export default function BankPIPCModalSection({
                         habitualFactor: bankCfg.ocupacionHabitualFactor
                       });
                       const workersForFire = Math.max(0, parseInt(currentFixed || '0', 10) || regFixed);
+                      const autoFire = computeBankFireRiskFromM2(
+                        clean || '0',
+                        workersForFire,
+                        data.fireSolidsMethod || 'global_20kg_m2'
+                      );
+                      const nextFire =
+                        data.fireSolidsMethod === 'confirmado'
+                          ? {
+                              fireRiskGrade: (computeBankFireRiskEvaluation({ ...data, superficieConstruida: clean }).status === 'Alto' ? 'Alto' : 'Ordinario') as 'Ordinario' | 'Alto'
+                            }
+                          : {
+                              fireSolidsKg: autoFire.fireSolidsKg,
+                              fireSolidsBreakdown: autoFire.fireSolidsBreakdown,
+                              fireSolidsIsEstimate: true,
+                              fireSolidsMethod: autoFire.fireSolidsMethod,
+                              fireRiskGrade: (computeBankFireRiskEvaluation({
+                                ...data,
+                                superficieConstruida: clean,
+                                fireSolidsKg: autoFire.fireSolidsKg,
+                                fireSolidsIsEstimate: true,
+                                fireSolidsMethod: autoFire.fireSolidsMethod
+                              }).status === 'Alto' ? 'Alto' : 'Ordinario') as 'Ordinario' | 'Alto'
+                            };
                       patch({
                         superficieConstruida: clean,
                         ...caps,
-                        ...computeBankFireRiskFromM2(clean || '0', workersForFire)
+                        ...nextFire
                       });
                     }}
                     placeholder="Ej. 280"
@@ -586,8 +611,22 @@ export default function BankPIPCModalSection({
                       const rawFixed = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value, 10) || 0);
                       const floatNum = Math.max(0, habNum - rawFixed);
                       const fireUpdate =
-                        data.fireSolidsIsEstimate !== false && data.superficieConstruida
-                          ? computeBankFireRiskFromM2(data.superficieConstruida, rawFixed)
+                        data.fireSolidsMethod === 'desglose_personal' && data.superficieConstruida
+                          ? (() => {
+                              const recalc = computeBankFireRiskFromM2(
+                                data.superficieConstruida,
+                                rawFixed,
+                                'desglose_personal'
+                              );
+                              return {
+                                fireSolidsKg: recalc.fireSolidsKg,
+                                fireSolidsBreakdown: recalc.fireSolidsBreakdown,
+                                fireRiskGrade: (computeBankFireRiskEvaluation({
+                                  ...data,
+                                  fireSolidsKg: recalc.fireSolidsKg
+                                }).status === 'Alto' ? 'Alto' : 'Ordinario') as 'Ordinario' | 'Alto'
+                              };
+                            })()
                           : {};
                       patch({
                         poblacionFija: e.target.value === '' ? '' : String(rawFixed),
@@ -1222,9 +1261,17 @@ export default function BankPIPCModalSection({
                 updateFireField({
                   fireSolidsBreakdown: nextBr,
                   fireSolidsKg: String(sumKg),
-                  fireSolidsIsEstimate: true
+                  fireSolidsIsEstimate: true,
+                  fireSolidsMethod: 'desglose_personal'
                 });
               };
+
+              const methodLabel =
+                fireEval.solidsMethod === 'confirmado'
+                  ? 'Inventario verificado manualmente'
+                  : fireEval.solidsMethod === 'desglose_personal'
+                  ? 'Estimación desglosada (60 kg/trabajador + materiales)'
+                  : `Escenario preliminar global (${BANK_SOLIDS_PRELIMINARY_KG_PER_M2} kg/m²)`;
 
               return (
                 <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-gray-800/60 border border-slate-200 dark:border-gray-700 space-y-3 text-xs">
@@ -1234,7 +1281,8 @@ export default function BankPIPCModalSection({
                         Análisis de Riesgo de Incendio (NOM-002-STPS-2010, Apéndice A — Págs. 54–55)
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-gray-400">
-                        Vinculado automáticamente a {data.superficieConstruida || '0'} m² construidos y {regWorkers} trabajador(es).
+                        {data.superficieConstruida || '0'} m² construidos · {regWorkers} trabajador(es) · Densidad:{' '}
+                        <strong>{fireEval.densidadCombustibles.toFixed(2)} kg/m²</strong>
                       </div>
                     </div>
                     <div className={`px-3 py-1.5 rounded-lg border font-extrabold text-xs ${statusBadgeCls}`}>
@@ -1246,6 +1294,12 @@ export default function BankPIPCModalSection({
                       · R = {fireEval.formulaResult.toFixed(4)}
                     </div>
                   </div>
+
+                  {fireEval.preventiveWarning80 && fireEval.status === 'Ordinario' && (
+                    <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px]">
+                      <strong>Advertencia preventiva complementaria:</strong> El resultado alcanzó el 80% del umbral normativo (R = {fireEval.formulaResult.toFixed(4)}). Se mantiene la clasificación normativa de Riesgo Ordinario, recomendándose reforzar el control de almacenamiento y carga combustible.
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                     <div>
@@ -1285,7 +1339,11 @@ export default function BankPIPCModalSection({
                         min={0}
                         value={data.fireSolidsKg}
                         onChange={(e) =>
-                          updateFireField({ fireSolidsKg: e.target.value, fireSolidsIsEstimate: false })
+                          updateFireField({
+                            fireSolidsKg: e.target.value,
+                            fireSolidsIsEstimate: false,
+                            fireSolidsMethod: 'confirmado'
+                          })
                         }
                         className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 font-semibold"
                       />
@@ -1302,6 +1360,16 @@ export default function BankPIPCModalSection({
                     </div>
                   </div>
 
+                  <label className="inline-flex items-center gap-2 text-[11px] text-slate-700 dark:text-gray-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(data.fireLiquidsConfirmed)}
+                      onChange={(e) => patch({ fireLiquidsConfirmed: e.target.checked })}
+                      className="rounded border-slate-300 text-[#004650]"
+                    />
+                    Líquidos inflamables/combustibles confirmados con Hojas de Datos de Seguridad (HDS) y existencias máximas de limpieza y mantenimiento
+                  </label>
+
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <button
                       type="button"
@@ -1309,32 +1377,50 @@ export default function BankPIPCModalSection({
                       className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#004650] dark:text-teal-300 hover:underline"
                     >
                       {showSolidsBreakdown ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                      Ver desglose de materiales ({data.fireSolidsIsEstimate !== false ? 'Estimación bancaria' : 'Valor verificado manualmente'})
+                      Ver desglose ({methodLabel})
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const recalc = computeBankFireRiskFromM2(
-                          data.superficieConstruida || '0',
-                          regWorkers
-                        );
-                        patch({
-                          fireSolidsKg: recalc.fireSolidsKg,
-                          fireSolidsBreakdown: recalc.fireSolidsBreakdown,
-                          fireSolidsIsEstimate: true,
-                          fireRiskGrade: recalc.fireRiskGrade
-                        });
-                      }}
-                      className="text-[11px] font-semibold text-slate-600 dark:text-gray-300 hover:text-[#004650] underline"
-                    >
-                      Recalcular sólidos por m² y personal
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const globalKg = computeBankSolidsGlobalEstimate(data.superficieConstruida || '0');
+                          updateFireField({
+                            fireSolidsKg: String(globalKg),
+                            fireSolidsIsEstimate: true,
+                            fireSolidsMethod: 'global_20kg_m2'
+                          });
+                        }}
+                        className="text-[11px] font-semibold text-slate-600 dark:text-gray-300 hover:text-[#004650] underline"
+                      >
+                        Usar preliminar {BANK_SOLIDS_PRELIMINARY_KG_PER_M2} kg/m²
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const recalc = computeBankFireRiskFromM2(
+                            data.superficieConstruida || '0',
+                            regWorkers,
+                            'desglose_personal'
+                          );
+                          updateFireField({
+                            fireSolidsKg: recalc.fireSolidsKg,
+                            fireSolidsBreakdown: recalc.fireSolidsBreakdown,
+                            fireSolidsIsEstimate: true,
+                            fireSolidsMethod: 'desglose_personal'
+                          });
+                          setShowSolidsBreakdown(true);
+                        }}
+                        className="text-[11px] font-semibold text-slate-600 dark:text-gray-300 hover:text-[#004650] underline"
+                      >
+                        Usar desglose (60 kg/trabajador + materiales)
+                      </button>
+                    </div>
                   </div>
 
                   {showSolidsBreakdown && (
                     <div className="p-3 rounded-lg bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 space-y-2">
                       <div className="text-[11px] text-slate-500 dark:text-gray-400">
-                        Estimación interna bancaria (sin duplicar los 60 kg/trabajador de referencia de oficinas):
+                        Referencia preliminar global: {BANK_SOLIDS_PRELIMINARY_KG_PER_M2} kg/m² (Baldwin et al., 1970; Culver, 1976; Ding et al., 2024). Si sustituyes por el desglose, se consideran 60 kg/trabajador (NOM-002 oficinas) más los demás materiales sin sumar ambas metodologías.
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                         <div>
@@ -1391,17 +1477,31 @@ export default function BankPIPCModalSection({
                     </div>
                   )}
 
-                  <div>
-                    <label className="block text-[10px] font-bold mb-1">
-                      Características constructivas verificadas (opcional — no se asume resistencia al fuego sin verificación)
-                    </label>
-                    <input
-                      type="text"
-                      value={data.fireConstructiveNote || ''}
-                      onChange={(e) => patch({ fireConstructiveNote: e.target.value })}
-                      placeholder="Ej. Muros de mampostería y losa de concreto armado (sin dictamen de resistencia al fuego)."
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold mb-1">
+                        Características constructivas verificadas (opcional)
+                      </label>
+                      <input
+                        type="text"
+                        value={data.fireConstructiveNote || ''}
+                        onChange={(e) => patch({ fireConstructiveNote: e.target.value })}
+                        placeholder="Ej. Muros de mampostería y losa de concreto armado."
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold mb-1">
+                        Observaciones preventivas (tableros, archivo, almacenamiento)
+                      </label>
+                      <input
+                        type="text"
+                        value={data.firePreventiveNotes || ''}
+                        onChange={(e) => patch({ firePreventiveNotes: e.target.value })}
+                        placeholder="Ej. Tablero eléctrico señalizado; archivo separado de fuentes de calor."
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900"
+                      />
+                    </div>
                   </div>
                 </div>
               );
