@@ -348,32 +348,67 @@ export async function renderVistaSatelital(ctx: DynamicRenderCtx): Promise<PDFPa
   ref.page.drawText('Simbología / referencia', { x: x0 + colW[0] + 8, y: ref.y - 14.5, size: 9, font: fonts.bold, color: rgb(1, 1, 1) });
   ref.y -= headerH;
 
-  const rowH = 74;
+  const rowH = 58;
   ref.page.drawRectangle({ x: x0, y: ref.y - rowH, width: colW[0], height: rowH, color: rgb(1, 1, 1), borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
   ref.page.drawRectangle({ x: x0 + colW[0], y: ref.y - rowH, width: colW[1], height: rowH, color: rgb(1, 1, 1), borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
 
-  let ly = ref.y - 14;
-  for (const ln of wrapTextLines(commercialName, fonts.bold, 8.5, colW[0] - 16)) {
-    ref.page.drawText(ln, { x: x0 + 8, y: ly, size: 8.5, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+  let ly = ref.y - 16;
+  for (const ln of wrapTextLines(commercialName, fonts.bold, 8.6, colW[0] - 16)) {
+    ref.page.drawText(ln, { x: x0 + 8, y: ly, size: 8.6, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+    ly -= 11.5;
+  }
+  for (const ln of wrapTextLines(domicilioFull, fonts.regular, 8.3, colW[0] - 16)) {
+    ref.page.drawText(ln, { x: x0 + 8, y: ly, size: 8.3, font: fonts.regular, color: BANAMEX_DARK_TEXT });
     ly -= 11;
   }
-  for (const ln of wrapTextLines(domicilioFull, fonts.regular, 8.2, colW[0] - 16)) {
-    ref.page.drawText(ln, { x: x0 + 8, y: ly, size: 8.2, font: fonts.regular, color: BANAMEX_DARK_TEXT });
-    ly -= 10.5;
-  }
-  ref.page.drawText(`Coordenadas: ${coordsText}`, { x: x0 + 8, y: ref.y - rowH + 10, size: 8.2, font: fonts.bold, color: BANAMEX_TEAL });
 
+  // Pin rojo sin marco ni borde
   const pinIm = await fetchMapImageWithFallback(ctx, null, '/senales/pin_ubicacion.png');
-  const textX = pinIm ? x0 + colW[0] + 40 : x0 + colW[0] + 8;
+  const textX = pinIm ? x0 + colW[0] + 36 : x0 + colW[0] + 8;
   if (pinIm) {
-    drawFittedImageInBox(ref.page, pinIm, x0 + colW[0] + 8, ref.y - rowH + 22, 24, 30);
+    const pScale = Math.min(20 / pinIm.width, 26 / pinIm.height);
+    const pw = pinIm.width * pScale;
+    const ph = pinIm.height * pScale;
+    ref.page.drawImage(pinIm, {
+      x: x0 + colW[0] + 10 + (20 - pw) / 2,
+      y: ref.y - rowH / 2 - ph / 2,
+      width: pw,
+      height: ph
+    });
   }
-  let ry = ref.y - 16;
-  const symDesc = `Pin rojo: ubicación exacta del establecimiento (${commercialName}) en la vista satelital.`;
-  for (const ln of wrapTextLines(symDesc, fonts.regular, 8.2, colW[1] - (pinIm ? 48 : 16))) {
-    ref.page.drawText(ln, { x: textX, y: ry, size: 8.2, font: fonts.regular, color: BANAMEX_DARK_TEXT });
-    ry -= 11;
-  }
+  const symDesc = `Pin rojo: indica la ubicación exacta de ${commercialName} en la vista satelital.`;
+  drawJustifiedBlock(
+    ref.page,
+    symDesc,
+    textX,
+    ref.y - 16,
+    colW[1] - (pinIm ? 46 : 16),
+    fonts.regular,
+    8.2,
+    11.5
+  );
+  ref.y -= rowH;
+
+  // Fila combinada azul con coordenadas centradas en blanco
+  const coordBarH = 24;
+  ref.page.drawRectangle({
+    x: x0,
+    y: ref.y - coordBarH,
+    width: 524,
+    height: coordBarH,
+    color: BANAMEX_TEAL,
+    borderColor: BANAMEX_BORDER,
+    borderWidth: 0.6
+  });
+  const coordLabel = `COORDENADAS: ${coordsText}`;
+  const cw = fonts.bold.widthOfTextAtSize(coordLabel, 9);
+  ref.page.drawText(coordLabel, {
+    x: x0 + (524 - cw) / 2,
+    y: ref.y - 15.5,
+    size: 9,
+    font: fonts.bold,
+    color: rgb(1, 1, 1)
+  });
 
   return ref.pages;
 }
