@@ -1144,14 +1144,14 @@ export async function renderCroquisLayerPage(
   layerImgUrl?: string,
   extraTable?: { headers: string[]; rows: string[][]; colWidths: number[] }
 ): Promise<PDFPage[]> {
-  const { outDoc, fonts, sucursalClean, ejercicioClean, embedImage } = ctx;
-  const ref = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean);
+  const { outDoc, fonts, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(ref.page, fonts, title, ref.y, subtitle);
 
   const im = await embedImage(layerImgUrl);
   if (im) {
-    drawFittedImageInBox(ref.page, im, 44, ref.y - 315, 524, 315);
-    ref.y -= 332;
+    drawFittedImageInBox(ref.page, im, 44, ref.y - 340, 524, 340);
+    ref.y -= 356;
   } else {
     drawParagraphs(outDoc, ref, fonts, ['Croquis pendiente de exportación en el Editor de Planos.']);
   }
@@ -1872,8 +1872,8 @@ export async function renderSalidasEvacuacionP74(ctx: DynamicRenderCtx): Promise
       data.planLevels[0]?.imageDataUrl
   );
   if (im) {
-    drawFittedImageInBox(ref.page, im, 44, ref.y - 285, 524, 285);
-    ref.y -= 300;
+    drawFittedImageInBox(ref.page, im, 44, ref.y - 305, 524, 305);
+    ref.y -= 320;
   } else {
     drawParagraphs(outDoc, ref, fonts, [
       'Croquis de salidas de emergencia pendiente de exportación en el Editor de Planos (capa Salidas y rutas de evacuación).'
@@ -1899,6 +1899,139 @@ export async function renderSalidasEvacuacionP74(ctx: DynamicRenderCtx): Promise
     [105, 115, 124, 180],
     { boldCol0: true, fontSize: 8.3 }
   );
+
+  return ref.pages;
+}
+
+/** Pág. 75 — Detalle técnico y evidencia fotográfica de Salidas de Emergencia (sin Escaleras de emergencia) */
+export async function renderSalidasDetalleP75(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
+  const ref = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Salidas de emergencia',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'SALIDAS DE EMERGENCIA',
+    ref.y,
+    'Especificaciones técnicas, abatimiento, señalización y evidencia fotográfica de las salidas de emergencia.'
+  );
+
+  const doors =
+    data.exitDoors && data.exitDoors.length > 0 ? data.exitDoors : DEFAULT_BANK_EXIT_DOORS;
+
+  const rows = doors.map((d, i) => [
+    `${d.name || `Salida ${i + 1}`}${d.swingAndType ? `\n${d.swingAndType}` : ''}`,
+    d.dimensions || '2.20 m de alto × 1.80 m de ancho',
+    'Abatible con cerradura, abre hacia ambos lados',
+    'Cuenta con señal de Salida de Emergencia · Estado: Bueno'
+  ]);
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['ID / ubicación', 'Dimensiones', 'Abatimiento / cerradura', 'Señalización / estado'],
+    rows,
+    [130, 128, 134, 132],
+    { boldCol0: true, fontSize: 8.3 }
+  );
+
+  ref.y -= 10;
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'EVIDENCIA FOTOGRÁFICA DE SALIDAS DE EMERGENCIA',
+    ref.y,
+    'Registro visual de las puertas de salida y su señalización operativa.'
+  );
+
+  const photoItems: { dataUrl: string; label: string }[] = [];
+  for (let i = 0; i < (data.exitPhotos || []).length; i++) {
+    const p = data.exitPhotos![i];
+    if (p.dataUrl) {
+      photoItems.push({
+        dataUrl: p.dataUrl,
+        label: doors[i]?.name || `Salida de emergencia ${i + 1}`
+      });
+    }
+  }
+  for (let i = 0; i < doors.length; i++) {
+    const d = doors[i];
+    if (d.photoDataUrl) {
+      photoItems.push({
+        dataUrl: d.photoDataUrl,
+        label: d.name || `Salida ${i + 1}`
+      });
+    }
+  }
+
+  if (photoItems.length === 0) {
+    ref.page.drawRectangle({
+      x: 44,
+      y: ref.y - 110,
+      width: 524,
+      height: 110,
+      color: BANAMEX_CARD_BG,
+      borderColor: BANAMEX_BORDER,
+      borderWidth: 0.7
+    });
+    const msg =
+      'Pendiente de adjuntar fotografías de salidas de emergencia en Características del inmueble (Salidas de emergencia).';
+    const mw = fonts.regular.widthOfTextAtSize(msg, 9);
+    ref.page.drawText(msg, {
+      x: 44 + Math.max(12, (524 - mw) / 2),
+      y: ref.y - 58,
+      size: 9,
+      font: fonts.regular,
+      color: BANAMEX_MUTED
+    });
+    return ref.pages;
+  }
+
+  const colW = photoItems.length === 1 ? 524 : 254;
+  const imgH = photoItems.length === 1 ? 260 : 190;
+  const gap = 16;
+
+  for (let i = 0; i < photoItems.length; i += photoItems.length === 1 ? 1 : 2) {
+    if (ref.y - imgH - 28 < 65) {
+      const next = makeRef(
+        outDoc,
+        fonts,
+        'PREVENCIÓN | Salidas de emergencia',
+        sucursalClean,
+        ejercicioClean,
+        v15HeaderEmbed
+      );
+      ref.pages.push(next.page);
+      ref.page = next.page;
+      ref.y = next.y;
+    }
+
+    const rowPair = photoItems.length === 1 ? [photoItems[i]] : photoItems.slice(i, i + 2);
+    for (let j = 0; j < rowPair.length; j++) {
+      const item = rowPair[j];
+      const boxX = 44 + j * (colW + gap);
+      const im = await embedImage(item.dataUrl);
+      if (im) {
+        drawFittedImageInBox(ref.page, im, boxX, ref.y - imgH, colW, imgH);
+      }
+      ref.page.drawText(item.label.slice(0, 48), {
+        x: boxX + 2,
+        y: ref.y - imgH - 13,
+        size: 8.5,
+        font: fonts.bold,
+        color: BANAMEX_DARK_TEXT
+      });
+    }
+    ref.y -= imgH + 26;
+  }
 
   return ref.pages;
 }

@@ -490,6 +490,7 @@ export interface BankPIPCData {
   extinguishers: BankExtinguisherItem[];
   botiquines: BotiquinesSectionData;
   exitDoors: BankExitDoorItem[];
+  exitPhotos?: PastedEvidenceImage[];
   stairsList: BankStairItem[];
   meetingPointLocation: string;
   meetingPointCharacteristics: string;
@@ -724,6 +725,7 @@ export function createDefaultBankPIPCData(
     extinguishers: [],
     botiquines: { items: [] },
     exitDoors: DEFAULT_BANK_EXIT_DOORS.map((d) => ({ ...d })),
+    exitPhotos: [],
     stairsList: [],
     meetingPointLocation: '',
     meetingPointCharacteristics: '',

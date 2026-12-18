@@ -782,6 +782,15 @@ export default function BankPIPCModalSection({
                       />
                     </div>
                   ))}
+                  <div className="pt-2">
+                    <BankImagePasteGrid
+                      title="Fotografías de salidas de emergencia (Pág. 75)"
+                      subtitle="Pega (Ctrl+V) o sube las fotografías de la salida principal y salidas de emergencia."
+                      images={data.exitPhotos || []}
+                      onChange={(exitPhotos) => patch({ exitPhotos })}
+                      onCompressFile={onCompressFile}
+                    />
+                  </div>
                 </div>
               </div>
             </div>

@@ -31,6 +31,7 @@ import {
   renderCartografiaP41,
   renderCartografiaRegionalP47,
   renderContinuidadP126,
+  renderCroquisLayerPage,
   renderDatosGeneralesYAreas,
   renderDiagnosticoInmueble,
   renderDirectorioP36,
@@ -43,6 +44,7 @@ import {
   renderRecursosMaterialesP37,
   renderRiesgosCircundantes,
   renderRiesgosInternosP60,
+  renderSalidasDetalleP75,
   renderSalidasEvacuacionP74,
   renderSenalizacionP65,
   renderVistaSatelital,
@@ -364,6 +366,32 @@ export async function generateBankPIPCPDF(
       pushDynamicPages(65, await renderSenalizacionP65(ctx));
       continue;
     }
+    if (pNum === 66) {
+      pushDynamicPages(
+        66,
+        await renderCroquisLayerPage(
+          ctx,
+          'PREVENCIÓN | Señalización',
+          'CROQUIS DE SEÑALÉTICA',
+          'Ubicación en plano de la señalización informativa, preventiva, prohibitiva y de evacuación.',
+          data.exportedLayerImages.senalizacion || data.planLevels[0]?.imageDataUrl
+        )
+      );
+      continue;
+    }
+    if (pNum === 71) {
+      pushDynamicPages(
+        71,
+        await renderCroquisLayerPage(
+          ctx,
+          'PREVENCIÓN | Equipos de emergencia',
+          'CROQUIS DE EQUIPOS DE EMERGENCIA',
+          'Localización en plano de extintores, detectores de humo, botiquines y equipos de respuesta.',
+          data.exportedLayerImages.equipos_emergencia || data.planLevels[0]?.imageDataUrl
+        )
+      );
+      continue;
+    }
     if (pNum === 72) {
       pushDynamicPages(72, renderExtintoresP72(ctx));
       continue;
@@ -372,8 +400,63 @@ export async function generateBankPIPCPDF(
       pushDynamicPages(74, await renderSalidasEvacuacionP74(ctx));
       continue;
     }
+    if (pNum === 75) {
+      pushDynamicPages(75, await renderSalidasDetalleP75(ctx));
+      continue;
+    }
     if (pNum === 76) {
       pushDynamicPages(76, renderBotiquinesP76(ctx));
+      continue;
+    }
+    if (pNum === 78) {
+      pushDynamicPages(
+        78,
+        await renderCroquisLayerPage(
+          ctx,
+          'PREVENCIÓN | Punto de reunión',
+          'CROQUIS Y CARACTERÍSTICAS DEL PUNTO DE REUNIÓN',
+          'Ubicación del punto de reunión externo para concentración segura del personal y visitantes.',
+          data.exportedLayerImages.punto_reunion || data.planLevels[0]?.imageDataUrl,
+          {
+            headers: ['Ubicación', 'Dimensiones', 'Características'],
+            rows: [
+              [
+                data.meetingPointLocation || 'Exterior de la sucursal (zona segura)',
+                data.meetingPointDimensions || 'Por definir',
+                data.meetingPointCharacteristics || 'Área abierta libre de riesgos eléctricos o caída de objetos.'
+              ]
+            ],
+            colWidths: [170, 114, 240]
+          }
+        )
+      );
+      continue;
+    }
+    if (pNum === 79) {
+      const detRows =
+        data.smokeDetectors.length > 0
+          ? data.smokeDetectors.map((d, i) => [
+              `DET-${String(i + 1).padStart(2, '0')}`,
+              d.area || 'Área operativa',
+              d.detectorType || 'Óptico',
+              d.status || 'Operativo'
+            ])
+          : [['—', 'Sin detectores registrados en inventario', '—', '—']];
+      pushDynamicPages(
+        79,
+        await renderCroquisLayerPage(
+          ctx,
+          'PREVENCIÓN | Detectores de humo',
+          'CROQUIS E INVENTARIO DE DETECTORES DE HUMO',
+          'Distribución en plano y registro de detectores de humo instalados en la sucursal.',
+          data.exportedLayerImages.detectores_humo || data.planLevels[0]?.imageDataUrl,
+          {
+            headers: ['ID', 'Área / Ubicación', 'Tipo', 'Estado'],
+            rows: detRows,
+            colWidths: [70, 234, 110, 110]
+          }
+        )
+      );
       continue;
     }
     if (pNum === 126) {
@@ -444,30 +527,14 @@ export async function generateBankPIPCPDF(
       drawMaskedText(page, `SIRH ${sirhClean}`, 44, 398.3, 300, 22, fontBold, 16, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
       drawMaskedText(page, data.domicilio || '', 57, 269, 490, 14, fontRegular, 10, BANAMEX_DARK_TEXT, -3, 490, BANAMEX_CARD_BG);
       drawMaskedText(page, `${data.municipio}, ${data.estado}`, 57, 256.3, 420, 13, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_CARD_BG);
-    } else if (pNum === 66) {
-      const im = await embedImageAuto(outDoc, data.exportedLayerImages.senalizacion || data.planLevels[0]?.imageDataUrl);
-      if (im) {
-        page.drawRectangle({ x: 48, y: 240, width: 516, height: 360, color: rgb(1, 1, 1) });
-        drawImageFitted(page, im, 52, 244, 508, 352);
-      }
-    } else if (pNum === 71) {
-      const im = await embedImageAuto(outDoc, data.exportedLayerImages.equipos_emergencia || data.planLevels[0]?.imageDataUrl);
-      if (im) {
-        page.drawRectangle({ x: 48, y: 240, width: 516, height: 360, color: rgb(1, 1, 1) });
-        drawImageFitted(page, im, 52, 244, 508, 352);
-      }
-    } else if (pNum === 78) {
-      const im = await embedImageAuto(outDoc, data.exportedLayerImages.punto_reunion || data.planLevels[0]?.imageDataUrl);
-      if (im) {
-        page.drawRectangle({ x: 48, y: 280, width: 516, height: 320, color: rgb(1, 1, 1) });
-        drawImageFitted(page, im, 52, 284, 508, 312);
-      }
-    } else if (pNum === 79) {
-      const im = await embedImageAuto(outDoc, data.exportedLayerImages.detectores_humo || data.planLevels[0]?.imageDataUrl);
-      if (im) {
-        page.drawRectangle({ x: 48, y: 280, width: 516, height: 320, color: rgb(1, 1, 1) });
-        drawImageFitted(page, im, 52, 284, 508, 312);
-      }
+    } else if (new Set([19, 20, 33, 35, 40, 61, 67, 69, 82, 85, 90, 92, 98, 116, 120, 124, 129]).has(pNum)) {
+      drawMaskedText(page, `${sucursalClean} · SIRH ${sirhClean} · ${ejercicioClean}`, 66, 212, 430, 16, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_CARD_BG);
+    } else if (pNum === 34) {
+      drawMaskedText(page, `CRONOGRAMA DE ACTIVIDADES ${ejercicioClean}`, 44, 629, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
+    } else if (pNum === 93) {
+      drawMaskedText(page, `Calendario de simulacros ${ejercicioClean}`, 44, 681, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
+    } else if (pNum === 130 || pNum === 132) {
+      drawMaskedText(page, commercialName, 44, 615, 490, 18, fontBold, 11, BANAMEX_DARK_TEXT, -3, undefined, rgb(1, 1, 1));
     }
   }
 
