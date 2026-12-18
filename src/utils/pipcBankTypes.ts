@@ -213,6 +213,7 @@ export type PlanLayerId =
   | 'senalizacion'
   | 'equipos_emergencia'
   | 'evacuacion'
+  | 'salidas_emergencia'
   | 'punto_reunion'
   | 'detectores_humo';
 
@@ -222,7 +223,8 @@ export const PLAN_LAYERS: { id: PlanLayerId; label: string; refPage: string }[] 
   { id: 'riesgos_internos', label: 'Riesgos internos', refPage: 'Pág. 60' },
   { id: 'senalizacion', label: 'Señalización', refPage: 'Pág. 66' },
   { id: 'equipos_emergencia', label: 'Equipos de emergencia', refPage: 'Pág. 71' },
-  { id: 'evacuacion', label: 'Salidas y rutas de evacuación', refPage: 'Pág. 74' },
+  { id: 'evacuacion', label: 'Rutas de evacuación', refPage: 'Pág. 74' },
+  { id: 'salidas_emergencia', label: 'Resaltar salidas de emergencia', refPage: 'Pág. 74–75' },
   { id: 'punto_reunion', label: 'Punto de reunión', refPage: 'Pág. 78' },
   { id: 'detectores_humo', label: 'Detectores de humo', refPage: 'Pág. 79' }
 ];

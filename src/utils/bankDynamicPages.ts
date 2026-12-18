@@ -1695,7 +1695,8 @@ export async function renderSalidasEvacuacionP74(ctx: DynamicRenderCtx): Promise
   );
 
   const im = await embedImage(
-    data.exportedLayerImages.evacuacion ||
+    data.exportedLayerImages.salidas_emergencia ||
+      data.exportedLayerImages.evacuacion ||
       data.exportedLayerImages.salidas_exterior ||
       data.planLevels[0]?.imageDataUrl
   );

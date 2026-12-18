@@ -404,9 +404,9 @@ export default function BankPlanEditor({
           ))}
         </div>
 
-        {/* Resaltadores de Salidas de Emergencia (Pág. 74) */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-gray-800">
-          <span className="text-[11px] font-bold text-slate-500 mr-1">Resaltar salidas (Pág. 74):</span>
+        {/* Resaltadores de Salidas de Emergencia (destacados en su tab propio y disponibles siempre) */}
+        <div className={`flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-gray-800 ${activeLayer === 'salidas_emergencia' ? 'bg-emerald-50/60 dark:bg-emerald-950/20 p-2 rounded-lg border border-emerald-200 dark:border-emerald-800' : ''}`}>
+          <span className="text-[11px] font-bold text-slate-600 dark:text-gray-300 mr-1">Resaltar salidas:</span>
           <button
             type="button"
             onClick={() =>
@@ -577,9 +577,9 @@ export default function BankPlanEditor({
           ))}
         </div>
 
-        {/* Resaltadores de Salidas de Emergencia (Pág. 74) */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-gray-800">
-          <span className="text-[11px] font-bold text-slate-500 mr-1">Resaltar salidas (Pág. 74):</span>
+        {/* Resaltadores de Salidas de Emergencia (destacados en su tab propio y disponibles siempre) */}
+        <div className={`flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-gray-800 ${activeLayer === 'salidas_emergencia' ? 'bg-emerald-50/60 dark:bg-emerald-950/20 p-2 rounded-lg border border-emerald-200 dark:border-emerald-800' : ''}`}>
+          <span className="text-[11px] font-bold text-slate-600 dark:text-gray-300 mr-1">Resaltar salidas:</span>
           <button
             type="button"
             onClick={() =>
