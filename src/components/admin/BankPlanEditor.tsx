@@ -63,6 +63,7 @@ export default function BankPlanEditor({
   const [draftElements, setDraftElements] = useState<PlanPlacedElement[] | null>(null);
   const draftElementsRef = useRef<PlanPlacedElement[] | null>(null);
   draftElementsRef.current = draftElements;
+  const dragOriginRef = useRef<{ x: number; y: number; active: boolean } | null>(null);
   const dataRef = useRef(data);
   dataRef.current = data;
   const [exporting, setExporting] = useState(false);
@@ -172,10 +173,15 @@ export default function BankPlanEditor({
     if (!draggingId) return;
     const onMove = (ev: PointerEvent) => {
       if (!canvasBoxRef.current) return;
+      if (dragOriginRef.current && !dragOriginRef.current.active) {
+        const dist = Math.hypot(ev.clientX - dragOriginRef.current.x, ev.clientY - dragOriginRef.current.y);
+        if (dist < 5) return;
+        dragOriginRef.current.active = true;
+      }
       const rect = canvasBoxRef.current.getBoundingClientRect();
       const xPct = Math.max(3, Math.min(97, ((ev.clientX - rect.left) / rect.width) * 100));
       const yPct = Math.max(3, Math.min(97, ((ev.clientY - rect.top) / rect.height) * 100));
-      const source = draftElementsRef.current ?? data.planElements;
+      const source = draftElementsRef.current ?? dataRef.current.planElements;
       const next = source.map((el) => (el.id === draggingId ? { ...el, xPct, yPct } : el));
       draftElementsRef.current = next;
       setDraftElements(next);
@@ -185,6 +191,7 @@ export default function BankPlanEditor({
       if (finalEls) {
         onChange({ planElements: finalEls });
       }
+      dragOriginRef.current = null;
       draftElementsRef.current = null;
       setDraggingId(null);
       setDraftElements(null);
@@ -585,9 +592,14 @@ export default function BankPlanEditor({
         </div>
       </div>
 
-      {/* Controles del elemento seleccionado (arriba del lienzo para acceso inmediato en móvil) */}
-      {selectedEl && (
-        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 border-2 border-amber-300 dark:border-amber-700 text-xs shadow-xs">
+      {/* Controles del elemento seleccionado (contenedor fijo para evitar saltos de página al hacer clic) */}
+      <div className="min-h-[52px] flex items-center">
+      {!selectedEl ? (
+        <div className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-gray-900/60 border border-slate-200 dark:border-gray-800 text-[11px] text-slate-500 dark:text-gray-400">
+          Haz clic o toca un elemento sobre el plano para moverlo, rotarlo (−45° / +45°), cambiar su tamaño o asignar su área.
+        </div>
+      ) : (
+        <div className="w-full flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 border-2 border-amber-300 dark:border-amber-700 text-xs shadow-xs">
           <span className="font-extrabold text-amber-900 dark:text-amber-200 truncate max-w-full">
             Editando: {selectedEl.label || selectedEl.signalType || 'Flecha'}{selectedEl.area ? ` · ${selectedEl.area}` : ''} ({Math.round((selectedEl.scale || 1) * 100)}% · {selectedEl.rotation || 0}°)
           </span>
@@ -751,6 +763,7 @@ export default function BankPlanEditor({
           </div>
         </div>
       )}
+      </div>
 
       {/* Lienzo interactivo */}
       <div className="overflow-auto border border-slate-300 dark:border-gray-700 rounded-xl bg-slate-100 dark:bg-gray-950 p-2 max-h-[520px]">
@@ -780,6 +793,7 @@ export default function BankPlanEditor({
                   onPointerDown={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
+                    dragOriginRef.current = { x: e.clientX, y: e.clientY, active: false };
                     setSelectedElId(el.id);
                     setDraggingId(el.id);
                   }}
