@@ -21,9 +21,11 @@ function lazyWithRetry<T extends ComponentType<any>>(
       return mod;
     } catch (err) {
       const last = Number(sessionStorage.getItem(key) || '0');
-      if (Date.now() - last > 10_000) {
+      if (Date.now() - last > 15_000) {
         sessionStorage.setItem(key, String(Date.now()));
-        window.location.reload();
+        const url = new URL(window.location.href);
+        url.searchParams.set('_cb', String(Date.now()));
+        window.location.replace(url.toString());
         return new Promise<{ default: T }>(() => {});
       }
       throw err;

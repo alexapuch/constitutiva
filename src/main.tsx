@@ -4,10 +4,20 @@ import App from './App.tsx';
 import ErrorBoundary from './components/ErrorBoundary.tsx';
 import './index.css';
 
-// Auto-reload on Vite chunk fetch failures (e.g. when a new version deploys while client is cached)
+// Auto-reload (with loop guard + cache-bust) on Vite chunk fetch failures after a new deploy
 window.addEventListener('vite:preloadError', (event) => {
-  console.warn('Vite preload error detected, reloading page...', event);
-  window.location.reload();
+  event.preventDefault();
+  const key = 'seprisa_preload_reload_at';
+  const last = Number(sessionStorage.getItem(key) || '0');
+  if (Date.now() - last > 15_000) {
+    sessionStorage.setItem(key, String(Date.now()));
+    console.warn('Vite preload error detected, reloading with cache-bust...', event);
+    const url = new URL(window.location.href);
+    url.searchParams.set('_cb', String(Date.now()));
+    window.location.replace(url.toString());
+  } else {
+    console.error('Vite preload error persisted after reload; skipping auto-reload loop.', event);
+  }
 });
 
 // Register custom Web Push Service Worker if supported
