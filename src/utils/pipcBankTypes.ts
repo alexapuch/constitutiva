@@ -1297,6 +1297,12 @@ export const BANK_SIGNAL_STANDARDS: Record<
     dimensionsCm: '20 x 25 cm',
     color: 'Rojo / Blanco / Negro'
   },
+  no_pasar: {
+    label: 'Prohibido el paso (No pasar)',
+    resourceLabel: 'Señalética Prohibido el paso',
+    dimensionsCm: '20 x 25 cm',
+    color: 'Rojo / Blanco / Negro'
+  },
   que_hacer_emergencia: {
     label: 'Qué hacer en caso de sismo / incendio',
     resourceLabel: 'Cartel Qué hacer en caso de sismo e incendio',

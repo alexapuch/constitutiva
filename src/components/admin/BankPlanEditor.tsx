@@ -37,6 +37,7 @@ const SIGNAL_PALETTE: { type: string; label: string; imgUrl?: string; badgeColor
   { type: 'ruta_evacuacion', label: 'Ruta de evacuación', imgUrl: '/senales/ruta_evacuacion.png' },
   { type: 'salida_emergencia', label: 'Salida de emergencia', imgUrl: '/senales/salida_emergencia.png' },
   { type: 'no_fumar', label: 'No fumar', imgUrl: '/senales/no_fumar.png' },
+  { type: 'no_pasar', label: 'No pasar', imgUrl: '/senales/no_pasar.png' },
   { type: 'que_hacer_emergencia', label: 'Qué hacer en caso de sismo / incendio', imgUrl: '/senales/que_hacer_emergencia.jpg' },
   { type: 'riesgo_electrico', label: 'Riesgo eléctrico', imgUrl: '/senales/riesgo_electrico.png' },
   { type: 'punto_reunion', label: 'Punto de reunión', badgeColor: '#16a34a' }
