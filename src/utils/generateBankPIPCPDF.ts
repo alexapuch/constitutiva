@@ -454,7 +454,14 @@ export async function generateBankPIPCPDF(
             headers: ['ID', 'Área / Ubicación', 'Tipo', 'Estado'],
             rows: detRows,
             colWidths: [70, 234, 110, 110]
-          }
+          },
+          data.smokeDetectorPhotos && data.smokeDetectorPhotos.length > 0
+            ? {
+                images: data.smokeDetectorPhotos,
+                heading: 'EVIDENCIA FOTOGRÁFICA DE DETECTORES DE HUMO',
+                subtitle: 'Registro visual de los detectores de humo instalados en la sucursal.'
+              }
+            : undefined
         )
       );
       continue;

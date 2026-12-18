@@ -2,7 +2,8 @@ import { DocumentInfo, Employee, RiskData } from '../types';
 import {
   BotiquinRecord,
   BotiquinesSectionData,
-  createEmptyBotiquinRecord
+  createEmptyBotiquinRecord,
+  createInitialBotiquinMaterials
 } from './pipcBotiquines';
 
 export type BankInstitutionId = 'banamex' | 'bbva';
@@ -496,6 +497,8 @@ export interface BankPIPCData {
   meetingPointCharacteristics: string;
   meetingPointDimensions: string;
   smokeDetectors: BankSmokeDetectorItem[];
+  smokeDetectorPhotos?: PastedEvidenceImage[];
+  extinguisherProvider?: string;
   idEquipmentLocation: string;
   idEquipmentPhotos: PastedEvidenceImage[];
 
@@ -731,6 +734,8 @@ export function createDefaultBankPIPCData(
     meetingPointCharacteristics: '',
     meetingPointDimensions: '',
     smokeDetectors: [],
+    smokeDetectorPhotos: [],
+    extinguisherProvider: '',
     idEquipmentLocation: '',
     idEquipmentPhotos: [],
 
@@ -973,7 +978,11 @@ export async function fetchBankPIPCFromServer(
 
 const GOOGLE_TYPE_ES: Record<string, string> = {
   restaurant: 'Restaurante — Establecimiento de preparación y venta de alimentos.',
+  fast_food_restaurant: 'Restaurante de comida rápida — Preparación de alimentos con equipos térmicos.',
   cafe: 'Cafetería — Expendio de bebidas y alimentos ligeros.',
+  coffee_shop: 'Cafetería — Expendio de bebidas y alimentos ligeros.',
+  ice_cream_shop: 'Nevería / Heladería — Venta de postres y bebidas frías.',
+  meal_takeaway: 'Comida para llevar — Preparación y despacho de alimentos.',
   bakery: 'Panadería — Elaboración y venta de pan y repostería.',
   bar: 'Bar / Cantina — Expendio de bebidas con servicio al público.',
   bank: 'Institución bancaria — Servicios financieros y atención a clientes.',
@@ -991,6 +1000,10 @@ const GOOGLE_TYPE_ES: Record<string, string> = {
   department_store: 'Tienda departamental — Comercio de artículos variados.',
   clothing_store: 'Tienda de ropa — Venta minorista de prendas de vestir.',
   shoe_store: 'Zapatería — Venta de calzado al público.',
+  jewelry_store: 'Joyería — Comercio minorista de joyería y relojería.',
+  book_store: 'Librería / Papelería — Venta de libros y artículos de oficina.',
+  pet_store: 'Tienda de mascotas — Venta de alimento y accesorios para mascotas.',
+  liquor_store: 'Vinatería / Licorería — Expendio de bebidas alcohólicas.',
   hardware_store: 'Ferretería — Venta de herramientas y materiales.',
   electronics_store: 'Tienda de electrónica — Venta de equipos electrónicos.',
   furniture_store: 'Mueblería — Exhibición y venta de mobiliario.',
@@ -1564,23 +1577,66 @@ export function syncInventoriesFromPlanElements(
         existingItems.find((b) => b.sourceItemId === el.id) || existingItems[idx];
       const areaTxt = (el.area || '').trim() || found?.ubicacion || 'Por asignar';
       if (found) {
+        const cat = found.category || 'fijo';
         return {
           ...found,
           sourceItemId: found.sourceItemId || el.id,
-          ubicacion: !found.ubicacion || found.ubicacion === 'Por asignar' ? areaTxt : found.ubicacion
+          ubicacion: !found.ubicacion || found.ubicacion === 'Por asignar' ? areaTxt : found.ubicacion,
+          materials:
+            found.materials && found.materials.length > 0
+              ? found.materials
+              : createInitialBotiquinMaterials(cat)
         };
       }
       return { ...createEmptyBotiquinRecord('fijo', areaTxt, true), sourceItemId: el.id };
     });
     // Conservar botiquines manuales extra si el usuario agregó más que los del croquis
     for (let i = botEls.length; i < existingItems.length; i++) {
-      if (!existingItems[i].sourceItemId) syncedItems.push(existingItems[i]);
+      if (!existingItems[i].sourceItemId) {
+        const extra = existingItems[i];
+        syncedItems.push({
+          ...extra,
+          materials:
+            extra.materials && extra.materials.length > 0
+              ? extra.materials
+              : createInitialBotiquinMaterials(extra.category || 'fijo')
+        });
+      }
     }
     nextBotiquines = {
       ...existingData.botiquines,
       noBotiquinesConfirmed: false,
       items: syncedItems
     };
+  } else {
+    // Respaldo: si no hay íconos en el croquis, revisar inventario de señaléticas o prellenar insumos vacíos
+    const existingItems = existingData.botiquines?.items || [];
+    if (existingItems.length > 0) {
+      nextBotiquines = {
+        ...existingData.botiquines,
+        noBotiquinesConfirmed: false,
+        items: existingItems.map((b) => ({
+          ...b,
+          materials:
+            b.materials && b.materials.length > 0
+              ? b.materials
+              : createInitialBotiquinMaterials(b.category || 'fijo')
+        }))
+      };
+    } else {
+      const botInvRow = signalInventoryRows.find((r) => /botiqu/i.test(r.typeOrNum || ''));
+      const qty = Math.max(0, Number(botInvRow?.quantity || 0));
+      if (qty > 0) {
+        const areaTxt = botInvRow?.area || 'Área operativa';
+        nextBotiquines = {
+          ...existingData.botiquines,
+          noBotiquinesConfirmed: false,
+          items: Array.from({ length: qty }, () =>
+            createEmptyBotiquinRecord('fijo', areaTxt, true)
+          )
+        };
+      }
+    }
   }
 
   return {

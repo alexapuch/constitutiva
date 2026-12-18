@@ -51,6 +51,7 @@ import {
   generateCroquis250mDataUrl
 } from '../../utils/generateCroquis250mImage';
 import PIPCBotiquinesPanel from './PIPCBotiquinesPanel';
+import { createEmptyBotiquinRecord } from '../../utils/pipcBotiquines';
 import BankAccessibilityEditor from './BankAccessibilityEditor';
 import BankPlanEditor from './BankPlanEditor';
 import BankImagePasteGrid from './BankImagePasteGrid';
@@ -1172,15 +1173,25 @@ export default function BankPIPCModalSection({
                   Swal.fire({
                     icon: 'success',
                     title: 'Botiquines sincronizados',
-                    text: `Se sincronizaron ${count} botiquín(es) desde el croquis con su contenido fijo prellenado.`,
+                    text: `Se sincronizaron ${count} botiquín(es) con su contenido fijo prellenado.`,
                     timer: 2200,
                     showConfirmButton: false
                   });
                 } else {
+                  const fallbackItem = createEmptyBotiquinRecord('fijo', 'Área operativa / Atención al cliente', true);
+                  patch({
+                    botiquines: {
+                      ...data.botiquines,
+                      noBotiquinesConfirmed: false,
+                      items: [fallbackItem]
+                    }
+                  });
                   Swal.fire({
-                    icon: 'info',
-                    title: 'Sin botiquines en el croquis',
-                    text: 'Coloca primero un ícono de Botiquín en el Editor de Planos (o agrégalo manualmente con el botón + Agregar botiquín).'
+                    icon: 'success',
+                    title: 'Botiquín fijo prellenado',
+                    text: 'No había un ícono de botiquín en el croquis, por lo que se creó 1 Botiquín Fijo con sus insumos estándar prellenados.',
+                    timer: 2600,
+                    showConfirmButton: false
                   });
                 }
               }}
@@ -1233,16 +1244,53 @@ export default function BankPIPCModalSection({
                   <option key={z} value={z} />
                 ))}
               </datalist>
-              {data.extinguishers.map((ext) => (
-                <div key={ext.id} className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-gray-300 mb-1">
+                    Proveedor de mantenimiento / recarga de extintores
+                  </label>
+                  <input
+                    value={data.extinguisherProvider || ''}
+                    onChange={(e) => patch({ extinguisherProvider: e.target.value })}
+                    placeholder="Ej. Extintores del Sureste S.A. de C.V."
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs"
+                  />
+                </div>
+              </div>
+              {data.extinguishers.map((ext) => {
+                const nextYear = (() => {
+                  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((ext.rechargeDate || '').trim());
+                  return m ? `${Number(m[1]) + 1}-${m[2]}-${m[3]}` : '';
+                })();
+                return (
+                <div key={ext.id} className="grid grid-cols-2 sm:grid-cols-7 gap-2 text-xs items-center">
                   <input value={ext.code} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, code: e.target.value } : x) })} placeholder="ID" className="px-2 py-1 rounded border border-slate-200" />
                   <input list="bank-areas-datalist" value={ext.area} onChange={(e) => patch(syncPlanFromInventoryEdits({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, area: e.target.value } : x) }, data))} placeholder="Área / Zona" className="px-2 py-1 rounded border border-slate-200" />
                   <input value={ext.agentType} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, agentType: e.target.value } : x) })} placeholder="Tipo (PQS/CO2)" className="px-2 py-1 rounded border border-slate-200" />
                   <input value={ext.capacityKg} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, capacityKg: e.target.value } : x) })} placeholder="kg" className="px-2 py-1 rounded border border-slate-200" />
-                  <input value={ext.rechargeDate} onChange={(e) => patch({ extinguishers: data.extinguishers.map((x) => x.id === ext.id ? { ...x, rechargeDate: e.target.value } : x) })} placeholder="Fecha recarga" className="px-2 py-1 rounded border border-slate-200" />
+                  <input
+                    type="date"
+                    title="Última recarga"
+                    value={/^\d{4}-\d{2}-\d{2}$/.test(ext.rechargeDate || '') ? ext.rechargeDate : ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(val);
+                      const next = m ? `${Number(m[1]) + 1}-${m[2]}-${m[3]}` : '';
+                      patch({
+                        extinguishers: data.extinguishers.map((x) =>
+                          x.id === ext.id ? { ...x, rechargeDate: val, hydrostaticDate: next } : x
+                        )
+                      });
+                    }}
+                    className="px-2 py-1 rounded border border-slate-200"
+                  />
+                  <div className="px-2 py-1 rounded bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 text-[11px] text-slate-600 dark:text-gray-300 truncate" title="Próxima recarga (automática +1 año)">
+                    {nextYear ? `Próx: ${nextYear.split('-').reverse().join('/')}` : (ext.hydrostaticDate || 'Próx: +1 año')}
+                  </div>
                   <button type="button" onClick={() => patch(syncPlanFromInventoryEdits({ extinguishers: data.extinguishers.filter((x) => x.id !== ext.id) }, data))} className="text-red-600 text-xs font-bold">Eliminar</button>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200">
@@ -1332,6 +1380,14 @@ export default function BankPIPCModalSection({
                 ))}
               </div>
             )}
+
+            <BankImagePasteGrid
+              title="Fotografías de detectores de humo (Pág. 79)"
+              subtitle="Pega (Ctrl+V) o sube fotografías de los detectores de humo instalados en la sucursal."
+              images={data.smokeDetectorPhotos || []}
+              onChange={(smokeDetectorPhotos) => patch({ smokeDetectorPhotos })}
+              onCompressFile={onCompressFile}
+            />
           </div>
         )}
       </div>

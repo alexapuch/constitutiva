@@ -3,9 +3,11 @@ import {
   BankPIPCData,
   DEFAULT_BANK_EXIT_DOORS,
   DEFAULT_BANK_INTERNAL_RISKS,
+  PastedEvidenceImage,
   computeBankFireRiskEvaluation,
   getRegisteredFixedPopulation,
-  syncInventoriesFromPlanElements
+  syncInventoriesFromPlanElements,
+  translatePlaceToSpanishCategory
 } from './pipcBankTypes';
 import {
   BANAMEX_BORDER,
@@ -975,7 +977,59 @@ export function renderRiesgoIncendio(ctx: DynamicRenderCtx): PDFPage[] {
   return ref.pages;
 }
 
-/** Págs. 56–59 — Riesgos Circundantes (Croquis 200m + Tabla de riesgos) */
+async function tryFetchImageAsDataUrl(url?: string): Promise<string | null> {
+  if (!url) return null;
+  if (url.startsWith('data:image/')) return url;
+  try {
+    const resp = await fetch(url);
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
+function parseDateParts(raw?: string): { y: number; m: number; d: number } | null {
+  const s = (raw || '').trim();
+  if (!s) return null;
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  if (iso) return { y: Number(iso[1]), m: Number(iso[2]), d: Number(iso[3]) };
+  const dmy = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(s);
+  if (dmy) return { y: Number(dmy[3]), m: Number(dmy[2]), d: Number(dmy[1]) };
+  const months: Record<string, number> = {
+    ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6,
+    jul: 7, ago: 8, sep: 9, oct: 10, nov: 11, dic: 12
+  };
+  const es = /^(\d{1,2})\s+([a-záéíóú]{3,})\s+(\d{4})$/i.exec(s);
+  if (es) {
+    const mon = months[es[2].slice(0, 3).toLowerCase()];
+    if (mon) return { y: Number(es[3]), m: mon, d: Number(es[1]) };
+  }
+  return null;
+}
+
+function formatDateDMY(raw?: string): string {
+  const p = parseDateParts(raw);
+  if (!p) return raw || '—';
+  return `${String(p.d).padStart(2, '0')}/${String(p.m).padStart(2, '0')}/${p.y}`;
+}
+
+function computeNextRechargeDMY(rechargeDate?: string, fallback?: string): string {
+  const p = parseDateParts(rechargeDate);
+  if (p) {
+    return `${String(p.d).padStart(2, '0')}/${String(p.m).padStart(2, '0')}/${p.y + 1}`;
+  }
+  if (fallback) return formatDateDMY(fallback);
+  return '—';
+}
+
+/** Págs. 56–59 — Riesgos Circundantes (Croquis 200m + Tabla de riesgos + Evidencia fotográfica) */
 export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
   const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean, v15HeaderEmbed);
@@ -995,19 +1049,121 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
 
   const rows =
     data.surroundingRisks.length > 0
-      ? data.surroundingRisks.map((r, i) => [
-          String(i + 1),
-          r.name || '—',
-          (r.types && r.types[0]) || 'Establecimiento',
-          r.distance ? `${r.distance} m` : '—',
-          r.riskLevel || 'Bajo'
-        ])
+      ? data.surroundingRisks.map((r, i) => {
+          const catEs = translatePlaceToSpanishCategory(r.types, undefined, r.name);
+          const descFull = r.riskDescription ? `${catEs}\n${r.riskDescription}` : catEs;
+          const distStr = r.distance
+            ? /\b(m|mts)\b/i.test(r.distance)
+              ? r.distance
+              : `${r.distance} m`
+            : '—';
+          return [
+            String(i + 1),
+            r.name || '—',
+            descFull,
+            distStr,
+            r.riskLevel || 'Bajo'
+          ];
+        })
       : [['—', 'Sin riesgos circundantes registrados en el radio consultado', '—', '—', '—']];
 
-  drawCorporateTable(outDoc, ref, fonts, ['#', 'Establecimiento / Factor', 'Categoría', 'Distancia', 'Nivel'], rows, [28, 226, 130, 70, 70], {
+  drawCorporateTable(outDoc, ref, fonts, ['#', 'Establecimiento / Factor', 'Categoría y descripción', 'Distancia', 'Nivel'], rows, [24, 138, 240, 62, 60], {
     boldCol0: true,
-    fontSize: 8.2
+    fontSize: 8
   });
+
+  // Evidencia fotográfica de establecimientos circundantes
+  const withPhotos = (data.surroundingRisks || []).filter((r) => Boolean(r.photoUri));
+  if (withPhotos.length > 0) {
+    const resolvedPhotos: { name: string; catShort: string; dist: string; im: PDFImage }[] = [];
+    for (const r of withPhotos) {
+      const dataUrl = await tryFetchImageAsDataUrl(r.photoUri);
+      const im = await embedImage(dataUrl || undefined);
+      if (im) {
+        const catFull = translatePlaceToSpanishCategory(r.types, undefined, r.name);
+        const catShort = catFull.split('—')[0].trim().toUpperCase();
+        const distStr = r.distance
+          ? /\b(m|mts)\b/i.test(r.distance)
+            ? r.distance
+            : `${r.distance} m`
+          : '';
+        resolvedPhotos.push({
+          name: (r.name || 'ESTABLECIMIENTO').toUpperCase(),
+          catShort,
+          dist: distStr,
+          im
+        });
+      }
+    }
+
+    if (resolvedPhotos.length > 0) {
+      if (ref.y - 190 < 65) {
+        const next = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean, v15HeaderEmbed);
+        ref.pages.push(next.page);
+        ref.page = next.page;
+        ref.y = next.y;
+      } else {
+        ref.y -= 10;
+      }
+
+      ref.y = drawSectionHeading(
+        ref.page,
+        fonts,
+        'EVIDENCIA FOTOGRÁFICA DE RIESGOS CIRCUNDANTES',
+        ref.y,
+        'Registro visual de los establecimientos identificados alrededor de la sucursal.'
+      );
+
+      const cols = 3;
+      const gap = 10;
+      const cardW = (524 - gap * (cols - 1)) / cols; // ~168
+      const imgH = 112;
+      const capH = 30;
+      const rowStep = imgH + capH + 12;
+
+      for (let i = 0; i < resolvedPhotos.length; i += cols) {
+        if (ref.y - rowStep < 65) {
+          const next = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean, v15HeaderEmbed);
+          ref.pages.push(next.page);
+          ref.page = next.page;
+          ref.y = next.y;
+        }
+        const chunk = resolvedPhotos.slice(i, i + cols);
+        for (let j = 0; j < chunk.length; j++) {
+          const item = chunk[j];
+          const x = 44 + j * (cardW + gap);
+          drawFittedImageInBox(ref.page, item.im, x, ref.y - imgH, cardW, imgH);
+          ref.page.drawRectangle({
+            x,
+            y: ref.y - imgH - capH,
+            width: cardW,
+            height: capH,
+            color: BANAMEX_TEAL
+          });
+          const line1 = cleanPdfText(`${item.catShort}`).slice(0, 30);
+          const line2 = cleanPdfText(`(${item.name})${item.dist ? ` · ${item.dist}` : ''}`).slice(0, 32);
+          const w1 = fonts.bold.widthOfTextAtSize(line1, 7.2);
+          const w2 = fonts.regular.widthOfTextAtSize(line2, 6.8);
+          ref.page.drawText(line1, {
+            x: x + Math.max(4, (cardW - w1) / 2),
+            y: ref.y - imgH - 12,
+            size: 7.2,
+            font: fonts.bold,
+            color: rgb(1, 1, 1)
+          });
+          ref.page.drawText(line2, {
+            x: x + Math.max(4, (cardW - w2) / 2),
+            y: ref.y - imgH - 23,
+            size: 6.8,
+            font: fonts.regular,
+            color: rgb(0.92, 0.96, 0.98)
+          });
+        }
+        ref.y -= rowStep;
+      }
+    }
+  }
+
   return ref.pages;
 }
 
@@ -1142,7 +1298,8 @@ export async function renderCroquisLayerPage(
   title: string,
   subtitle: string,
   layerImgUrl?: string,
-  extraTable?: { headers: string[]; rows: string[][]; colWidths: number[] }
+  extraTable?: { headers: string[]; rows: string[][]; colWidths: number[] },
+  extraPhotos?: { images: PastedEvidenceImage[]; heading: string; subtitle?: string }
 ): Promise<PDFPage[]> {
   const { outDoc, fonts, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
   const ref = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
@@ -1162,6 +1319,41 @@ export async function renderCroquisLayerPage(
       fontSize: 8.5
     });
   }
+
+  if (extraPhotos && extraPhotos.images && extraPhotos.images.length > 0) {
+    if (ref.y - 210 < 65) {
+      const next = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
+      ref.pages.push(next.page);
+      ref.page = next.page;
+      ref.y = next.y;
+    } else {
+      ref.y -= 8;
+    }
+    ref.y = drawSectionHeading(ref.page, fonts, extraPhotos.heading, ref.y, extraPhotos.subtitle);
+
+    const imgs = extraPhotos.images.filter((p) => Boolean(p.dataUrl));
+    const colW = imgs.length === 1 ? 524 : 254;
+    const imgH = imgs.length === 1 ? 240 : 175;
+    const gap = 16;
+
+    for (let i = 0; i < imgs.length; i += imgs.length === 1 ? 1 : 2) {
+      if (ref.y - imgH - 24 < 65) {
+        const next = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
+        ref.pages.push(next.page);
+        ref.page = next.page;
+        ref.y = next.y;
+      }
+      const pair = imgs.length === 1 ? [imgs[i]] : imgs.slice(i, i + 2);
+      for (let j = 0; j < pair.length; j++) {
+        const pic = await embedImage(pair[j].dataUrl);
+        if (pic) {
+          drawFittedImageInBox(ref.page, pic, 44 + j * (colW + gap), ref.y - imgH, colW, imgH);
+        }
+      }
+      ref.y -= imgH + 14;
+    }
+  }
+
   return ref.pages;
 }
 
@@ -1184,8 +1376,8 @@ export function renderExtintoresP72(ctx: DynamicRenderCtx): PDFPage[] {
           e.agentType || 'PQS',
           e.capacityKg || '4.5 kg',
           e.area || '—',
-          e.rechargeDate || '—',
-          e.hydrostaticDate || '—',
+          formatDateDMY(e.rechargeDate),
+          computeNextRechargeDMY(e.rechargeDate, e.hydrostaticDate),
           e.status || 'Vigente'
         ])
       : [['—', 'Sin extintores registrados', '—', '—', '—', '—', '—']];
@@ -1199,6 +1391,37 @@ export function renderExtintoresP72(ctx: DynamicRenderCtx): PDFPage[] {
     [48, 60, 52, 164, 70, 70, 60],
     { boldCol0: true, fontSize: 8 }
   );
+
+  const providerText = (data.extinguisherProvider || '').trim() || 'Por especificar';
+  if (ref.y - 40 < 65) {
+    const next = makeRef(outDoc, fonts, 'PREVENCIÓN | Extintores', sucursalClean, ejercicioClean, v15HeaderEmbed);
+    ref.pages.push(next.page);
+    ref.page = next.page;
+    ref.y = next.y;
+  } else {
+    ref.y -= 8;
+  }
+  ref.page.drawRectangle({
+    x: 44,
+    y: ref.y - 26,
+    width: 524,
+    height: 26,
+    color: BANAMEX_CARD_BG,
+    borderColor: BANAMEX_BORDER,
+    borderWidth: 0.6
+  });
+  ref.page.drawText(
+    cleanPdfText(`Proveedor de mantenimiento y recarga de extintores: ${providerText}`).slice(0, 95),
+    {
+      x: 52,
+      y: ref.y - 16.5,
+      size: 8.5,
+      font: fonts.bold,
+      color: BANAMEX_DARK_TEXT
+    }
+  );
+  ref.y -= 34;
+
   return ref.pages;
 }
 
