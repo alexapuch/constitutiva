@@ -35,6 +35,7 @@ import {
   renderDiagnosticoInmueble,
   renderDirectorioP36,
   renderEntornoSalidasP16,
+  renderEvidenciaGeneral,
   renderExtintoresP72,
   renderMatricesRiesgos,
   renderOrganigramaP24,
@@ -285,6 +286,10 @@ export async function generateBankPIPCPDF(
       pushDynamicPages(8, renderDatosGeneralesYAreas(ctx));
       continue;
     }
+    if (pNum === 10) {
+      pushDynamicPages(10, await renderEvidenciaGeneral(ctx));
+      continue;
+    }
     if (pNum === 11) {
       pushDynamicPages(11, renderDiagnosticoInmueble(ctx));
       continue;
@@ -429,16 +434,6 @@ export async function generateBankPIPCPDF(
       drawMaskedText(page, `SIRH ${sirhClean}`, 44, 398.3, 300, 22, fontBold, 16, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
       drawMaskedText(page, data.domicilio || '', 57, 269, 490, 14, fontRegular, 10, BANAMEX_DARK_TEXT, -3, 490, BANAMEX_CARD_BG);
       drawMaskedText(page, `${data.municipio}, ${data.estado}`, 57, 256.3, 420, 13, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_CARD_BG);
-    } else if (pNum === 10 && data.generalEvidenceImages.length > 0) {
-      const im1 = await embedImageAuto(outDoc, data.generalEvidenceImages[0]?.dataUrl);
-      if (im1) {
-        page.drawRectangle({ x: 50, y: 405, width: 510, height: 195, color: rgb(1, 1, 1) });
-        drawImageFitted(page, im1, 55, 415, 240, 175);
-      }
-      if (data.generalEvidenceImages[1]) {
-        const im2 = await embedImageAuto(outDoc, data.generalEvidenceImages[1].dataUrl);
-        if (im2) drawImageFitted(page, im2, 315, 415, 240, 175);
-      }
     } else if (pNum === 13) {
       const satIm = await embedImageAuto(outDoc, data.sateliteMapDataUrl);
       if (satIm) {

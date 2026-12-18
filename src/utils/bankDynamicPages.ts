@@ -230,46 +230,58 @@ export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
 
 /** Pág. 10 — Evidencia general del establecimiento */
 export async function renderEvidenciaGeneral(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean, embedImage } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Evidencia general', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Evidencia general', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
     'EVIDENCIA GENERAL DEL ESTABLECIMIENTO',
     ref.y,
-    'Fotografías representativas de las instalaciones, áreas operativas y actividades de la sucursal.'
+    `Descripción operativa y registro fotográfico de las áreas autorizadas de ${commercialName}.`
   );
+
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    `La sucursal ${commercialName} (${data.razonSocial}) opera como institución de banca múltiple dedicada a la prestación de servicios financieros, atención a clientes, asesoría comercial, recepción y entrega de efectivo y trámites administrativos. Por disposiciones internas de seguridad bancaria que restringen la captura de imágenes en áreas restringidas o de resguardo de valores, la evidencia fotográfica interior se limita a las áreas autorizadas de acceso público: Sala de espera (espacio destinado para que los usuarios aguarden su turno de atención) y Cajeros (módulos de ventanilla donde el personal atiende operaciones bancarias, depósitos, retiros y servicios al público).`,
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    8.8,
+    12.2
+  );
+  ref.y -= 10;
 
   if (data.generalEvidenceImages.length === 0) {
     drawParagraphs(outDoc, ref, fonts, [
-      'No se adjuntaron fotografías generales adicionales en este apartado. Las evidencias exteriores y de accesibilidad se muestran en las secciones siguientes.'
+      'Las vistas exteriores y condiciones físicas de accesibilidad de la sucursal se documentan en las páginas subsecuentes.'
     ]);
     return ref.pages;
   }
 
   for (let i = 0; i < data.generalEvidenceImages.length; i += 2) {
     if (i > 0) {
-      const nextP = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Evidencia general', sucursalClean, ejercicioClean);
+      const nextP = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Evidencia general', sucursalClean, ejercicioClean, v15HeaderEmbed);
       ref.pages.push(nextP);
       ref.page = nextP;
       ref.y = 702;
     }
     const items = [data.generalEvidenceImages[i], data.generalEvidenceImages[i + 1]].filter(Boolean);
-    let cy = ref.y - 10;
+    let cy = ref.y - 6;
     for (const item of items) {
       const im = await embedImage(item.dataUrl);
       if (im) {
-        drawFittedImageInBox(ref.page, im, 44, cy - 220, 524, 220);
+        drawFittedImageInBox(ref.page, im, 44, cy - 200, 524, 200);
       }
-      const caption = `${cleanPdfText(item.area || 'Área general')} — ${cleanPdfText(item.description || 'Evidencia fotográfica del inmueble')}`;
+      const caption = `${cleanPdfText(item.area || 'Sala de espera / Cajeros')} — ${cleanPdfText(item.description || 'Área de atención al público de la sucursal bancaria')}`;
       ref.page.drawText(caption.slice(0, 95), {
         x: 44,
-        y: cy - 234,
+        y: cy - 214,
         size: 8.5,
         font: fonts.bold,
         color: BANAMEX_DARK_TEXT
       });
-      cy -= 265;
+      cy -= 242;
     }
   }
   return ref.pages;
