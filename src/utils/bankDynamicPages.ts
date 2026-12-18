@@ -161,6 +161,7 @@ export function renderPortadaPage(ctx: DynamicRenderCtx): PDFPage[] {
 export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
   const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, v15HeaderEmbed } = ctx;
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Datos de la empresa', sucursalClean, ejercicioClean, v15HeaderEmbed);
+  ref.y = 714;
 
   ref.y = drawSectionHeading(
     ref.page,
@@ -192,15 +193,15 @@ export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
       ['Superficie total / construida', `${data.superficieTotal || '0'} m² / ${data.superficieConstruida || '0'} m²`]
     ],
     [175, 349],
-    { boldCol0: true, fontSize: 8.5 }
+    { boldCol0: true, fontSize: 7.7 }
   );
 
-  ref.y -= 6;
-  if (ref.y < 180) {
+  ref.y += 4;
+  if (ref.y < 160) {
     const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Áreas del establecimiento', sucursalClean, ejercicioClean, v15HeaderEmbed);
     ref.pages.push(p2);
     ref.page = p2;
-    ref.y = 702;
+    ref.y = 714;
   }
 
   ref.y = drawSectionHeading(
@@ -218,8 +219,8 @@ export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
     fonts,
     ['Área operativa', 'Descripción'],
     activeAreas.map((a) => [a.name, a.description]),
-    [180, 344],
-    { boldCol0: true, fontSize: 8.5 }
+    [175, 349],
+    { boldCol0: true, fontSize: 7.7 }
   );
 
   if (data.areasAdicionales?.trim()) {
