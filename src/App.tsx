@@ -3,16 +3,62 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, lazy, Suspense } from 'react';
+import { useEffect, useState, lazy, Suspense, ComponentType } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import OfflineBanner from './components/OfflineBanner';
 import { ThemeProvider } from './context/ThemeContext';
 import Home from './pages/Home';
 import OSRS from './pages/OSRS';
 
-const PublicView = lazy(() => import('./pages/PublicView'));
-const AdminView = lazy(() => import('./pages/AdminView'));
-const VerificarConstancia = lazy(() => import('./pages/VerificarConstancia'));
+function lazyWithRetry<T extends ComponentType<any>>(
+  importer: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    const key = 'seprisa_chunk_reload_at';
+    try {
+      const mod = await importer();
+      sessionStorage.removeItem(key);
+      return mod;
+    } catch (err) {
+      const last = Number(sessionStorage.getItem(key) || '0');
+      if (Date.now() - last > 10_000) {
+        sessionStorage.setItem(key, String(Date.now()));
+        window.location.reload();
+        return new Promise<{ default: T }>(() => {});
+      }
+      throw err;
+    }
+  });
+}
+
+function SuspenseLoader() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setSlow(true), 6000);
+    return () => window.clearTimeout(t);
+  }, []);
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#120c06] text-amber-100 p-4 text-center">
+      <div className="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin" />
+      {slow && (
+        <div className="space-y-2">
+          <p className="text-xs text-amber-200/80">La carga está tardando más de lo normal (posible actualización en curso).</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 rounded-lg bg-amber-500 text-black text-xs font-bold"
+          >
+            Recargar página
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const PublicView = lazyWithRetry(() => import('./pages/PublicView'));
+const AdminView = lazyWithRetry(() => import('./pages/AdminView'));
+const VerificarConstancia = lazyWithRetry(() => import('./pages/VerificarConstancia'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -83,7 +129,7 @@ export default function App() {
         <OfflineBanner />
         <ScrollToTop />
         <OSRSAssetPreloader />
-        <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-[#120c06]"><div className="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin" /></div>}>
+        <Suspense fallback={<SuspenseLoader />}>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/acta" element={<PublicView />} />
