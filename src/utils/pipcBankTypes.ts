@@ -1,5 +1,9 @@
 import { DocumentInfo, Employee, RiskData } from '../types';
-import { BotiquinesSectionData } from './pipcBotiquines';
+import {
+  BotiquinRecord,
+  BotiquinesSectionData,
+  createEmptyBotiquinRecord
+} from './pipcBotiquines';
 
 export type BankInstitutionId = 'banamex' | 'bbva';
 export type BankMunicipalityId = 'merida' | 'playa_del_carmen' | 'cancun' | 'tulum';
@@ -1548,19 +1552,32 @@ export function syncInventoriesFromPlanElements(
     });
   }
 
-  // Sincronizar ubicaciones de botiquines si fueron colocados en el croquis
+  // Sincronizar botiquines desde el croquis (creando registros prellenados como Fijo si faltan)
   const botEls = signalEls.filter((el) => el.signalType === 'botiquin');
   let nextBotiquines = existingData.botiquines;
-  if (botEls.length > 0 && existingData.botiquines?.items?.length > 0) {
+  if (botEls.length > 0) {
+    const existingItems = existingData.botiquines?.items || [];
+    const syncedItems: BotiquinRecord[] = botEls.map((el, idx) => {
+      const found =
+        existingItems.find((b) => b.sourceItemId === el.id) || existingItems[idx];
+      const areaTxt = (el.area || '').trim() || found?.ubicacion || 'Por asignar';
+      if (found) {
+        return {
+          ...found,
+          sourceItemId: found.sourceItemId || el.id,
+          ubicacion: !found.ubicacion || found.ubicacion === 'Por asignar' ? areaTxt : found.ubicacion
+        };
+      }
+      return { ...createEmptyBotiquinRecord('fijo', areaTxt, true), sourceItemId: el.id };
+    });
+    // Conservar botiquines manuales extra si el usuario agregó más que los del croquis
+    for (let i = botEls.length; i < existingItems.length; i++) {
+      if (!existingItems[i].sourceItemId) syncedItems.push(existingItems[i]);
+    }
     nextBotiquines = {
       ...existingData.botiquines,
-      items: existingData.botiquines.items.map((b, idx) => {
-        const el = botEls[idx];
-        if (el?.area?.trim() && (!b.ubicacion || b.ubicacion === 'Por asignar')) {
-          return { ...b, ubicacion: el.area.trim() };
-        }
-        return b;
-      })
+      noBotiquinesConfirmed: false,
+      items: syncedItems
     };
   }
 

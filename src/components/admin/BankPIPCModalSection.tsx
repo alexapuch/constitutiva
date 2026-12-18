@@ -37,6 +37,7 @@ import {
   duplicateBankPIPCForNewYear,
   findNearestAlternateBankBranch,
   getRegisteredFixedPopulation,
+  syncInventoriesFromPlanElements,
   syncPlanFromInventoryEdits,
   translatePlaceToSpanishCategory,
   validateBankPIPCData
@@ -1154,7 +1155,26 @@ export default function BankPIPCModalSection({
             <PIPCBotiquinesPanel
               data={data.botiquines}
               onChange={(nextBot) => patch(syncPlanFromInventoryEdits({ botiquines: nextBot }, data))}
-              onSyncFromInventory={() => {}}
+              onSyncFromInventory={() => {
+                const synced = syncInventoriesFromPlanElements(data.planElements || [], data);
+                const count = synced.botiquines?.items?.length || 0;
+                if (count > 0) {
+                  patch(synced);
+                  Swal.fire({
+                    icon: 'success',
+                    title: 'Botiquines sincronizados',
+                    text: `Se sincronizaron ${count} botiquín(es) desde el croquis con su contenido fijo prellenado.`,
+                    timer: 2200,
+                    showConfirmButton: false
+                  });
+                } else {
+                  Swal.fire({
+                    icon: 'info',
+                    title: 'Sin botiquines en el croquis',
+                    text: 'Coloca primero un ícono de Botiquín en el Editor de Planos (o agrégalo manualmente con el botón + Agregar botiquín).'
+                  });
+                }
+              }}
               onCompressImageFile={onCompressFile}
             />
 
