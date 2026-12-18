@@ -277,17 +277,26 @@ export async function fetchBranchesFromServer(): Promise<{
 export async function syncBranchToServer(
   record: BankBranchRecord
 ): Promise<'saved' | 'local_only' | 'error'> {
-  try {
+  const postPayload = async (maxBytes: number) => {
     const slimRecord: BankBranchRecord = {
       ...record,
-      data: stripHeavyDocBinaries(record.id, record.data)
+      data: stripHeavyDocBinaries(record.id, record.data, maxBytes)
     };
-    const res = await fetch(`/api/bank-branches/${encodeURIComponent(record.id)}`, {
+    const body = JSON.stringify({ record: slimRecord });
+    return fetch(`/api/bank-branches/${encodeURIComponent(record.id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      keepalive: true,
-      body: JSON.stringify({ record: slimRecord })
+      // keepalive en navegadores falla si el body supera 64 KB
+      keepalive: body.length <= 60_000,
+      body
     });
+  };
+
+  try {
+    let res = await postPayload(2_400_000);
+    if (res.status === 413) {
+      res = await postPayload(800_000);
+    }
     if (!res.ok) return 'error';
     const json = await res.json();
     if (json?.missingTable) return 'local_only';
