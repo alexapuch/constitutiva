@@ -1285,6 +1285,12 @@ export const BANK_SIGNAL_STANDARDS: Record<
     dimensionsCm: '20 x 40 cm',
     color: 'Verde / Blanco'
   },
+  ruta_evacuacion_izq: {
+    label: 'Ruta de evacuación (izquierda)',
+    resourceLabel: 'Señalética Ruta de evacuación (izquierda)',
+    dimensionsCm: '20 x 40 cm',
+    color: 'Verde / Blanco'
+  },
   salida_emergencia: {
     label: 'Salida de emergencia',
     resourceLabel: 'Señalética Salida de emergencia',
