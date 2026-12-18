@@ -317,8 +317,6 @@ export default function BankPlanEditor({
           const ratio = Math.min(sz / nw, sz / nh);
           const dw = nw * ratio;
           const dh = nh * ratio;
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(-dw / 2 - 2, -dh / 2 - 2, dw + 4, dh + 4);
           ctx.drawImage(im, -dw / 2, -dh / 2, dw, dh);
         } else {
           const pal = SIGNAL_PALETTE.find((s) => s.type === el.signalType);
@@ -813,7 +811,7 @@ export default function BankPlanEditor({
                         src={sigMeta.imgUrl}
                         alt={sigMeta.label}
                         draggable={false}
-                        className="w-8 h-8 sm:w-7 sm:h-7 object-contain bg-white p-0.5 rounded shadow pointer-events-none select-none"
+                        className="w-8 h-8 sm:w-7 sm:h-7 object-contain pointer-events-none select-none drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)]"
                       />
                     ) : (
                       <div
