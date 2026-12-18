@@ -1363,11 +1363,81 @@ export const BANK_SIGNAL_STANDARDS: Record<
  * inventario de señalización (Pág. 65), extintores (Pág. 72) y detectores de humo (Pág. 79)
  * a partir de los elementos colocados en el Editor de Planos / Croquis.
  */
+/**
+ * Devuelve los elementos visibles/exportables de una capa, heredando automáticamente
+ * señaléticas/equipos ya colocados en otras capas (por ejemplo, detectores colocados en
+ * Equipos de emergencia aparecen en Detectores de humo, y rutas/salidas de Señalización
+ * aparecen en Rutas de evacuación) sin necesidad de volver a pegarlos.
+ */
+export function getEffectiveLayerElements(
+  allElements: PlanPlacedElement[],
+  layer: PlanLayerId,
+  levelIndex: number
+): PlanPlacedElement[] {
+  const sameLevel = allElements.filter((el) => el.levelIndex === levelIndex);
+  const direct = sameLevel.filter((el) => el.layer === layer);
+
+  const hasNear = (candidate: PlanPlacedElement, list: PlanPlacedElement[]) =>
+    list.some(
+      (d) =>
+        d.kind === candidate.kind &&
+        d.signalType === candidate.signalType &&
+        Math.abs(d.xPct - candidate.xPct) < 2 &&
+        Math.abs(d.yPct - candidate.yPct) < 2
+    );
+
+  const inherited: PlanPlacedElement[] = [];
+  const tryInherit = (sourceLayers: PlanLayerId[], predicate: (el: PlanPlacedElement) => boolean) => {
+    for (const el of sameLevel) {
+      if (!sourceLayers.includes(el.layer)) continue;
+      if (!predicate(el)) continue;
+      if (!hasNear(el, direct) && !hasNear(el, inherited)) {
+        inherited.push(el);
+      }
+    }
+  };
+
+  if (layer === 'detectores_humo') {
+    tryInherit(['equipos_emergencia', 'senalizacion'], (el) => el.kind === 'signal' && el.signalType === 'detector_humo');
+  } else if (layer === 'evacuacion') {
+    tryInherit(['senalizacion', 'salidas_exterior'], (el) =>
+      (el.kind === 'signal' &&
+        (el.signalType === 'ruta_evacuacion' ||
+          el.signalType === 'ruta_evacuacion_izq' ||
+          el.signalType === 'salida_emergencia')) ||
+      (el.kind === 'arrow' && (!el.color || el.color === '#16a34a'))
+    );
+  } else if (layer === 'equipos_emergencia') {
+    tryInherit(['senalizacion', 'detectores_humo'], (el) =>
+      el.kind === 'signal' &&
+      (el.signalType === 'extintor' || el.signalType === 'botiquin' || el.signalType === 'detector_humo')
+    );
+  } else if (layer === 'riesgos_internos') {
+    tryInherit(['senalizacion'], (el) => el.kind === 'signal' && el.signalType === 'riesgo_electrico');
+  } else if (layer === 'punto_reunion') {
+    tryInherit(['senalizacion'], (el) => el.kind === 'signal' && el.signalType === 'punto_reunion');
+  }
+
+  return [...direct, ...inherited];
+}
+
 export function syncInventoriesFromPlanElements(
   elements: PlanPlacedElement[],
   existingData: BankPIPCData
 ): Partial<BankPIPCData> {
-  const signalEls = elements.filter((el) => el.kind === 'signal' && el.signalType);
+  const rawSignalEls = elements.filter((el) => el.kind === 'signal' && el.signalType);
+  // Evitar contar doble si el mismo equipo/señalética está en la misma coordenada en dos capas
+  const signalEls: PlanPlacedElement[] = [];
+  for (const el of rawSignalEls) {
+    const dup = signalEls.some(
+      (s) =>
+        s.levelIndex === el.levelIndex &&
+        s.signalType === el.signalType &&
+        Math.abs(s.xPct - el.xPct) < 2 &&
+        Math.abs(s.yPct - el.yPct) < 2
+    );
+    if (!dup) signalEls.push(el);
+  }
 
   // Agrupar por tipo + área para Pág. 65 (Señalización) y Pág. 37 (Recursos materiales)
   const byTypeAndArea = new Map<string, { type: string; area: string; count: number }>();

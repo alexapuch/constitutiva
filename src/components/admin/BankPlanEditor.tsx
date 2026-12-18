@@ -21,6 +21,7 @@ import {
   PLAN_LAYERS,
   PlanLayerId,
   PlanPlacedElement,
+  getEffectiveLayerElements,
   syncInventoriesFromPlanElements
 } from '../../utils/pipcBankTypes';
 import { loadCrossOriginImage } from '../../utils/generateCroquis250mImage';
@@ -71,9 +72,7 @@ export default function BankPlanEditor({
 
   const currentLevel = data.planLevels[activeLevelIdx] || null;
   const allElements = draftElements ?? data.planElements;
-  const layerElements = allElements.filter(
-    (el) => el.layer === activeLayer && el.levelIndex === activeLevelIdx
-  );
+  const layerElements = getEffectiveLayerElements(allElements, activeLayer, activeLevelIdx);
   const selectedEl = layerElements.find((el) => el.id === selectedElId) || null;
   const bankLabels = BANK_PROFILES[data.bankId]?.zoneLabels || [];
 
@@ -242,9 +241,7 @@ export default function BankPlanEditor({
     ctx.fillRect(0, 0, W, H);
     ctx.drawImage(baseImg, 0, 0, W, H);
 
-    const els = data.planElements.filter(
-      (el) => el.layer === layerId && el.levelIndex === activeLevelIdx
-    );
+    const els = getEffectiveLayerElements(dataRef.current.planElements, layerId, activeLevelIdx);
 
     // Precargar imágenes de señales usadas en esta capa
     const sigImgs: Record<string, HTMLImageElement> = {};
@@ -420,9 +417,7 @@ export default function BankPlanEditor({
       {/* Selector de capas */}
       <div className="flex flex-nowrap overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible gap-1.5">
         {PLAN_LAYERS.map((layer) => {
-          const count = data.planElements.filter(
-            (el) => el.layer === layer.id && el.levelIndex === activeLevelIdx
-          ).length;
+          const count = getEffectiveLayerElements(data.planElements, layer.id, activeLevelIdx).length;
           return (
             <button
               key={layer.id}
