@@ -37,6 +37,7 @@ import {
   renderEntornoSalidasP16,
   renderEvidenciaGeneral,
   renderExtintoresP72,
+  renderFachadaExterior,
   renderMatricesRiesgos,
   renderOrganigramaP24,
   renderRecursosMaterialesP37,
@@ -44,6 +45,7 @@ import {
   renderRiesgosInternosP60,
   renderSalidasEvacuacionP74,
   renderSenalizacionP65,
+  renderVistaSatelital,
   renderZonasPrincipalesP17
 } from './bankDynamicPages';
 
@@ -294,6 +296,14 @@ export async function generateBankPIPCPDF(
       pushDynamicPages(11, renderDiagnosticoInmueble(ctx));
       continue;
     }
+    if (pNum === 13) {
+      pushDynamicPages(13, await renderVistaSatelital(ctx));
+      continue;
+    }
+    if (pNum === 14) {
+      pushDynamicPages(14, await renderFachadaExterior(ctx));
+      continue;
+    }
     if (pNum === 15) {
       pushDynamicPages(15, await renderAccesibilidadP15(ctx));
       continue;
@@ -434,26 +444,6 @@ export async function generateBankPIPCPDF(
       drawMaskedText(page, `SIRH ${sirhClean}`, 44, 398.3, 300, 22, fontBold, 16, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
       drawMaskedText(page, data.domicilio || '', 57, 269, 490, 14, fontRegular, 10, BANAMEX_DARK_TEXT, -3, 490, BANAMEX_CARD_BG);
       drawMaskedText(page, `${data.municipio}, ${data.estado}`, 57, 256.3, 420, 13, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_CARD_BG);
-    } else if (pNum === 13) {
-      const satIm = await embedImageAuto(outDoc, data.sateliteMapDataUrl);
-      if (satIm) {
-        page.drawRectangle({ x: 46, y: 295, width: 520, height: 295, color: rgb(1, 1, 1) });
-        drawImageFitted(page, satIm, 50, 300, 512, 285);
-      }
-      drawMaskedText(page, commercialName, 53, 247, 275, 14, fontBold, 9);
-      drawMaskedText(page, domicilioFull, 53, 234, 275, 22, fontRegular, 8.5, BANAMEX_DARK_TEXT, -10, 270);
-    } else if (pNum === 14) {
-      const facIm = await embedImageAuto(outDoc, data.facadePhotoDataUrl);
-      if (facIm) {
-        page.drawRectangle({ x: 46, y: 315, width: 520, height: 280, color: rgb(1, 1, 1) });
-        drawImageFitted(page, facIm, 50, 320, 512, 270);
-      }
-      drawMaskedText(page, commercialName, 53, 266.7, 275, 14, fontBold, 9);
-      drawMaskedText(page, domicilioFull, 53, 254.1, 275, 20, fontRegular, 8.5, BANAMEX_DARK_TEXT, -10, 270);
-      drawMaskedText(page, 'Fachada de la sucursal', 341.2, 266.7, 220, 14, fontRegular, 8.5);
-      drawMaskedText(page, commercialName, 44, 227.4, 480, 13, fontBold, 8.5);
-      drawMaskedText(page, data.razonSocial, 44, 214.8, 480, 13, fontRegular, 8.5);
-      drawMaskedText(page, `Dirección: ${domicilioFull}`, 44, 202.1, 510, 13, fontRegular, 8.5);
     } else if (pNum === 66) {
       const im = await embedImageAuto(outDoc, data.exportedLayerImages.senalizacion || data.planLevels[0]?.imageDataUrl);
       if (im) {

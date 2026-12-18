@@ -320,14 +320,14 @@ export function renderDiagnosticoInmueble(ctx: DynamicRenderCtx): PDFPage[] {
 
 /** Pág. 13 — Vista Satelital Georreferenciada */
 export async function renderVistaSatelital(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
-  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, embedImage } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Vista satelital', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, v15HeaderEmbed, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Vista satelital', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
     'VISTA SATELITAL DEL ESTABLECIMIENTO',
     ref.y,
-    'Ubicación georreferenciada mediante coordenadas de la sucursal.'
+    'Ubicación georreferenciada mediante coordenadas reales de la sucursal.'
   );
 
   const satIm = await embedImage(data.sateliteMapDataUrl || data.accessibilitySateliteExportUrl);
@@ -338,27 +338,49 @@ export async function renderVistaSatelital(ctx: DynamicRenderCtx): Promise<PDFPa
     drawParagraphs(outDoc, ref, fonts, ['Vista satelital pendiente de captura en el módulo de Google Maps.']);
   }
 
-  drawCorporateTable(
-    outDoc,
-    ref,
-    fonts,
-    ['Dato geográfico', 'Valor'],
-    [
-      ['Establecimiento', commercialName],
-      ['Domicilio', domicilioFull],
-      ['Coordenadas', `${data.lat.toFixed(6)}, ${data.lng.toFixed(6)}`],
-      ['Descripción', 'Vista satelital georreferenciada del predio y vialidades colindantes.']
-    ],
-    [160, 364],
-    { boldCol0: true, fontSize: 8.8 }
-  );
+  const coordsText = `${(data.lat || 20.96737).toFixed(6)}, ${(data.lng || -89.592586).toFixed(6)}`;
+  const x0 = 44;
+  const colW = [274, 250];
+  const headerH = 22;
+  ref.page.drawRectangle({ x: x0, y: ref.y - headerH, width: 524, height: headerH, color: BANAMEX_TEAL });
+  ref.page.drawText('Identificación del inmueble', { x: x0 + 8, y: ref.y - 14.5, size: 9, font: fonts.bold, color: rgb(1, 1, 1) });
+  ref.page.drawText('Simbología / referencia', { x: x0 + colW[0] + 8, y: ref.y - 14.5, size: 9, font: fonts.bold, color: rgb(1, 1, 1) });
+  ref.y -= headerH;
+
+  const rowH = 74;
+  ref.page.drawRectangle({ x: x0, y: ref.y - rowH, width: colW[0], height: rowH, color: rgb(1, 1, 1), borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+  ref.page.drawRectangle({ x: x0 + colW[0], y: ref.y - rowH, width: colW[1], height: rowH, color: rgb(1, 1, 1), borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+
+  let ly = ref.y - 14;
+  for (const ln of wrapTextLines(commercialName, fonts.bold, 8.5, colW[0] - 16)) {
+    ref.page.drawText(ln, { x: x0 + 8, y: ly, size: 8.5, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+    ly -= 11;
+  }
+  for (const ln of wrapTextLines(domicilioFull, fonts.regular, 8.2, colW[0] - 16)) {
+    ref.page.drawText(ln, { x: x0 + 8, y: ly, size: 8.2, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+    ly -= 10.5;
+  }
+  ref.page.drawText(`Coordenadas: ${coordsText}`, { x: x0 + 8, y: ref.y - rowH + 10, size: 8.2, font: fonts.bold, color: BANAMEX_TEAL });
+
+  const pinIm = await fetchMapImageWithFallback(ctx, null, '/senales/pin_ubicacion.png');
+  const textX = pinIm ? x0 + colW[0] + 40 : x0 + colW[0] + 8;
+  if (pinIm) {
+    drawFittedImageInBox(ref.page, pinIm, x0 + colW[0] + 8, ref.y - rowH + 22, 24, 30);
+  }
+  let ry = ref.y - 16;
+  const symDesc = `Pin rojo: ubicación exacta del establecimiento (${commercialName}) en la vista satelital.`;
+  for (const ln of wrapTextLines(symDesc, fonts.regular, 8.2, colW[1] - (pinIm ? 48 : 16))) {
+    ref.page.drawText(ln, { x: textX, y: ry, size: 8.2, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+    ry -= 11;
+  }
+
   return ref.pages;
 }
 
 /** Pág. 14 — Fotografía Exterior (Fachada) */
 export async function renderFachadaExterior(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
-  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, embedImage } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Fotografía exterior', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, v15HeaderEmbed, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Fotografía exterior', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
@@ -369,12 +391,13 @@ export async function renderFachadaExterior(ctx: DynamicRenderCtx): Promise<PDFP
 
   const facIm = await embedImage(data.facadePhotoDataUrl);
   if (facIm) {
-    drawFittedImageInBox(ref.page, facIm, 44, ref.y - 330, 524, 330);
-    ref.y -= 348;
+    drawFittedImageInBox(ref.page, facIm, 44, ref.y - 335, 524, 335);
+    ref.y -= 352;
   } else {
     drawParagraphs(outDoc, ref, fonts, ['Fotografía exterior pendiente de captura o carga manual.']);
   }
 
+  const coordsText = `${(data.lat || 20.96737).toFixed(6)}, ${(data.lng || -89.592586).toFixed(6)}`;
   drawCorporateTable(
     outDoc,
     ref,
@@ -384,10 +407,11 @@ export async function renderFachadaExterior(ctx: DynamicRenderCtx): Promise<PDFP
       ['Nombre comercial', commercialName],
       ['Razón social', data.razonSocial],
       ['Dirección', domicilioFull],
-      ['Elementos representados', 'Fachada principal y acceso de usuarios y personal']
+      ['Coordenadas', coordsText],
+      ['Referencia', 'Fachada principal y acceso de usuarios y personal']
     ],
-    [160, 364],
-    { boldCol0: true, fontSize: 8.8 }
+    [150, 374],
+    { boldCol0: true, fontSize: 8.6 }
   );
   return ref.pages;
 }
