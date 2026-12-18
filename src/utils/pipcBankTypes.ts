@@ -534,6 +534,33 @@ export const DEFAULT_BANK_EXIT_DOORS: BankExitDoorItem[] = [
   }
 ];
 
+export const DEFAULT_BANK_INTERNAL_RISKS: BankInternalRiskItem[] = [
+  {
+    id: 'int-comedor',
+    area: 'Comedor',
+    riskType: 'Eléctrico / Incendio (electrodomésticos)',
+    level: 'Medio',
+    description:
+      'Uso de horno de microondas, cafetera y refrigerador; revisar clavijas y contactos, evitar multicontactos sobrecargados, desconectar equipos al cierre y mantener extintor accesible.'
+  },
+  {
+    id: 'int-site',
+    area: 'Site (Zona de Comunicaciones)',
+    riskType: 'Eléctrico / Incendio por sobrecalentamiento',
+    level: 'Alto',
+    description:
+      'Concentración de racks, servidores, UPS y cableado energizado; mantener climatización continua, orden de cableado, libre de papelería o combustibles y cobertura con detector de humo y extintor.'
+  },
+  {
+    id: 'int-tableros',
+    area: 'Tableros Eléctricos',
+    riskType: 'Eléctrico / Cortocircuito o arco eléctrico',
+    level: 'Alto',
+    description:
+      'Concentración de interruptores termomagnéticos y acometida; conservar tapas cerradas, señalética de riesgo eléctrico visible, área despejada (mín. 1 m) y prohibido almacenar materiales combustibles.'
+  }
+];
+
 export const DEFAULT_NATURAL_MATRICES: BankRiskMatrixRow[] = [
   { id: 'nat-1', category: 'Origen geológico', phenomenon: 'Sismos / inestabilidad de suelos', selectedValue: 'Muy bajo', preloadedValue: 'Muy bajo' },
   { id: 'nat-2', category: 'Origen geológico', phenomenon: 'Hundimientos o kársticos', selectedValue: 'Bajo', preloadedValue: 'Bajo' },
@@ -707,7 +734,7 @@ export function createDefaultBankPIPCData(
     fireSolidsKg: '350',
     firePyrophoricKg: '0',
     fireRiskGrade: 'Ordinario',
-    internalRisks: [],
+    internalRisks: DEFAULT_BANK_INTERNAL_RISKS.map((r) => ({ ...r })),
 
     internalDrillPhotos: [],
     documents: []

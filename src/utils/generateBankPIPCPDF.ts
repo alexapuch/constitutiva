@@ -40,6 +40,7 @@ import {
   renderOrganigramaP24,
   renderRecursosMaterialesP37,
   renderRiesgosCircundantes,
+  renderRiesgosInternosP60,
   renderSalidasEvacuacionP74,
   renderSenalizacionP65,
   renderZonasPrincipalesP17
@@ -338,6 +339,10 @@ export async function generateBankPIPCPDF(
     }
     if (pNum === 56) {
       pushDynamicPages(56, await renderRiesgosCircundantes(ctx));
+      continue;
+    }
+    if (pNum === 60) {
+      pushDynamicPages(60, await renderRiesgosInternosP60(ctx));
       continue;
     }
     if (pNum === 65) {

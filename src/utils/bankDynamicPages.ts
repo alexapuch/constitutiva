@@ -2,6 +2,7 @@ import { PDFDocument, PDFPage, PDFImage, PDFEmbeddedPage, rgb } from 'pdf-lib';
 import {
   BankPIPCData,
   DEFAULT_BANK_EXIT_DOORS,
+  DEFAULT_BANK_INTERNAL_RISKS,
   computeBankFireRiskEvaluation,
   getRegisteredFixedPopulation,
   syncInventoriesFromPlanElements
@@ -908,22 +909,78 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
 
 /** Pág. 60 — Croquis y análisis de riesgos internos */
 export async function renderRiesgosInternosP60(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean, embedImage } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos internos', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, v15HeaderEmbed, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos internos', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
-    'CROQUIS Y ANÁLISIS DE RIESGOS INTERNOS',
+    'RIESGOS INTERNOS',
     ref.y,
     'Localización de puntos eléctricos, equipos críticos y zonas de riesgo en el interior de la sucursal.'
   );
-  const im = await embedImage(data.exportedLayerImages.riesgos_internos);
+
+  const im = await embedImage(data.exportedLayerImages.riesgos_internos || data.planLevels[0]?.imageDataUrl);
   if (im) {
-    drawFittedImageInBox(ref.page, im, 44, ref.y - 360, 524, 360);
-    ref.y -= 378;
+    drawFittedImageInBox(ref.page, im, 44, ref.y - 210, 524, 210);
+    ref.y -= 222;
   } else {
     drawParagraphs(outDoc, ref, fonts, ['Croquis de riesgos internos pendiente de exportación en el Editor de Planos.']);
   }
+
+  const symText =
+    'Señalética de Riesgo Eléctrico (precaución / alta tensión) y puntos de riesgo interno identificados en el croquis.';
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Identificación del inmueble', 'Simbología / referencia'],
+    [[`${commercialName} · ${domicilioFull}`, symText]],
+    [274, 250],
+    { boldCol0: true, fontSize: 8.2 }
+  );
+
+  ref.page.drawText('Descripción de las condiciones observadas y medidas preventivas:', {
+    x: 44,
+    y: ref.y,
+    size: 9.2,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  ref.y -= 13;
+
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    `Durante la inspección interna de ${commercialName}, las áreas detectadas con mayor exposición a riesgo operativo son el Comedor, el Site (Zona de Comunicaciones) y los Tableros Eléctricos. Como medidas preventivas generales se establece mantener señalética de riesgo eléctrico visible, conservar libres de obstáculos los tableros y rutas de acceso, evitar la acumulación de papelería o materiales combustibles junto a fuentes de energía, realizar mantenimiento preventivo eléctrico periódico y verificar la cobertura con detectores de humo y extintores vigentes; el detalle particular por área se presenta en la tabla siguiente:`,
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    8.5,
+    11.8
+  );
+  ref.y -= 8;
+
+  const existing = data.internalRisks && data.internalRisks.length > 0 ? data.internalRisks : [];
+  const mergedRisks = [...DEFAULT_BANK_INTERNAL_RISKS.map((def) => {
+    const found = existing.find((e) => e.area.toLowerCase().includes(def.area.split(' ')[0].toLowerCase()));
+    return found || def;
+  })];
+  for (const r of existing) {
+    if (!mergedRisks.some((m) => m.id === r.id || m.area.toLowerCase() === r.area.toLowerCase())) {
+      mergedRisks.push(r);
+    }
+  }
+
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Área', 'Tipo de riesgo', 'Nivel', 'Descripción / medidas'],
+    mergedRisks.map((r) => [r.area, r.riskType, r.level, r.description]),
+    [100, 118, 48, 258],
+    { boldCol0: true, fontSize: 7.9 }
+  );
+
   return ref.pages;
 }
 
