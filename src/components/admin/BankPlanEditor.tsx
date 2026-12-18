@@ -9,6 +9,7 @@ import {
   ZoomOut,
   Plus,
   Check,
+  RotateCcw,
   RotateCw,
   Layers
 } from 'lucide-react';
@@ -60,6 +61,8 @@ export default function BankPlanEditor({
   const [draftElements, setDraftElements] = useState<PlanPlacedElement[] | null>(null);
   const draftElementsRef = useRef<PlanPlacedElement[] | null>(null);
   draftElementsRef.current = draftElements;
+  const dataRef = useRef(data);
+  dataRef.current = data;
   const [exporting, setExporting] = useState(false);
 
   const canvasBoxRef = useRef<HTMLDivElement>(null);
@@ -74,9 +77,10 @@ export default function BankPlanEditor({
   const bankLabels = BANK_PROFILES[data.bankId]?.zoneLabels || [];
 
   const pushElements = (next: PlanPlacedElement[]) => {
-    setUndoStack((u) => [...u.slice(-19), data.planElements]);
+    const latest = dataRef.current;
+    setUndoStack((u) => [...u.slice(-19), latest.planElements]);
     setRedoStack([]);
-    const synced = syncInventoriesFromPlanElements(next, data);
+    const synced = syncInventoriesFromPlanElements(next, latest);
     onChange({ planElements: next, ...synced });
   };
 
@@ -196,22 +200,29 @@ export default function BankPlanEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draggingId]);
 
-  // Auto-exportar la capa activa cada vez que cambian los elementos o el plano (para que P17, P66, P71, P74, etc. nunca falten en el PDF)
+  // Auto-exportar la capa activa cada vez que cambian los elementos o el plano (cancelando promesas obsoletas para no revertir rotaciones rápidas)
   useEffect(() => {
     if (!currentLevel || draggingId) return;
+    let cancelled = false;
     const t = window.setTimeout(() => {
       exportSingleLayer(activeLayer).then((url) => {
-        if (url && data.exportedLayerImages[activeLayer] !== url) {
+        if (cancelled) return;
+        const latest = dataRef.current;
+        if (url && latest.exportedLayerImages[activeLayer] !== url) {
           onChange({
+            planElements: latest.planElements,
             exportedLayerImages: {
-              ...data.exportedLayerImages,
+              ...latest.exportedLayerImages,
               [activeLayer]: url
             }
           });
         }
       });
-    }, 350);
-    return () => window.clearTimeout(t);
+    }, 450);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeLayer, activeLevelIdx, data.planElements, data.planLevels, draggingId]);
 
@@ -619,14 +630,29 @@ export default function BankPlanEditor({
               type="button"
               onClick={() =>
                 pushElements(
-                  data.planElements.map((el) =>
+                  dataRef.current.planElements.map((el) =>
+                    el.id === selectedEl.id ? { ...el, rotation: ((el.rotation || 0) - 45 + 360) % 360 } : el
+                  )
+                )
+              }
+              className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 inline-flex items-center gap-1 font-bold touch-manipulation"
+              title="Rotar 45° a la izquierda"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> −45°
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                pushElements(
+                  dataRef.current.planElements.map((el) =>
                     el.id === selectedEl.id ? { ...el, rotation: ((el.rotation || 0) + 45) % 360 } : el
                   )
                 )
               }
               className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 inline-flex items-center gap-1 font-bold touch-manipulation"
+              title="Rotar 45° a la derecha"
             >
-              <RotateCw className="w-3.5 h-3.5" /> Rotar 45°
+              <RotateCw className="w-3.5 h-3.5" /> +45°
             </button>
             <button
               type="button"
