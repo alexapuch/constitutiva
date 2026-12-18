@@ -54,6 +54,7 @@ export default function BankPlanEditor({
   const [activeLevelIdx, setActiveLevelIdx] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [selectedElId, setSelectedElId] = useState<string | null>(null);
+  const [customAreaMode, setCustomAreaMode] = useState(false);
   const [customLabel, setCustomLabel] = useState('');
   const [undoStack, setUndoStack] = useState<PlanPlacedElement[][]>([]);
   const [redoStack, setRedoStack] = useState<PlanPlacedElement[][]>([]);
@@ -596,36 +597,77 @@ export default function BankPlanEditor({
             Editando: {selectedEl.label || selectedEl.signalType || 'Flecha'}{selectedEl.area ? ` · ${selectedEl.area}` : ''} ({Math.round((selectedEl.scale || 1) * 100)}% · {selectedEl.rotation || 0}°)
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
-            {(selectedEl.kind === 'signal' || selectedEl.kind === 'arrow') && (
-              <select
-                value={selectedEl.area || ''}
-                onChange={(e) =>
-                  pushElements(
-                    data.planElements.map((el) =>
-                      el.id === selectedEl.id ? { ...el, area: e.target.value } : el
-                    )
-                  )
-                }
-                aria-label="Ubicación o área"
-                className="px-2 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 font-bold text-slate-800 dark:text-gray-100 max-w-[180px]"
-              >
-                <option value="">Ubicación / Área...</option>
-                {Array.from(
-                  new Set([
-                    ...bankLabels,
-                    'ZONA ASEO',
-                    'PASILLOS INTERNOS',
-                    ...data.planElements
-                      .filter((x) => x.kind === 'label' && x.label)
-                      .map((x) => x.label!)
-                  ])
-                ).map((areaOpt) => (
-                  <option key={areaOpt} value={areaOpt}>
-                    {areaOpt}
-                  </option>
-                ))}
-              </select>
-            )}
+            {(selectedEl.kind === 'signal' || selectedEl.kind === 'arrow') && (() => {
+              const presetAreas = Array.from(
+                new Set([
+                  ...bankLabels,
+                  'ZONA ASEO',
+                  'PASILLOS INTERNOS',
+                  ...dataRef.current.planElements
+                    .filter((x) => x.kind === 'label' && x.label)
+                    .map((x) => x.label!),
+                  ...dataRef.current.planElements
+                    .map((x) => x.area)
+                    .filter((a): a is string => Boolean(a && a.trim()))
+                ])
+              );
+              const isCustom = customAreaMode || Boolean(selectedEl.area && !presetAreas.includes(selectedEl.area));
+              return isCustom ? (
+                <div className="inline-flex items-center gap-1">
+                  <input
+                    type="text"
+                    value={selectedEl.area || ''}
+                    onChange={(e) =>
+                      pushElements(
+                        dataRef.current.planElements.map((el) =>
+                          el.id === selectedEl.id ? { ...el, area: e.target.value } : el
+                        )
+                      )
+                    }
+                    placeholder="Escribe nueva área..."
+                    className="px-2 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 font-bold text-slate-800 dark:text-gray-100 w-36"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setCustomAreaMode(false)}
+                    className="px-1.5 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 text-[10px] font-bold"
+                    title="Volver a lista de áreas"
+                  >
+                    Lista
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={selectedEl.area || ''}
+                  onChange={(e) => {
+                    if (e.target.value === '__CUSTOM__') {
+                      setCustomAreaMode(true);
+                      pushElements(
+                        dataRef.current.planElements.map((el) =>
+                          el.id === selectedEl.id ? { ...el, area: '' } : el
+                        )
+                      );
+                      return;
+                    }
+                    pushElements(
+                      dataRef.current.planElements.map((el) =>
+                        el.id === selectedEl.id ? { ...el, area: e.target.value } : el
+                      )
+                    );
+                  }}
+                  aria-label="Ubicación o área"
+                  className="px-2 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 font-bold text-slate-800 dark:text-gray-100 max-w-[180px]"
+                >
+                  <option value="">Ubicación / Área...</option>
+                  {presetAreas.map((areaOpt) => (
+                    <option key={areaOpt} value={areaOpt}>
+                      {areaOpt}
+                    </option>
+                  ))}
+                  <option value="__CUSTOM__">+ Escribir otra área...</option>
+                </select>
+              );
+            })()}
             <button
               type="button"
               onClick={() =>
