@@ -547,12 +547,17 @@ export async function renderAccesibilidadP15(ctx: DynamicRenderCtx): Promise<PDF
     }
 
     ref.page.drawText(r.title, { x: 308, y: rowTop - 20, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
-    const lines = wrapTextLines(r.desc, fonts.regular, 9, 250);
-    let ty = rowTop - 38;
-    for (const ln of lines) {
-      ref.page.drawText(ln, { x: 308, y: ty, size: 9, font: fonts.regular, color: BANAMEX_DARK_TEXT });
-      ty -= 13;
-    }
+    drawJustifiedWithBoldPhrase(
+      ref.page,
+      r.desc,
+      [commercialName],
+      308,
+      rowTop - 38,
+      250,
+      fonts,
+      9,
+      13
+    );
     ref.y -= rowH;
   }
   return ref.pages;
@@ -1047,13 +1052,14 @@ export async function renderRiesgosInternosP60(ctx: DynamicRenderCtx): Promise<P
   });
   ref.y -= 13;
 
-  ref.y = drawJustifiedBlock(
+  ref.y = drawJustifiedWithBoldPhrase(
     ref.page,
     `Durante la inspección interna de ${commercialName}, las áreas detectadas con mayor exposición a riesgo operativo son el Comedor, el Site (Zona de Comunicaciones) y los Tableros Eléctricos. Como medidas preventivas generales se establece mantener señalética de riesgo eléctrico visible, conservar libres de obstáculos los tableros y rutas de acceso, evitar la acumulación de papelería o materiales combustibles junto a fuentes de energía, realizar mantenimiento preventivo eléctrico periódico y verificar la cobertura con detectores de humo y extintores vigentes; el detalle particular por área se presenta en la tabla siguiente:`,
+    [commercialName, 'Comedor', 'Site (Zona de Comunicaciones)', 'Tableros Eléctricos'],
     44,
     ref.y,
     524,
-    fonts.regular,
+    fonts,
     8.5,
     11.8
   );
@@ -1362,6 +1368,72 @@ function drawJustifiedBlock(
       }
     }
     page.drawText(ln, { x, y: curY, size, font, color });
+    curY -= lineHeight;
+  });
+  return curY;
+}
+
+function drawJustifiedWithBoldPhrase(
+  page: PDFPage,
+  text: string,
+  boldPhrases: string[],
+  x: number,
+  y: number,
+  maxWidth: number,
+  fonts: BankFonts,
+  size: number,
+  lineHeight: number,
+  color = BANAMEX_DARK_TEXT
+): number {
+  const clean = cleanPdfText(text);
+  const validPhrases = boldPhrases.map((p) => cleanPdfText(p)).filter(Boolean);
+  let segments: Array<{ text: string; bold: boolean }> = [{ text: clean, bold: false }];
+  for (const phrase of validPhrases) {
+    const nextSegs: typeof segments = [];
+    for (const seg of segments) {
+      if (seg.bold || !seg.text.includes(phrase)) {
+        nextSegs.push(seg);
+        continue;
+      }
+      const parts = seg.text.split(phrase);
+      parts.forEach((pt, i) => {
+        if (pt) nextSegs.push({ text: pt, bold: false });
+        if (i < parts.length - 1) nextSegs.push({ text: phrase, bold: true });
+      });
+    }
+    segments = nextSegs;
+  }
+
+  const words = segments.flatMap((s) =>
+    s.text.split(/\s+/).filter(Boolean).map((w) => ({ w, font: s.bold ? fonts.bold : fonts.regular }))
+  );
+  const spaceW = fonts.regular.widthOfTextAtSize(' ', size);
+  const lines: Array<typeof words> = [];
+  let cur: typeof words = [];
+  let curW = 0;
+  for (const item of words) {
+    const ww = item.font.widthOfTextAtSize(item.w, size);
+    if (cur.length > 0 && curW + spaceW + ww > maxWidth) {
+      lines.push(cur);
+      cur = [item];
+      curW = ww;
+    } else {
+      cur.push(item);
+      curW += (cur.length > 1 ? spaceW : 0) + ww;
+    }
+  }
+  if (cur.length > 0) lines.push(cur);
+
+  let curY = y;
+  lines.forEach((ln, idx) => {
+    const isLast = idx === lines.length - 1;
+    const wordsW = ln.reduce((acc, it) => acc + it.font.widthOfTextAtSize(it.w, size), 0);
+    const gap = !isLast && ln.length > 1 ? Math.min(size * 1.4, (maxWidth - wordsW) / (ln.length - 1)) : spaceW;
+    let wx = x;
+    for (const it of ln) {
+      page.drawText(it.w, { x: wx, y: curY, size, font: it.font, color });
+      wx += it.font.widthOfTextAtSize(it.w, size) + gap;
+    }
     curY -= lineHeight;
   });
   return curY;

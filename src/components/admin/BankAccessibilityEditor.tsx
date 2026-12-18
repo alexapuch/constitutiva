@@ -102,13 +102,13 @@ export default function BankAccessibilityEditor({
       const y1 = (arr.y1Pct / 100) * H;
       const x2 = (arr.x2Pct / 100) * W;
       const y2 = (arr.y2Pct / 100) * H;
-      const lw = (arr.strokeWidth || 6) * 1.5;
+      const lw = Math.max(12, (arr.strokeWidth || 6) * 2.4);
       const angle = Math.atan2(y2 - y1, x2 - x1);
-      const headLen = Math.max(22, lw * 3.2);
+      const headLen = Math.max(30, lw * 2.6);
 
       ctx.save();
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = lw + 4;
+      ctx.lineWidth = lw + 5;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(x1, y1);
@@ -164,7 +164,7 @@ export default function BankAccessibilityEditor({
       y1Pct: 28 + offset,
       x2Pct: 46,
       y2Pct: 48,
-      strokeWidth: 5
+      strokeWidth: 7
     };
     pushArrows([...base, newArr]);
     setSelectedArrowId(newArr.id);
