@@ -403,47 +403,6 @@ export default function BankPlanEditor({
             </button>
           ))}
         </div>
-
-        {/* Resaltadores de Salidas de Emergencia (destacados en su tab propio y disponibles siempre) */}
-        <div className={`flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-gray-800 ${activeLayer === 'salidas_emergencia' ? 'bg-emerald-50/60 dark:bg-emerald-950/20 p-2 rounded-lg border border-emerald-200 dark:border-emerald-800' : ''}`}>
-          <span className="text-[11px] font-bold text-slate-600 dark:text-gray-300 mr-1">Resaltar salidas:</span>
-          <button
-            type="button"
-            onClick={() =>
-              addElement({
-                kind: 'highlight',
-                xPct: 50,
-                yPct: 75,
-                label: 'SALIDA PRINCIPAL',
-                area: 'Acceso principal / Fachada',
-                color: '#16a34a',
-                scale: 1,
-                rotation: 0
-              })
-            }
-            className="px-2.5 py-1 rounded border border-emerald-600 bg-emerald-50 text-emerald-800 text-[11px] font-bold hover:bg-emerald-100"
-          >
-            + Salida Principal (2.20×1.80 m)
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              addElement({
-                kind: 'highlight',
-                xPct: 50,
-                yPct: 45,
-                label: 'SALIDA PASILLOS INTERNOS',
-                area: 'PASILLOS INTERNOS',
-                color: '#0284c7',
-                scale: 1,
-                rotation: 0
-              })
-            }
-            className="px-2.5 py-1 rounded border border-sky-600 bg-sky-50 text-sky-800 text-[11px] font-bold hover:bg-sky-100"
-          >
-            + Salida Pasillos Internos (2.10×0.90 m)
-          </button>
-        </div>
       </div>
 
       {/* Selector de capas */}
