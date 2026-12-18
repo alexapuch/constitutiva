@@ -14,6 +14,7 @@ import {
   Layers
 } from 'lucide-react';
 import * as pdfjs from 'pdfjs-dist';
+import Swal from 'sweetalert2';
 import {
   BANK_PROFILES,
   BankPIPCData,
@@ -101,7 +102,25 @@ export default function BankPlanEditor({
     onChange({ planElements: next });
   };
 
-  const addPlanFromImageUrl = (dataUrl: string, name: string, width = 1200, height = 850) => {
+  const addPlanFromImageUrl = (
+    dataUrl: string,
+    name: string,
+    width = 1200,
+    height = 850,
+    replaceActive = true
+  ) => {
+    const latest = dataRef.current;
+    if (replaceActive && latest.planLevels.length > 0) {
+      const targetIdx = Math.min(activeLevelIdx, latest.planLevels.length - 1);
+      const nextLevels = latest.planLevels.map((lvl, idx) =>
+        idx === targetIdx
+          ? { ...lvl, imageDataUrl: dataUrl, width, height }
+          : lvl
+      );
+      // Conservar todas las señaléticas/elementos ya colocados y limpiar solo imágenes exportadas obsoletas
+      onChange({ planLevels: nextLevels, exportedLayerImages: {} });
+      return;
+    }
     const lvl: BankPlanLevel = {
       id: `lvl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name,
@@ -109,9 +128,56 @@ export default function BankPlanEditor({
       width,
       height
     };
-    const nextLevels = [...data.planLevels, lvl];
+    const nextLevels = [...latest.planLevels, lvl];
     onChange({ planLevels: nextLevels });
     setActiveLevelIdx(nextLevels.length - 1);
+  };
+
+  const handleClearCurrentLayer = async () => {
+    const layerLabel = PLAN_LAYERS.find((l) => l.id === activeLayer)?.label || activeLayer;
+    const directCount = data.planElements.filter(
+      (el) => el.layer === activeLayer && el.levelIndex === activeLevelIdx
+    ).length;
+    if (directCount === 0) return;
+    const res = await Swal.fire({
+      icon: 'warning',
+      title: `¿Limpiar "${layerLabel}"?`,
+      text: `Se eliminarán ${directCount} elemento(s) colocados en esta pestaña para el nivel actual.`,
+      showCancelButton: true,
+      confirmButtonText: 'Sí, limpiar capa',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#dc2626'
+    });
+    if (!res.isConfirmed) return;
+    const next = data.planElements.filter(
+      (el) => !(el.layer === activeLayer && el.levelIndex === activeLevelIdx)
+    );
+    setUndoStack((u) => [...u.slice(-19), data.planElements]);
+    setRedoStack([]);
+    setSelectedElId(null);
+    const nextExported = { ...(data.exportedLayerImages || {}) };
+    delete nextExported[activeLayer];
+    const synced = syncInventoriesFromPlanElements(next, data);
+    onChange({ planElements: next, exportedLayerImages: nextExported, ...synced });
+  };
+
+  const handleClearAllElements = async () => {
+    if (data.planElements.length === 0) return;
+    const res = await Swal.fire({
+      icon: 'warning',
+      title: '¿Eliminar todas las señaléticas?',
+      text: `Se eliminarán los ${data.planElements.length} elementos colocados en todas las pestañas y niveles de croquis.`,
+      showCancelButton: true,
+      confirmButtonText: 'Sí, eliminar todo',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#dc2626'
+    });
+    if (!res.isConfirmed) return;
+    setUndoStack((u) => [...u.slice(-19), data.planElements]);
+    setRedoStack([]);
+    setSelectedElId(null);
+    const synced = syncInventoriesFromPlanElements([], data);
+    onChange({ planElements: [], exportedLayerImages: {}, ...synced });
   };
 
   const handlePlanUpload = async (file?: File) => {
@@ -131,7 +197,8 @@ export default function BankPlanEditor({
           c.toDataURL('image/jpeg', 0.9),
           total > 1 ? `Nivel ${data.planLevels.length + p}` : `Nivel ${data.planLevels.length + 1}`,
           vp.width,
-          vp.height
+          vp.height,
+          p === 1
         );
       }
       return;
@@ -139,7 +206,7 @@ export default function BankPlanEditor({
 
     if (file.type.startsWith('image/')) {
       const dataUrl = await onCompressFile(file);
-      addPlanFromImageUrl(dataUrl, `Nivel ${data.planLevels.length + 1}`);
+      addPlanFromImageUrl(dataUrl, `Nivel ${data.planLevels.length + 1}`, 1200, 850, true);
     }
   };
 
@@ -418,6 +485,16 @@ export default function BankPlanEditor({
               {lvl.name}
             </button>
           ))}
+          {data.planElements.length > 0 && (
+            <button
+              type="button"
+              onClick={handleClearAllElements}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-300 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold"
+              title="Eliminar todas las señaléticas, flechas y etiquetas de todas las capas y croquis"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Limpiar todo ({data.planElements.length})
+            </button>
+          )}
         </div>
       </div>
 
@@ -484,15 +561,28 @@ export default function BankPlanEditor({
             </button>
           </div>
 
-          <button
-            type="button"
-            disabled={!currentLevel || exporting}
-            onClick={handleExportAllLayers}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-40"
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>{exporting ? 'Exportando capas...' : 'Exportar croquis de todas las capas'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {data.planElements.some((el) => el.layer === activeLayer && el.levelIndex === activeLevelIdx) && (
+              <button
+                type="button"
+                onClick={handleClearCurrentLayer}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold"
+                title="Eliminar todas las señaléticas de esta pestaña"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Limpiar esta capa</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!currentLevel || exporting}
+              onClick={handleExportAllLayers}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-40"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>{exporting ? 'Exportando capas...' : 'Exportar croquis de todas las capas'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Etiquetas precargadas de zonas (Pág. 17) */}
