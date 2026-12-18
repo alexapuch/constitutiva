@@ -362,7 +362,7 @@ export async function renderVistaSatelital(ctx: DynamicRenderCtx): Promise<PDFPa
     ly -= 11;
   }
 
-  // Pin rojo sin marco ni borde
+  // Pin rojo sin marco, alineado arriba con la primera línea de texto
   const pinIm = await fetchMapImageWithFallback(ctx, null, '/senales/pin_ubicacion.png');
   const textX = pinIm ? x0 + colW[0] + 36 : x0 + colW[0] + 8;
   if (pinIm) {
@@ -371,22 +371,49 @@ export async function renderVistaSatelital(ctx: DynamicRenderCtx): Promise<PDFPa
     const ph = pinIm.height * pScale;
     ref.page.drawImage(pinIm, {
       x: x0 + colW[0] + 10 + (20 - pw) / 2,
-      y: ref.y - rowH / 2 - ph / 2,
+      y: ref.y - 10 - ph,
       width: pw,
       height: ph
     });
   }
-  const symDesc = `Pin rojo: indica la ubicación exacta de ${commercialName} en la vista satelital.`;
-  drawJustifiedBlock(
-    ref.page,
-    symDesc,
-    textX,
-    ref.y - 16,
-    colW[1] - (pinIm ? 46 : 16),
-    fonts.regular,
-    8.2,
-    11.5
+  const symMaxW = colW[1] - (pinIm ? 46 : 16);
+  const runs: Array<{ text: string; bold?: boolean }> = [
+    { text: 'Pin rojo:', bold: true },
+    { text: 'indica la ubicación exacta de' },
+    ...commercialName.split(/\s+/).filter(Boolean).map((w) => ({ text: w, bold: true })),
+    { text: 'en la vista satelital.' }
+  ];
+  const richWords = runs.flatMap((r) =>
+    r.text.split(/\s+/).filter(Boolean).map((w) => ({ w, font: r.bold ? fonts.bold : fonts.regular }))
   );
+  const richLines: Array<{ items: typeof richWords }> = [];
+  let curLine: typeof richWords = [];
+  let curW = 0;
+  const spaceW = fonts.regular.widthOfTextAtSize(' ', 8.2);
+  for (const rw of richWords) {
+    const ww = rw.font.widthOfTextAtSize(rw.w, 8.2);
+    if (curLine.length > 0 && curW + spaceW + ww > symMaxW) {
+      richLines.push({ items: curLine });
+      curLine = [rw];
+      curW = ww;
+    } else {
+      curLine.push(rw);
+      curW += (curLine.length > 1 ? spaceW : 0) + ww;
+    }
+  }
+  if (curLine.length > 0) richLines.push({ items: curLine });
+  let sy = ref.y - 16;
+  richLines.forEach((ln, idx) => {
+    const isLast = idx === richLines.length - 1;
+    const wordsW = ln.items.reduce((acc, it) => acc + it.font.widthOfTextAtSize(it.w, 8.2), 0);
+    const gap = !isLast && ln.items.length > 1 ? Math.min(8.2 * 1.4, (symMaxW - wordsW) / (ln.items.length - 1)) : spaceW;
+    let wx = textX;
+    for (const it of ln.items) {
+      ref.page.drawText(it.w, { x: wx, y: sy, size: 8.2, font: it.font, color: BANAMEX_DARK_TEXT });
+      wx += it.font.widthOfTextAtSize(it.w, 8.2) + gap;
+    }
+    sy -= 11.5;
+  });
   ref.y -= rowH;
 
   // Fila combinada azul con coordenadas centradas en blanco
