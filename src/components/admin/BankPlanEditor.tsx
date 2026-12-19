@@ -720,12 +720,28 @@ export default function BankPlanEditor({
             style={{ width: `${Math.round(100 * zoom)}%` }}
             className="relative mx-auto bg-white shadow select-none touch-none"
           >
-            <img
-              src={currentLevel.imageDataUrl}
-              alt={currentLevel.name}
-              draggable={false}
-              className="w-full h-auto block pointer-events-none select-none"
-            />
+            {currentLevel.imageDataUrl ? (
+              <img
+                src={currentLevel.imageDataUrl}
+                alt={currentLevel.name}
+                draggable={false}
+                className="w-full h-auto block pointer-events-none select-none"
+              />
+            ) : (
+              <div className="min-h-[260px] flex flex-col items-center justify-center gap-3 p-6 text-center bg-slate-50 border-2 border-dashed border-amber-300">
+                <p className="text-xs font-bold text-amber-800 max-w-md">
+                  La imagen del plano se liberó de la sincronización remota para ahorrar espacio.
+                  Tus señaléticas siguen guardadas en sus posiciones: vuelve a cargar o pegar (Ctrl+V) la imagen del plano para verla aquí.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0f294a] text-white text-xs font-bold"
+                >
+                  <Upload className="w-3.5 h-3.5" /> Cargar imagen del plano
+                </button>
+              </div>
+            )}
             {layerElements.map((el) => {
               const isSel = selectedElId === el.id;
               const sigMeta = el.signalType ? SIGNAL_PALETTE.find((s) => s.type === el.signalType) : null;

@@ -53,6 +53,12 @@ export function stripHeavyDocBinaries(
   for (const [k, v] of Object.entries(data.exportedLayerImages || {})) {
     if (v) branchFiles.set(`layer_${k}`, v);
   }
+  for (const lvl of data.planLevels || []) {
+    if (lvl.imageDataUrl) branchFiles.set(`plan_${lvl.id}`, lvl.imageDataUrl);
+  }
+  if (data.sateliteMapDataUrl) branchFiles.set('satelite_map', data.sateliteMapDataUrl);
+  if (data.accessibilitySateliteExportUrl) branchFiles.set('acc_satelite', data.accessibilitySateliteExportUrl);
+  if (data.croquis200mDataUrl) branchFiles.set('croquis_200m', data.croquis200mDataUrl);
 
   let candidate: BankPIPCData = {
     ...data,
@@ -84,12 +90,18 @@ export function stripHeavyDocBinaries(
   };
   if (JSON.stringify(candidate).length <= maxBytes) return candidate;
 
-  // Nivel 3: omitir imágenes pesadas de planos manteniendo las coordenadas de elementos
-  return {
+  // Nivel 3: omitir mapas/croquis regenerables, conservando el plano arquitectónico (planLevels)
+  candidate = {
     ...candidate,
     sateliteMapDataUrl: undefined,
     accessibilitySateliteExportUrl: undefined,
-    croquis200mDataUrl: undefined,
+    croquis200mDataUrl: undefined
+  };
+  if (JSON.stringify(candidate).length <= maxBytes) return candidate;
+
+  // Nivel 4 (último recurso): omitir imágenes de planos manteniendo las coordenadas de elementos
+  return {
+    ...candidate,
     planLevels: (candidate.planLevels || []).map((lvl) => ({ ...lvl, imageDataUrl: '' }))
   };
 }
@@ -112,6 +124,13 @@ export function hydrateSessionDocBinaries(branchId: string, data: BankPIPCData):
   return {
     ...data,
     exportedLayerImages: nextLayers,
+    sateliteMapDataUrl: data.sateliteMapDataUrl || branchFiles.get('satelite_map'),
+    accessibilitySateliteExportUrl: data.accessibilitySateliteExportUrl || branchFiles.get('acc_satelite'),
+    croquis200mDataUrl: data.croquis200mDataUrl || branchFiles.get('croquis_200m'),
+    planLevels: (data.planLevels || []).map((lvl) => ({
+      ...lvl,
+      imageDataUrl: lvl.imageDataUrl || branchFiles.get(`plan_${lvl.id}`) || ''
+    })),
     pastedEvidenceP38: rehydrateArr(data.pastedEvidenceP38 || []),
     generalEvidenceImages: rehydrateArr(data.generalEvidenceImages || []),
     instructivosImages: rehydrateArr(data.instructivosImages || []),
