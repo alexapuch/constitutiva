@@ -1758,14 +1758,39 @@ export default function BankPIPCModalSection({
               onChange={(imgs) => patch({ pastedEvidenceP38: imgs })}
               onCompressFile={onCompressFile}
             />
-            <BankImagePasteGrid
-              title="Evidencias de simulacro interno (Pág. 96)"
-              subtitle="Fotografías del simulacro interno realizado en la sucursal."
-              images={data.internalDrillPhotos}
-              onChange={(imgs) => patch({ internalDrillPhotos: imgs })}
-              onCompressFile={onCompressFile}
-              showAreaFields
-            />
+            <div className="space-y-2">
+              <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-gray-800/60 border border-slate-200 dark:border-gray-700 cursor-pointer text-xs font-bold text-slate-700 dark:text-gray-200 select-none">
+                <input
+                  type="checkbox"
+                  checked={data.includeInternalDrillPhotos !== false}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    const curDisabled = new Set(data.disabledDocumentSlots || []);
+                    if (checked) {
+                      curDisabled.delete('evidencias_simulacro_interno');
+                    } else {
+                      curDisabled.add('evidencias_simulacro_interno');
+                    }
+                    patch({
+                      includeInternalDrillPhotos: checked,
+                      disabledDocumentSlots: Array.from(curDisabled)
+                    });
+                  }}
+                  className="w-4 h-4 accent-[#004650] rounded"
+                />
+                <span>Incluir evidencias de simulacro interno en el PDF (Pág. 96)</span>
+              </label>
+              {data.includeInternalDrillPhotos !== false && (
+                <BankImagePasteGrid
+                  title="Evidencias de simulacro interno (Pág. 96)"
+                  subtitle="Fotografías del simulacro interno realizado en la sucursal."
+                  images={data.internalDrillPhotos}
+                  onChange={(imgs) => patch({ internalDrillPhotos: imgs })}
+                  onCompressFile={onCompressFile}
+                  showAreaFields
+                />
+              )}
+            </div>
           </div>
         )}
       </div>

@@ -522,6 +522,7 @@ export interface BankPIPCData {
 
   // Simulacro interno P96
   internalDrillPhotos: PastedEvidenceImage[];
+  includeInternalDrillPhotos?: boolean;
 
   // Documentos y anexos
   documents: BankUploadedDocument[];
@@ -752,6 +753,7 @@ export function createDefaultBankPIPCData(
     internalRisks: DEFAULT_BANK_INTERNAL_RISKS.map((r) => ({ ...r })),
 
     internalDrillPhotos: [],
+    includeInternalDrillPhotos: true,
     documents: []
   };
 }

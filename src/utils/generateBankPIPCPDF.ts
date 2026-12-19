@@ -512,6 +512,10 @@ export async function generateBankPIPCPDF(
       continue;
     }
 
+    if (pNum === 96 && data.includeInternalDrillPhotos === false) {
+      continue;
+    }
+
     // Categoría C — Puntos de inserción documental (con palomita por carpeta)
     const slotCfg = slotByV15Page[pNum];
     if (slotCfg) {
