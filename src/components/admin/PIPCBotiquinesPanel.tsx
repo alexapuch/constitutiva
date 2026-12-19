@@ -472,50 +472,114 @@ export default function PIPCBotiquinesPanel({
             </button>
           </div>
 
-          {/* Fotografía opcional + Copiar / Aplicar */}
+          {/* Fotografía (subir o pegar Ctrl+V) + Medidas + Copiar / Aplicar */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-gray-800/60 border border-slate-200 dark:border-gray-700 flex items-center gap-3">
-              {effectivePreviewPhoto ? (
-                <div className="relative w-16 h-16 rounded-lg overflow-hidden border border-slate-300 shrink-0 bg-white">
-                  <img
-                    src={effectivePreviewPhoto}
-                    alt="Foto botiquín"
-                    className="w-full h-full object-contain"
-                  />
-                  {selectedRecord.photoDataUrl && (
+            <div
+              tabIndex={0}
+              onPaste={async (e) => {
+                const items = Array.from(e.clipboardData?.items || []);
+                for (const item of items) {
+                  if (item.type.startsWith('image/')) {
+                    const file = item.getAsFile();
+                    if (file && selectedRecord) {
+                      e.preventDefault();
+                      const dataUrl = await onCompressImageFile(file);
+                      updateItem(selectedRecord.id, { photoDataUrl: dataUrl });
+                      break;
+                    }
+                  }
+                }
+              }}
+              className="p-3 rounded-lg bg-slate-50 dark:bg-gray-800/60 border border-slate-200 dark:border-gray-700 focus:border-[#0f294a] focus:outline-none space-y-2.5"
+            >
+              <div className="flex items-center gap-3">
+                {effectivePreviewPhoto ? (
+                  <div className="relative w-16 h-16 rounded-lg overflow-hidden border border-slate-300 shrink-0 bg-white">
+                    <img
+                      src={effectivePreviewPhoto}
+                      alt="Foto botiquín"
+                      className="w-full h-full object-contain"
+                    />
+                    {selectedRecord.photoDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => updateItem(selectedRecord.id, { photoDataUrl: undefined })}
+                        className="absolute top-0.5 right-0.5 bg-red-600 text-white rounded-full p-0.5"
+                        title="Quitar foto cargada"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="w-16 h-16 rounded-lg border border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-400 shrink-0 bg-white">
+                    <Camera className="w-5 h-5" />
+                    <span className="text-[9px] mt-0.5">Señal ref.</span>
+                  </div>
+                )}
+
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <div className="text-xs font-bold text-[#132949] dark:text-blue-200">
+                    Fotografía del botiquín (subir o Ctrl+V)
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-tight">
+                    {selectedRecord.photoDataUrl
+                      ? 'Fotografía cargada manualmente.'
+                      : selectedRecord.recoveredPhotoDataUrl
+                        ? 'Fotografía recuperada automáticamente del inventario.'
+                        : 'Haz clic en este recuadro y pega con Ctrl+V / Cmd+V o sube la foto.'}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 dark:border-gray-600 text-[11px] font-bold cursor-pointer hover:bg-slate-100">
+                      <Upload className="w-3 h-3" />
+                      <span>{selectedRecord.photoDataUrl ? 'Sustituir foto' : 'Subir fotografía'}</span>
+                      <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+                    </label>
                     <button
                       type="button"
-                      onClick={() => updateItem(selectedRecord.id, { photoDataUrl: undefined })}
-                      className="absolute top-0.5 right-0.5 bg-red-600 text-white rounded-full p-0.5"
-                      title="Quitar foto cargada"
+                      onClick={async () => {
+                        try {
+                          const clipItems = await navigator.clipboard.read();
+                          for (const ci of clipItems) {
+                            const imgType = ci.types.find((t) => t.startsWith('image/'));
+                            if (imgType) {
+                              const blob = await ci.getType(imgType);
+                              const file = new File([blob], `botiquin-${Date.now()}.png`, { type: imgType });
+                              const dataUrl = await onCompressImageFile(file);
+                              updateItem(selectedRecord.id, { photoDataUrl: dataUrl });
+                              return;
+                            }
+                          }
+                        } catch {
+                          // fallback: usuario puede usar Ctrl+V directamente en el recuadro enfocado
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#132949] text-white text-[11px] font-bold hover:bg-[#1e3d6b]"
+                      title="Pegar imagen desde el portapapeles"
                     >
-                      <X className="w-3 h-3" />
+                      <span>Pegar foto</span>
                     </button>
-                  )}
+                  </div>
                 </div>
-              ) : (
-                <div className="w-16 h-16 rounded-lg border border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-400 shrink-0 bg-white">
-                  <Camera className="w-5 h-5" />
-                  <span className="text-[9px] mt-0.5">Señal ref.</span>
-                </div>
-              )}
+              </div>
 
-              <div className="flex-1 min-w-0 space-y-1.5">
-                <div className="text-xs font-bold text-[#132949] dark:text-blue-200">
-                  Fotografía del botiquín (opcional)
-                </div>
-                <p className="text-[11px] text-slate-500 leading-tight">
-                  {selectedRecord.photoDataUrl
-                    ? 'Fotografía cargada manualmente.'
-                    : selectedRecord.recoveredPhotoDataUrl
-                      ? 'Fotografía recuperada automáticamente del inventario.'
-                      : 'Sin foto real: el PDF mostrará la señal verde de botiquín como referencia gráfica.'}
-                </p>
-                <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-300 dark:border-gray-600 text-[11px] font-bold cursor-pointer hover:bg-slate-100">
-                  <Upload className="w-3 h-3" />
-                  <span>{selectedRecord.photoDataUrl ? 'Sustituir foto' : 'Subir fotografía'}</span>
-                  <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+              <div className="pt-1 border-t border-slate-200 dark:border-gray-700">
+                <label className="block text-[11px] font-bold text-[#132949] dark:text-blue-200 mb-1">
+                  Medidas del botiquín (Alto × Ancho)
                 </label>
+                <input
+                  type="text"
+                  value={
+                    selectedRecord.dimensions !== undefined
+                      ? selectedRecord.dimensions
+                      : selectedRecord.category === 'fijo'
+                        ? '40 cm de alto × 30 cm de ancho'
+                        : ''
+                  }
+                  onChange={(e) => updateItem(selectedRecord.id, { dimensions: e.target.value })}
+                  placeholder="Ej. 40 cm de alto × 30 cm de ancho"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs"
+                />
               </div>
             </div>
 

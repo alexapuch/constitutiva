@@ -1426,15 +1426,15 @@ export function renderExtintoresP72(ctx: DynamicRenderCtx): PDFPage[] {
 }
 
 /** Págs. 76–77 — Inventario de Botiquines Fijos y Portátiles */
-export function renderBotiquinesP76(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Botiquines', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
     'INVENTARIO Y CONTENIDO DE BOTIQUINES DE PRIMEROS AUXILIOS',
     ref.y,
-    'Unidades fijas y portátiles confirmadas en la sucursal y desglose de insumos verificados.'
+    'Unidades fijas y portátiles confirmadas en la sucursal, medidas, fotografía y desglose de insumos verificados.'
   );
 
   const items = data.botiquines?.items || [];
@@ -1447,23 +1447,49 @@ export function renderBotiquinesP76(ctx: DynamicRenderCtx): PDFPage[] {
     outDoc,
     ref,
     fonts,
-    ['No.', 'Categoría', 'Ubicación', 'Fecha revisión', 'Insumos disponibles'],
+    ['No.', 'Categoría', 'Ubicación', 'Medidas (alto × ancho)', 'Fecha revisión', 'Insumos'],
     items.map((b, i) => {
       const avail = (b.materials || []).filter((m) => m.status === 'disponible').length;
+      const dims = b.dimensions || (b.category === 'portatil' ? 'Por definir' : '40 cm de alto × 30 cm de ancho');
       return [
         String(i + 1).padStart(2, '0'),
         b.category === 'portatil' ? 'Portátil' : 'Fijo',
         b.ubicacion || '—',
+        dims,
         b.reviewDate || '—',
-        `${avail} / ${(b.materials || []).length} insumos`
+        `${avail} / ${(b.materials || []).length}`
       ];
     }),
-    [40, 80, 200, 94, 110],
-    { boldCol0: true, fontSize: 8.5 }
+    [32, 62, 134, 138, 78, 80],
+    { boldCol0: true, fontSize: 8 }
   );
 
   for (let i = 0; i < items.length; i++) {
     const b = items[i];
+    const photoUrl = b.photoDataUrl || b.recoveredPhotoDataUrl;
+    if (photoUrl) {
+      if (ref.y - 165 < 65) {
+        const next = makeRef(outDoc, fonts, 'PREVENCIÓN | Botiquines', sucursalClean, ejercicioClean, v15HeaderEmbed);
+        ref.pages.push(next.page);
+        ref.page = next.page;
+        ref.y = next.y;
+      }
+      const im = await embedImage(photoUrl);
+      if (im) {
+        const label = `Fotografía — Botiquín ${b.category === 'portatil' ? 'Portátil' : 'Fijo'} #${String(i + 1).padStart(2, '0')}${b.ubicacion ? ` (${b.ubicacion})` : ''}`;
+        ref.page.drawText(cleanPdfText(label), {
+          x: 44,
+          y: ref.y - 10,
+          size: 8.5,
+          font: fonts.bold,
+          color: BANAMEX_TEAL
+        });
+        ref.y -= 16;
+        drawFittedImageInBox(ref.page, im, 44, ref.y - 140, 220, 140);
+        ref.y -= 152;
+      }
+    }
+
     const mats = (b.materials || []).filter((m) => m.status !== 'no_aplica');
     if (mats.length === 0) continue;
     ref.y = drawSectionHeading(

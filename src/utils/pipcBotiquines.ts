@@ -32,10 +32,13 @@ export interface BotiquinMaterialItem {
   isCustom?: boolean;
 }
 
+export const DEFAULT_BOTIQUIN_FIJO_DIMENSIONS = '40 cm de alto × 30 cm de ancho';
+
 export interface BotiquinRecord {
   id: string;
   category: BotiquinCategory;
   ubicacion: string;
+  dimensions?: string;
   sourceItemId?: string;
   sourceType?: 'equipo' | 'senaletica';
   confirmed: boolean;
@@ -101,6 +104,7 @@ export function createEmptyBotiquinRecord(
     id: `bot-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     category,
     ubicacion,
+    dimensions: category === 'fijo' ? DEFAULT_BOTIQUIN_FIJO_DIMENSIONS : '',
     confirmed,
     reviewDate: '',
     materials: createInitialBotiquinMaterials(category)

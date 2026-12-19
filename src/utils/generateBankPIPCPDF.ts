@@ -405,7 +405,7 @@ export async function generateBankPIPCPDF(
       continue;
     }
     if (pNum === 76) {
-      pushDynamicPages(76, renderBotiquinesP76(ctx));
+      pushDynamicPages(76, await renderBotiquinesP76(ctx));
       continue;
     }
     if (pNum === 78) {
