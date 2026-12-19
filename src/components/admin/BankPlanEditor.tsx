@@ -274,6 +274,28 @@ export default function BankPlanEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draggingId]);
 
+  // Pegado global (Ctrl+V / Cmd+V) sin necesitar tabIndex={0} en el contenedor (evita saltos de scroll al hacer clic)
+  useEffect(() => {
+    const onWindowPaste = async (e: ClipboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const items = Array.from(e.clipboardData?.items || []);
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            await handlePlanUpload(file);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onWindowPaste);
+    return () => window.removeEventListener('paste', onWindowPaste);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Auto-exportar la capa activa cada vez que cambian los elementos o el plano (cancelando promesas obsoletas para no revertir rotaciones rápidas)
   useEffect(() => {
     if (!currentLevel || draggingId) return;
@@ -441,7 +463,7 @@ export default function BankPlanEditor({
   };
 
   return (
-    <div tabIndex={0} onPaste={handlePaste} className="space-y-4 focus:outline-none">
+    <div onPaste={handlePaste} style={{ overflowAnchor: 'none' }} className="space-y-4">
       {/* Barra superior: carga de plano y niveles */}
       <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-gray-800/60 border border-slate-200 dark:border-gray-700">
         <div className="flex flex-wrap items-center gap-2">
@@ -682,7 +704,112 @@ export default function BankPlanEditor({
         </div>
       </div>
 
-      {/* Controles del elemento seleccionado (contenedor fijo para evitar saltos de página al hacer clic) */}
+      {/* Lienzo interactivo (fijo arriba de los controles para que seleccionar una señalética nunca mueva ni suba la página) */}
+      <div
+        style={{ overflowAnchor: 'none' }}
+        className="overflow-auto border border-slate-300 dark:border-gray-700 rounded-xl bg-slate-100 dark:bg-gray-950 p-2 max-h-[520px]"
+      >
+        {!currentLevel ? (
+          <div className="py-16 text-center text-xs text-slate-500">
+            Carga o pega aquí el plano arquitectónico (PDF, JPG o PNG) para empezar a colocar etiquetas, flechas y señaléticas.
+          </div>
+        ) : (
+          <div
+            ref={canvasBoxRef}
+            onDragStart={(e) => e.preventDefault()}
+            style={{ width: `${Math.round(100 * zoom)}%` }}
+            className="relative mx-auto bg-white shadow select-none touch-none"
+          >
+            <img
+              src={currentLevel.imageDataUrl}
+              alt={currentLevel.name}
+              draggable={false}
+              className="w-full h-auto block pointer-events-none select-none"
+            />
+            {layerElements.map((el) => {
+              const isSel = selectedElId === el.id;
+              const sigMeta = el.signalType ? SIGNAL_PALETTE.find((s) => s.type === el.signalType) : null;
+              return (
+                <div
+                  key={el.id}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dragOriginRef.current = { x: e.clientX, y: e.clientY, active: false };
+                    setSelectedElId(el.id);
+                    setDraggingId(el.id);
+                  }}
+                  style={{
+                    left: `${el.xPct}%`,
+                    top: `${el.yPct}%`,
+                    transform: `translate(-50%, -50%) rotate(${el.rotation || 0}deg) scale(${el.scale || 1})`
+                  }}
+                  className={`absolute cursor-move touch-none select-none ${isSel ? 'ring-2 ring-amber-400 ring-offset-1 z-20' : 'z-10'}`}
+                >
+                  {el.kind === 'label' && (
+                    <div className="px-1.5 py-0.5 bg-white border-2 border-blue-700 text-[#0f294a] text-[9px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs pointer-events-none">
+                      {el.label}
+                    </div>
+                  )}
+                  {el.kind === 'arrow' && (
+                    <svg
+                      width="34"
+                      height="24"
+                      viewBox="0 0 34 24"
+                      className="drop-shadow-[0_1px_1px_rgba(255,255,255,0.95)] pointer-events-none"
+                    >
+                      <polygon
+                        points="2,8 20,8 20,2 32,12 20,22 20,16 2,16"
+                        fill={el.color || '#16a34a'}
+                        stroke="#ffffff"
+                        strokeWidth="1.5"
+                      />
+                    </svg>
+                  )}
+                  {el.kind === 'highlight' && (
+                    <div className="relative pointer-events-none select-none flex flex-col items-center">
+                      {el.label && (
+                        <div
+                          className="px-1.5 py-0.5 rounded text-white text-[9px] font-extrabold whitespace-nowrap shadow mb-0.5"
+                          style={{ backgroundColor: el.color || '#16a34a' }}
+                        >
+                          {el.label}
+                        </div>
+                      )}
+                      <div
+                        className="w-16 h-9 rounded border-2"
+                        style={{
+                          borderColor: el.color || '#16a34a',
+                          backgroundColor: `${el.color || '#16a34a'}40`
+                        }}
+                      />
+                    </div>
+                  )}
+                  {el.kind === 'signal' && (
+                    sigMeta?.imgUrl ? (
+                      <img
+                        src={sigMeta.imgUrl}
+                        alt={sigMeta.label}
+                        draggable={false}
+                        className="w-8 h-8 sm:w-7 sm:h-7 object-contain pointer-events-none select-none drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)]"
+                      />
+                    ) : (
+                      <div
+                        className="w-8 h-8 sm:w-7 sm:h-7 rounded-full border-2 border-white text-white text-[9px] font-black flex items-center justify-center shadow pointer-events-none select-none"
+                        style={{ backgroundColor: sigMeta?.badgeColor || '#16a34a' }}
+                      >
+                        {el.signalType === 'detector_humo' ? 'DH' : 'PR'}
+                      </div>
+                    )
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Controles del elemento seleccionado (ubicados debajo del lienzo para evitar saltos de scroll al hacer clic) */}
       <div className="min-h-[52px] flex items-center">
       {!selectedEl ? (
         <div className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-gray-900/60 border border-slate-200 dark:border-gray-800 text-[11px] text-slate-500 dark:text-gray-400">
@@ -853,108 +980,6 @@ export default function BankPlanEditor({
           </div>
         </div>
       )}
-      </div>
-
-      {/* Lienzo interactivo */}
-      <div className="overflow-auto border border-slate-300 dark:border-gray-700 rounded-xl bg-slate-100 dark:bg-gray-950 p-2 max-h-[520px]">
-        {!currentLevel ? (
-          <div className="py-16 text-center text-xs text-slate-500">
-            Carga o pega aquí el plano arquitectónico (PDF, JPG o PNG) para empezar a colocar etiquetas, flechas y señaléticas.
-          </div>
-        ) : (
-          <div
-            ref={canvasBoxRef}
-            onDragStart={(e) => e.preventDefault()}
-            style={{ width: `${Math.round(100 * zoom)}%` }}
-            className="relative mx-auto bg-white shadow select-none touch-none"
-          >
-            <img
-              src={currentLevel.imageDataUrl}
-              alt={currentLevel.name}
-              draggable={false}
-              className="w-full h-auto block pointer-events-none select-none"
-            />
-            {layerElements.map((el) => {
-              const isSel = selectedElId === el.id;
-              const sigMeta = el.signalType ? SIGNAL_PALETTE.find((s) => s.type === el.signalType) : null;
-              return (
-                <div
-                  key={el.id}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    dragOriginRef.current = { x: e.clientX, y: e.clientY, active: false };
-                    setSelectedElId(el.id);
-                    setDraggingId(el.id);
-                  }}
-                  style={{
-                    left: `${el.xPct}%`,
-                    top: `${el.yPct}%`,
-                    transform: `translate(-50%, -50%) rotate(${el.rotation || 0}deg) scale(${el.scale || 1})`
-                  }}
-                  className={`absolute cursor-move touch-none select-none ${isSel ? 'ring-2 ring-amber-400 ring-offset-1 z-20' : 'z-10'}`}
-                >
-                  {el.kind === 'label' && (
-                    <div className="px-1.5 py-0.5 bg-white border-2 border-blue-700 text-[#0f294a] text-[9px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs pointer-events-none">
-                      {el.label}
-                    </div>
-                  )}
-                  {el.kind === 'arrow' && (
-                    <svg
-                      width="34"
-                      height="24"
-                      viewBox="0 0 34 24"
-                      className="drop-shadow-[0_1px_1px_rgba(255,255,255,0.95)] pointer-events-none"
-                    >
-                      <polygon
-                        points="2,8 20,8 20,2 32,12 20,22 20,16 2,16"
-                        fill={el.color || '#16a34a'}
-                        stroke="#ffffff"
-                        strokeWidth="1.5"
-                      />
-                    </svg>
-                  )}
-                  {el.kind === 'highlight' && (
-                    <div className="relative pointer-events-none select-none flex flex-col items-center">
-                      {el.label && (
-                        <div
-                          className="px-1.5 py-0.5 rounded text-white text-[9px] font-extrabold whitespace-nowrap shadow mb-0.5"
-                          style={{ backgroundColor: el.color || '#16a34a' }}
-                        >
-                          {el.label}
-                        </div>
-                      )}
-                      <div
-                        className="w-16 h-9 rounded border-2"
-                        style={{
-                          borderColor: el.color || '#16a34a',
-                          backgroundColor: `${el.color || '#16a34a'}40`
-                        }}
-                      />
-                    </div>
-                  )}
-                  {el.kind === 'signal' && (
-                    sigMeta?.imgUrl ? (
-                      <img
-                        src={sigMeta.imgUrl}
-                        alt={sigMeta.label}
-                        draggable={false}
-                        className="w-8 h-8 sm:w-7 sm:h-7 object-contain pointer-events-none select-none drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)]"
-                      />
-                    ) : (
-                      <div
-                        className="w-8 h-8 sm:w-7 sm:h-7 rounded-full border-2 border-white text-white text-[9px] font-black flex items-center justify-center shadow pointer-events-none select-none"
-                        style={{ backgroundColor: sigMeta?.badgeColor || '#16a34a' }}
-                      >
-                        {el.signalType === 'detector_humo' ? 'DH' : 'PR'}
-                      </div>
-                    )
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
     </div>
   );
