@@ -9,6 +9,7 @@ import {
   syncInventoriesFromPlanElements,
   translatePlaceToSpanishCategory
 } from './pipcBankTypes';
+import { migrateLegacyBotiquinRecord } from './pipcBotiquines';
 import {
   renderBotiquinHighlightedCroquis,
   renderPlanLayerToDataUrl
@@ -1445,7 +1446,7 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
     'Unidades fijas y portátiles confirmadas en la sucursal, medidas, fotografía y desglose de insumos verificados.'
   );
 
-  const items = data.botiquines?.items || [];
+  const items = (data.botiquines?.items || []).map((b) => migrateLegacyBotiquinRecord(b));
   if (items.length === 0) {
     drawParagraphs(outDoc, ref, fonts, ['No hay botiquines registrados en el módulo correspondiente.']);
     return ref.pages;

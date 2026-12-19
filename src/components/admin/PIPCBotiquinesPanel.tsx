@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   Trash2,
@@ -21,7 +21,9 @@ import {
   BotiquinesSectionData,
   createEmptyBotiquinRecord,
   createInitialBotiquinMaterials,
-  getBotiquinReviewSummary
+  getBotiquinReviewSummary,
+  isLegacyBotiquinCatalog,
+  migrateLegacyBotiquinRecord
 } from '../../utils/pipcBotiquines';
 
 interface PIPCBotiquinesPanelProps {
@@ -55,6 +57,17 @@ export default function PIPCBotiquinesPanel({
   const [newMatUse, setNewMatUse] = useState('Atención de primeros auxilios');
 
   const items = data.items || [];
+
+  // Migrar automáticamente botiquines guardados con el catálogo viejo al nuevo listado R-42
+  useEffect(() => {
+    if (items.some((b) => isLegacyBotiquinCatalog(b.materials))) {
+      onChange({
+        ...data,
+        items: items.map((b) => migrateLegacyBotiquinRecord(b))
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items]);
   const fijos = useMemo(() => items.filter((b) => b.category === 'fijo'), [items]);
   const portatiles = useMemo(() => items.filter((b) => b.category === 'portatil'), [items]);
   const confirmedFijos = fijos.filter((b) => b.confirmed).length;

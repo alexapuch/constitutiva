@@ -99,6 +99,48 @@ export function createInitialBotiquinMaterials(
   }));
 }
 
+const LEGACY_BOTIQUIN_NAMES = [
+  'guía de primeros auxilios',
+  'guia de primeros auxilios',
+  'bolsas para desechos',
+  'barrera facial para rcp',
+  'manta térmica',
+  'manta termica',
+  'compresas frías instantáneas',
+  'compresas frias instantaneas',
+  'guantes de nitrilo desechables',
+  'apósitos estériles absorbentes',
+  'apositos esteriles absorbentes',
+  'apósitos no adherentes',
+  'apositos no adherentes',
+  'vendas de gasa de varios anchos',
+  'solución salina estéril',
+  'solucion salina esteril'
+];
+
+export function isLegacyBotiquinCatalog(materials?: BotiquinMaterialItem[]): boolean {
+  if (!materials || materials.length === 0) return false;
+  let hits = 0;
+  for (const m of materials) {
+    const n = (m.name || '').toLowerCase().trim();
+    if (!m.isCustom && LEGACY_BOTIQUIN_NAMES.includes(n)) hits++;
+  }
+  return hits >= 2;
+}
+
+export function migrateLegacyBotiquinRecord(rec: BotiquinRecord): BotiquinRecord {
+  if (!isLegacyBotiquinCatalog(rec.materials)) return rec;
+  const customExtras = (rec.materials || []).filter((m) => m.isCustom);
+  return {
+    ...rec,
+    dimensions:
+      rec.category === 'fijo' && (!rec.dimensions || rec.dimensions === '40 cm de alto × 30 cm de ancho')
+        ? DEFAULT_BOTIQUIN_FIJO_DIMENSIONS
+        : rec.dimensions,
+    materials: [...createInitialBotiquinMaterials(rec.category || 'fijo'), ...customExtras]
+  };
+}
+
 export function createEmptyBotiquinRecord(
   category: BotiquinCategory = 'fijo',
   ubicacion: string = '',
