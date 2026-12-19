@@ -10,6 +10,10 @@ import {
   translatePlaceToSpanishCategory
 } from './pipcBankTypes';
 import {
+  renderBotiquinHighlightedCroquis,
+  renderPlanLayerToDataUrl
+} from './bankPlanRenderer';
+import {
   BANAMEX_BORDER,
   BANAMEX_CARD_BG,
   BANAMEX_DARK_TEXT,
@@ -1179,10 +1183,14 @@ export async function renderRiesgosInternosP60(ctx: DynamicRenderCtx): Promise<P
     'Localización de puntos eléctricos, equipos críticos y zonas de riesgo en el interior de la sucursal.'
   );
 
-  const im = await embedImage(data.exportedLayerImages.riesgos_internos || data.planLevels[0]?.imageDataUrl);
+  const liveRiesgosUrl =
+    (await renderPlanLayerToDataUrl(data, 'riesgos_internos', 0)) ||
+    data.exportedLayerImages.riesgos_internos ||
+    data.planLevels[0]?.imageDataUrl;
+  const im = await embedImage(liveRiesgosUrl || undefined);
   if (im) {
-    drawFittedImageInBox(ref.page, im, 44, ref.y - 210, 524, 210);
-    ref.y -= 222;
+    drawFittedImageInBox(ref.page, im, 44, ref.y - 295, 524, 295);
+    ref.y -= 308;
   } else {
     drawParagraphs(outDoc, ref, fonts, ['Croquis de riesgos internos pendiente de exportación en el Editor de Planos.']);
   }
@@ -1470,17 +1478,41 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
   for (let i = 0; i < items.length; i++) {
     const b = items[i];
     const photoUrl = b.photoDataUrl || b.recoveredPhotoDataUrl;
-    if (photoUrl) {
-      if (ref.y - 165 < 65) {
+    const croquisUrl = await renderBotiquinHighlightedCroquis(data, i, b.sourceItemId);
+    if (photoUrl || croquisUrl) {
+      if (ref.y - 185 < 65) {
         const next = makeRef(outDoc, fonts, 'PREVENCIÓN | Botiquines', sucursalClean, ejercicioClean, v15HeaderEmbed);
         ref.pages.push(next.page);
         ref.page = next.page;
         ref.y = next.y;
       }
-      const im = await embedImage(photoUrl);
-      if (im) {
-        const label = `Fotografía — Botiquín ${b.category === 'portatil' ? 'Portátil' : 'Fijo'} #${String(i + 1).padStart(2, '0')}${b.ubicacion ? ` (${b.ubicacion})` : ''}`;
-        ref.page.drawText(cleanPdfText(label), {
+      const numLabel = String(i + 1).padStart(2, '0');
+      const catLabel = b.category === 'portatil' ? 'Portátil' : 'Fijo';
+      const locLabel = b.ubicacion ? ` (${b.ubicacion})` : '';
+      const photoIm = photoUrl ? await embedImage(photoUrl) : null;
+      const croqIm = croquisUrl ? await embedImage(croquisUrl) : null;
+
+      if (photoIm && croqIm) {
+        ref.page.drawText(cleanPdfText(`Fotografía — Botiquín ${catLabel} #${numLabel}${locLabel}`), {
+          x: 44,
+          y: ref.y - 10,
+          size: 8,
+          font: fonts.bold,
+          color: BANAMEX_TEAL
+        });
+        ref.page.drawText(cleanPdfText(`Ubicación en croquis — Botiquín #${numLabel} (círculo rojo)`), {
+          x: 248,
+          y: ref.y - 10,
+          size: 8,
+          font: fonts.bold,
+          color: BANAMEX_RED
+        });
+        ref.y -= 16;
+        drawFittedImageInBox(ref.page, photoIm, 44, ref.y - 155, 194, 155);
+        drawFittedImageInBox(ref.page, croqIm, 248, ref.y - 155, 320, 155);
+        ref.y -= 167;
+      } else if (photoIm) {
+        ref.page.drawText(cleanPdfText(`Fotografía — Botiquín ${catLabel} #${numLabel}${locLabel}`), {
           x: 44,
           y: ref.y - 10,
           size: 8.5,
@@ -1488,8 +1520,19 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
           color: BANAMEX_TEAL
         });
         ref.y -= 16;
-        drawFittedImageInBox(ref.page, im, 44, ref.y - 140, 220, 140);
+        drawFittedImageInBox(ref.page, photoIm, 44, ref.y - 140, 220, 140);
         ref.y -= 152;
+      } else if (croqIm) {
+        ref.page.drawText(cleanPdfText(`Ubicación en croquis — Botiquín ${catLabel} #${numLabel}${locLabel} (círculo rojo)`), {
+          x: 44,
+          y: ref.y - 10,
+          size: 8.5,
+          font: fonts.bold,
+          color: BANAMEX_RED
+        });
+        ref.y -= 16;
+        drawFittedImageInBox(ref.page, croqIm, 44, ref.y - 185, 524, 185);
+        ref.y -= 197;
       }
     }
 
@@ -2119,12 +2162,13 @@ export async function renderSalidasEvacuacionP74(ctx: DynamicRenderCtx): Promise
     'Localización resaltada en plano de las salidas de emergencia, zona a la que pertenecen y sus medidas.'
   );
 
-  const im = await embedImage(
+  const liveSalidasUrl =
+    (await renderPlanLayerToDataUrl(data, 'salidas_emergencia', 0)) ||
     data.exportedLayerImages.salidas_emergencia ||
-      data.exportedLayerImages.evacuacion ||
-      data.exportedLayerImages.salidas_exterior ||
-      data.planLevels[0]?.imageDataUrl
-  );
+    data.exportedLayerImages.evacuacion ||
+    data.exportedLayerImages.salidas_exterior ||
+    data.planLevels[0]?.imageDataUrl;
+  const im = await embedImage(liveSalidasUrl || undefined);
   if (im) {
     drawFittedImageInBox(ref.page, im, 44, ref.y - 305, 524, 305);
     ref.y -= 320;

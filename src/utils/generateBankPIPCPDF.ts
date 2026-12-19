@@ -21,6 +21,7 @@ import {
   stampBanamexFooterAndPageNum,
   wrapTextLines
 } from './bankPdfPrimitives';
+import { renderPlanLayerToDataUrl } from './bankPlanRenderer';
 import {
   DynamicRenderCtx,
   renderAccesibilidadP15,
@@ -367,6 +368,10 @@ export async function generateBankPIPCPDF(
       continue;
     }
     if (pNum === 66) {
+      const senalUrl =
+        (await renderPlanLayerToDataUrl(data, 'senalizacion', 0)) ||
+        data.exportedLayerImages.senalizacion ||
+        data.planLevels[0]?.imageDataUrl;
       pushDynamicPages(
         66,
         await renderCroquisLayerPage(
@@ -374,12 +379,16 @@ export async function generateBankPIPCPDF(
           'PREVENCIÓN | Señalización',
           'CROQUIS DE SEÑALÉTICA',
           'Ubicación en plano de la señalización informativa, preventiva, prohibitiva y de evacuación.',
-          data.exportedLayerImages.senalizacion || data.planLevels[0]?.imageDataUrl
+          senalUrl || undefined
         )
       );
       continue;
     }
     if (pNum === 71) {
+      const eqUrl =
+        (await renderPlanLayerToDataUrl(data, 'equipos_emergencia', 0)) ||
+        data.exportedLayerImages.equipos_emergencia ||
+        data.planLevels[0]?.imageDataUrl;
       pushDynamicPages(
         71,
         await renderCroquisLayerPage(
@@ -387,7 +396,7 @@ export async function generateBankPIPCPDF(
           'PREVENCIÓN | Equipos de emergencia',
           'CROQUIS DE EQUIPOS DE EMERGENCIA',
           'Localización en plano de extintores, detectores de humo, botiquines y equipos de respuesta.',
-          data.exportedLayerImages.equipos_emergencia || data.planLevels[0]?.imageDataUrl
+          eqUrl || undefined
         )
       );
       continue;
@@ -409,6 +418,10 @@ export async function generateBankPIPCPDF(
       continue;
     }
     if (pNum === 78) {
+      const prUrl =
+        (await renderPlanLayerToDataUrl(data, 'punto_reunion', 0)) ||
+        data.exportedLayerImages.punto_reunion ||
+        data.planLevels[0]?.imageDataUrl;
       pushDynamicPages(
         78,
         await renderCroquisLayerPage(
@@ -416,7 +429,7 @@ export async function generateBankPIPCPDF(
           'PREVENCIÓN | Punto de reunión',
           'CROQUIS Y CARACTERÍSTICAS DEL PUNTO DE REUNIÓN',
           'Ubicación del punto de reunión externo para concentración segura del personal y visitantes.',
-          data.exportedLayerImages.punto_reunion || data.planLevels[0]?.imageDataUrl,
+          prUrl || undefined,
           {
             headers: ['Ubicación', 'Dimensiones', 'Características'],
             rows: [
@@ -433,6 +446,10 @@ export async function generateBankPIPCPDF(
       continue;
     }
     if (pNum === 79) {
+      const detUrl =
+        (await renderPlanLayerToDataUrl(data, 'detectores_humo', 0)) ||
+        data.exportedLayerImages.detectores_humo ||
+        data.planLevels[0]?.imageDataUrl;
       const detRows =
         data.smokeDetectors.length > 0
           ? data.smokeDetectors.map((d, i) => [
@@ -449,7 +466,7 @@ export async function generateBankPIPCPDF(
           'PREVENCIÓN | Detectores de humo',
           'CROQUIS E INVENTARIO DE DETECTORES DE HUMO',
           'Distribución en plano y registro de detectores de humo instalados en la sucursal.',
-          data.exportedLayerImages.detectores_humo || data.planLevels[0]?.imageDataUrl,
+          detUrl || undefined,
           {
             headers: ['ID', 'Área / Ubicación', 'Tipo', 'Estado'],
             rows: detRows,

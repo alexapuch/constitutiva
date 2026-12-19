@@ -1426,13 +1426,19 @@ export function getEffectiveLayerElements(
           el.signalType === 'salida_emergencia')) ||
       (el.kind === 'arrow' && (!el.color || el.color === '#16a34a'))
     );
+  } else if (layer === 'salidas_emergencia') {
+    tryInherit(['salidas_exterior', 'senalizacion', 'evacuacion'], (el) =>
+      el.kind === 'highlight' ||
+      (el.kind === 'signal' && el.signalType === 'salida_emergencia') ||
+      (el.kind === 'arrow' && (!el.color || el.color === '#16a34a' || el.color === '#dc2626'))
+    );
   } else if (layer === 'equipos_emergencia') {
     tryInherit(['senalizacion', 'detectores_humo'], (el) =>
       el.kind === 'signal' &&
       (el.signalType === 'extintor' || el.signalType === 'botiquin' || el.signalType === 'detector_humo')
     );
   } else if (layer === 'riesgos_internos') {
-    tryInherit(['senalizacion'], (el) => el.kind === 'signal' && el.signalType === 'riesgo_electrico');
+    tryInherit(['senalizacion', 'equipos_emergencia'], (el) => el.kind === 'signal' && el.signalType === 'riesgo_electrico');
   } else if (layer === 'punto_reunion') {
     tryInherit(['senalizacion'], (el) => el.kind === 'signal' && el.signalType === 'punto_reunion');
   }
