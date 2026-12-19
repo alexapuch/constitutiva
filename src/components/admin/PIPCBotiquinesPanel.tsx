@@ -666,16 +666,24 @@ export default function PIPCBotiquinesPanel({
             <table className="w-full text-xs">
               <thead className="bg-slate-100 dark:bg-gray-800 text-[#132949] dark:text-gray-200 font-bold">
                 <tr>
-                  <th className="px-2 py-2 text-left min-w-[260px]">Material o insumo</th>
-                  <th className="px-2 py-2 text-center w-20">Cantidad</th>
+                  <th className="px-2 py-2 text-left min-w-[240px]">Material o insumo</th>
+                  <th className="px-2 py-2 text-center w-28">Cantidad</th>
                   <th className="px-2 py-2 text-center w-24">Unidad</th>
-                  <th className="px-2 py-2 text-center w-36">Estado</th>
+                  <th className="px-2 py-2 text-center w-44">Estado</th>
                   <th className="px-2 py-2 w-8"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-gray-800">
-                {selectedRecord.materials.map((mat) => (
-                  <tr key={mat.id} className="hover:bg-slate-50/70 dark:hover:bg-gray-800/40">
+                {selectedRecord.materials.map((mat) => {
+                  const isNA = mat.status === 'no_aplica' || String(mat.quantity).trim() === '0';
+                  const numQty = Math.max(0, Number(String(mat.quantity).replace(/[^\d.]/g, '')) || 0);
+                  return (
+                  <tr
+                    key={mat.id}
+                    className={`hover:bg-slate-50/70 dark:hover:bg-gray-800/40 transition-opacity ${
+                      isNA ? 'opacity-60 bg-slate-50/40 dark:bg-gray-900/30' : ''
+                    }`}
+                  >
                     <td className="px-2 py-1.5">
                       <input
                         type="text"
@@ -686,17 +694,44 @@ export default function PIPCBotiquinesPanel({
                         className="w-full px-1.5 py-1 rounded border border-transparent hover:border-slate-300 focus:border-blue-500 bg-transparent font-semibold"
                       />
                     </td>
-                    <td className="px-2 py-1.5">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={mat.quantity}
-                        onChange={(e) =>
-                          handleMaterialChange(selectedRecord.id, mat.id, { quantity: e.target.value })
-                        }
-                        placeholder="—"
-                        className="w-full px-1.5 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-center"
-                      />
+                    <td className="px-1.5 py-1.5">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = Math.max(0, numQty - 1);
+                            handleMaterialChange(selectedRecord.id, mat.id, {
+                              quantity: String(next)
+                            });
+                          }}
+                          className="w-6 h-6 rounded border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-slate-100 font-bold text-slate-700 dark:text-gray-200 leading-none touch-manipulation"
+                          title="Restar 1"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={mat.quantity}
+                          onChange={(e) =>
+                            handleMaterialChange(selectedRecord.id, mat.id, { quantity: e.target.value })
+                          }
+                          placeholder="0"
+                          className="w-10 px-1 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-center font-semibold"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleMaterialChange(selectedRecord.id, mat.id, {
+                              quantity: String(numQty + 1)
+                            })
+                          }
+                          className="w-6 h-6 rounded border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-slate-100 font-bold text-slate-700 dark:text-gray-200 leading-none touch-manipulation"
+                          title="Sumar 1"
+                        >
+                          +
+                        </button>
+                      </div>
                     </td>
                     <td className="px-2 py-1.5">
                       <input
@@ -709,21 +744,47 @@ export default function PIPCBotiquinesPanel({
                       />
                     </td>
                     <td className="px-2 py-1.5">
-                      <select
-                        value={mat.status}
-                        onChange={(e) =>
-                          handleMaterialChange(selectedRecord.id, mat.id, {
-                            status: e.target.value as BotiquinMaterialStatus
-                          })
-                        }
-                        className="w-full px-1.5 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-[11px] font-semibold"
-                      >
-                        {(Object.keys(BOTIQUIN_STATUS_LABELS) as BotiquinMaterialStatus[]).map((st) => (
-                          <option key={st} value={st}>
-                            {BOTIQUIN_STATUS_LABELS[st]}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="inline-flex items-center gap-1 w-full">
+                        <select
+                          value={mat.status}
+                          onChange={(e) =>
+                            handleMaterialChange(selectedRecord.id, mat.id, {
+                              status: e.target.value as BotiquinMaterialStatus
+                            })
+                          }
+                          className="flex-1 min-w-0 px-1.5 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-[11px] font-semibold"
+                        >
+                          {(Object.keys(BOTIQUIN_STATUS_LABELS) as BotiquinMaterialStatus[]).map((st) => (
+                            <option key={st} value={st}>
+                              {BOTIQUIN_STATUS_LABELS[st]}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isNA) {
+                              handleMaterialChange(selectedRecord.id, mat.id, {
+                                status: 'disponible',
+                                quantity: numQty > 0 ? String(numQty) : '1'
+                              });
+                            } else {
+                              handleMaterialChange(selectedRecord.id, mat.id, {
+                                status: 'no_aplica',
+                                quantity: '0'
+                              });
+                            }
+                          }}
+                          className={`shrink-0 px-1.5 py-1 rounded border text-[10px] font-extrabold touch-manipulation ${
+                            isNA
+                              ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                              : 'border-slate-300 bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-300'
+                          }`}
+                          title={isNA ? 'Volver a activar como Disponible' : 'Marcar como No aplica (0)'}
+                        >
+                          {isNA ? 'Activar' : 'N/A'}
+                        </button>
+                      </div>
                     </td>
                     <td className="px-2 py-1.5 text-center">
                       <button
@@ -740,7 +801,8 @@ export default function PIPCBotiquinesPanel({
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
