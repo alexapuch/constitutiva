@@ -233,26 +233,67 @@ export async function generateBankPIPCPDF(
         try {
           const b64 = item.dataUrl.split(',')[1];
           const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-          const extPdf = await PDFDocument.load(bytes);
-          const totalExt = extPdf.getPageCount();
-          for (let epIdx = 0; epIdx < totalExt; epIdx++) {
-            const srcEp = extPdf.getPage(epIdx);
-            const emb = await outDoc.embedPage(srcEp);
-            const pg = createBanamexPage(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
-            const boxX = 36;
-            const boxY = 54;
-            const boxW = 540;
-            const boxH = 660;
-            const scale = Math.min(boxW / emb.width, boxH / emb.height);
-            const dw = emb.width * scale;
-            const dh = emb.height * scale;
-            pg.drawPage(emb, {
-              x: boxX + (boxW - dw) / 2,
-              y: boxY + (boxH - dh) / 2,
-              width: dw,
-              height: dh
-            });
-            finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
+          // Si el PDF adjunto es pesado (> 1.5 MB), rasterizar cada página a JPEG comprimido (140 dpi aprox) para evitar PDFs finales de 80-100 MB
+          if (bytes.byteLength > 1_500_000) {
+            const pdfjsLib = await import('pdfjs-dist');
+            const srcDoc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+            const totalPages = srcDoc.numPages;
+            for (let epIdx = 1; epIdx <= totalPages; epIdx++) {
+              const p = await srcDoc.getPage(epIdx);
+              const vp = p.getViewport({ scale: 1.4 });
+              const c = document.createElement('canvas');
+              c.width = vp.width;
+              c.height = vp.height;
+              const cCtx = c.getContext('2d');
+              if (cCtx) {
+                cCtx.fillStyle = '#ffffff';
+                cCtx.fillRect(0, 0, c.width, c.height);
+                await p.render({ canvasContext: cCtx, canvas: c, viewport: vp }).promise;
+                const jpgUrl = c.toDataURL('image/jpeg', 0.66);
+                c.width = 0;
+                c.height = 0;
+                const jpgIm = await embedImageAuto(outDoc, jpgUrl);
+                if (jpgIm) {
+                  const pg = createBanamexPage(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
+                  const boxX = 36;
+                  const boxY = 54;
+                  const boxW = 540;
+                  const boxH = 660;
+                  const scale = Math.min(boxW / jpgIm.width, boxH / jpgIm.height);
+                  const dw = jpgIm.width * scale;
+                  const dh = jpgIm.height * scale;
+                  pg.drawImage(jpgIm, {
+                    x: boxX + (boxW - dw) / 2,
+                    y: boxY + (boxH - dh) / 2,
+                    width: dw,
+                    height: dh
+                  });
+                  finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
+                }
+              }
+            }
+          } else {
+            const extPdf = await PDFDocument.load(bytes);
+            const totalExt = extPdf.getPageCount();
+            for (let epIdx = 0; epIdx < totalExt; epIdx++) {
+              const srcEp = extPdf.getPage(epIdx);
+              const emb = await outDoc.embedPage(srcEp);
+              const pg = createBanamexPage(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
+              const boxX = 36;
+              const boxY = 54;
+              const boxW = 540;
+              const boxH = 660;
+              const scale = Math.min(boxW / emb.width, boxH / emb.height);
+              const dw = emb.width * scale;
+              const dh = emb.height * scale;
+              pg.drawPage(emb, {
+                x: boxX + (boxW - dw) / 2,
+                y: boxY + (boxH - dh) / 2,
+                width: dw,
+                height: dh
+              });
+              finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
+            }
           }
         } catch {
           // ignore malformed pdf
@@ -492,20 +533,25 @@ export async function generateBankPIPCPDF(
     if (pNum === 38) {
       v15ToFinalPage.set(38, finalPagesMeta.length + 1);
       if (data.pastedEvidenceP38.length > 0) {
-        for (let i = 0; i < data.pastedEvidenceP38.length; i += 2) {
+        // 1 evidencia por página a tamaño amplio para que se aprecie con claridad
+        for (let i = 0; i < data.pastedEvidenceP38.length; i += 1) {
           const pg = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Evidencia fotográfica', sucursalClean, ejercicioClean, v15HeaderEmbed);
           finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
-          const im1 = await embedImageAuto(outDoc, data.pastedEvidenceP38[i].dataUrl);
-          if (im1) {
-            const sc1 = Math.min(540 / im1.width, 315 / im1.height);
-            pg.drawImage(im1, { x: 36 + (540 - im1.width * sc1) / 2, y: 390, width: im1.width * sc1, height: im1.height * sc1 });
-          }
-          if (data.pastedEvidenceP38[i + 1]) {
-            const im2 = await embedImageAuto(outDoc, data.pastedEvidenceP38[i + 1].dataUrl);
-            if (im2) {
-              const sc2 = Math.min(540 / im2.width, 315 / im2.height);
-              pg.drawImage(im2, { x: 36 + (540 - im2.width * sc2) / 2, y: 58, width: im2.width * sc2, height: im2.height * sc2 });
-            }
+          const im = await embedImageAuto(outDoc, data.pastedEvidenceP38[i].dataUrl);
+          if (im) {
+            const boxX = 34;
+            const boxY = 58;
+            const boxW = 544;
+            const boxH = 650;
+            const sc = Math.min(boxW / im.width, boxH / im.height);
+            const dw = im.width * sc;
+            const dh = im.height * sc;
+            pg.drawImage(im, {
+              x: boxX + (boxW - dw) / 2,
+              y: boxY + (boxH - dh) / 2,
+              width: dw,
+              height: dh
+            });
           }
         }
       }
@@ -608,7 +654,7 @@ export async function generateBankPIPCPDF(
   }
 
   report('Generando archivo PDF final...', 96);
-  const outBytes = await outDoc.save();
+  const outBytes = await outDoc.save({ useObjectStreams: true });
   const blob = new Blob([outBytes as unknown as BlobPart], { type: 'application/pdf' });
   const fileName = generatePdfName(
     `PIPC BANAMEX ${sucursalClean} SIRH ${sirhClean}`,

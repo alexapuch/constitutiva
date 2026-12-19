@@ -1,5 +1,6 @@
 import { PDFDocument, PDFPage, PDFImage, PDFEmbeddedPage, rgb } from 'pdf-lib';
 import {
+  BANK_PROFILES,
   BankPIPCData,
   DEFAULT_BANK_EXIT_DOORS,
   DEFAULT_BANK_INTERNAL_RISKS,
@@ -687,23 +688,122 @@ export async function renderZonasPrincipalesP17(ctx: DynamicRenderCtx): Promise<
     'Plano arquitectónico con la distribución de áreas operativas, atención al público y tableros.'
   );
 
-  const zImg = await embedImage(data.exportedLayerImages.zonas_principales);
+  const liveZonasUrl =
+    (await renderPlanLayerToDataUrl(data, 'zonas_principales', 0)) ||
+    data.exportedLayerImages.zonas_principales ||
+    data.planLevels[0]?.imageDataUrl;
+  const zImg = await embedImage(liveZonasUrl || undefined);
+  const boxX = 44;
+  const boxW = 524;
+  const croquisH = 380;
   if (zImg) {
-    drawFittedImageInBox(ref.page, zImg, 44, ref.y - 360, 524, 360);
-    ref.y -= 378;
+    drawFittedImageInBox(ref.page, zImg, boxX, ref.y - croquisH, boxW, croquisH);
+    ref.y -= croquisH + 10;
   } else {
     drawParagraphs(outDoc, ref, fonts, ['Croquis de zonas principales pendiente de exportación en el Editor de Planos.']);
   }
 
-  drawCorporateTable(
-    outDoc,
-    ref,
-    fonts,
-    ['Establecimiento', 'Domicilio'],
-    [[commercialName, domicilioFull]],
-    [220, 304],
-    { boldCol0: true, fontSize: 8.8 }
+  // Lista numerada de simbología tomada de las etiquetas colocadas en el plano (o las predeterminadas del banco)
+  const placedLabels = Array.from(
+    new Set(
+      (data.planElements || [])
+        .filter((el) => el.layer === 'zonas_principales' && el.kind === 'label' && el.label?.trim())
+        .map((el) => el.label!.trim().toUpperCase())
+    )
   );
+  const symList =
+    placedLabels.length > 0
+      ? placedLabels
+      : BANK_PROFILES[data.bankId]?.zoneLabels || [
+          'CAJEROS AUTOMÁTICOS',
+          'EJECUTIVOS',
+          'SALA DE ESPERA',
+          'CAJEROS',
+          'PAPELERÍA',
+          'ZONA COMUNICACIÓN',
+          'BAÑOS',
+          'COMEDOR',
+          'TABLEROS ELÉCTRICOS'
+        ];
+
+  const halfW = boxW / 2; // 262
+  const symLineH = 12.5;
+  const rightContentH = 26 + symList.length * symLineH + 10;
+  const tableH = Math.max(125, rightContentH);
+
+  // Recuadros con bordes definidos (Izquierda: identificación + dirección / Derecha: SIMBOLOGÍA numerada)
+  ref.page.drawRectangle({
+    x: boxX,
+    y: ref.y - tableH,
+    width: halfW,
+    height: tableH,
+    color: rgb(1, 1, 1),
+    borderColor: BANAMEX_DARK_TEXT,
+    borderWidth: 0.8
+  });
+  ref.page.drawRectangle({
+    x: boxX + halfW,
+    y: ref.y - tableH,
+    width: halfW,
+    height: tableH,
+    color: rgb(1, 1, 1),
+    borderColor: BANAMEX_DARK_TEXT,
+    borderWidth: 0.8
+  });
+
+  // Columna izquierda: centrado
+  const leftLines: { text: string; bold: boolean }[] = [];
+  for (const ln of wrapTextLines(cleanPdfText(commercialName), fonts.bold, 8.2, halfW - 24)) {
+    leftLines.push({ text: ln, bold: true });
+  }
+  for (const ln of wrapTextLines(cleanPdfText(data.razonSocial.toUpperCase()), fonts.bold, 8.0, halfW - 24)) {
+    leftLines.push({ text: ln, bold: true });
+  }
+  leftLines.push({ text: '', bold: false });
+  for (const ln of wrapTextLines(cleanPdfText(`DIRECCIÓN: ${domicilioFull.toUpperCase()}`), fonts.bold, 8.0, halfW - 24)) {
+    leftLines.push({ text: ln, bold: true });
+  }
+  const leftLineH = 11.2;
+  let ly = ref.y - (tableH - leftLines.length * leftLineH) / 2 - 8;
+  for (const item of leftLines) {
+    if (item.text) {
+      const f = item.bold ? fonts.bold : fonts.regular;
+      const tw = f.widthOfTextAtSize(item.text, 8.0);
+      ref.page.drawText(item.text, {
+        x: boxX + (halfW - tw) / 2,
+        y: ly,
+        size: 8.0,
+        font: f,
+        color: BANAMEX_DARK_TEXT
+      });
+    }
+    ly -= leftLineH;
+  }
+
+  // Columna derecha: SIMBOLOGÍA numerada
+  const symTitle = 'SIMBOLOGÍA';
+  const stw = fonts.bold.widthOfTextAtSize(symTitle, 9.5);
+  ref.page.drawText(symTitle, {
+    x: boxX + halfW + (halfW - stw) / 2,
+    y: ref.y - 18,
+    size: 9.5,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  let sy = ref.y - 34;
+  symList.forEach((lbl, idx) => {
+    const lineTxt = cleanPdfText(`${idx + 1}.  ${lbl}`).slice(0, 42);
+    ref.page.drawText(lineTxt, {
+      x: boxX + halfW + 18,
+      y: sy,
+      size: 8.2,
+      font: fonts.regular,
+      color: BANAMEX_DARK_TEXT
+    });
+    sy -= symLineH;
+  });
+
+  ref.y -= tableH + 10;
   return ref.pages;
 }
 

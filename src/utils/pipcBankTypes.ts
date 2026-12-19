@@ -1781,6 +1781,7 @@ export function computeBankCapacities(params: {
   poblacionFija: string | number;
   m2PerPerson?: number;
   habitualFactor?: number;
+  usableAreaFactor?: number;
 }): {
   capacidadMaxima: string;
   capacidadHabitual: string;
@@ -1789,11 +1790,17 @@ export function computeBankCapacities(params: {
 } {
   const m2 = Math.max(0, parseFloat(String(params.superficieConstruida || '0').replace(/,/g, '')) || 0);
   const factorM2 = params.m2PerPerson && params.m2PerPerson > 0 ? params.m2PerPerson : 9.3;
+  // En una sucursal bancaria ~60% es área útil ocupable (se descuenta bóveda, esclusas, muros, cuarto eléctrico/site, bodegas, etc.)
+  const factorUsable =
+    params.usableAreaFactor && params.usableAreaFactor > 0 && params.usableAreaFactor <= 1
+      ? params.usableAreaFactor
+      : 0.6;
   const factorHab =
     params.habitualFactor && params.habitualFactor > 0 && params.habitualFactor <= 1
       ? params.habitualFactor
       : 0.7;
-  const maxCap = m2 > 0 ? Math.max(0, Math.ceil(m2 / factorM2)) : 0;
+  const usableM2 = m2 * factorUsable;
+  const maxCap = m2 > 0 ? Math.max(0, Math.ceil(usableM2 / factorM2)) : 0;
   const habCap = Math.max(0, Math.floor(maxCap * factorHab));
   const fixed = Math.max(0, parseInt(String(params.poblacionFija || '0'), 10) || 0);
   const floating = Math.max(0, habCap - fixed);
