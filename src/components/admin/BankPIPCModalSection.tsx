@@ -1291,6 +1291,15 @@ export default function BankPIPCModalSection({
                 </div>
                 );
               })}
+              <div className="pt-2">
+                <BankImagePasteGrid
+                  title="Fotografías de extintores (Pág. 72–73)"
+                  subtitle="Pega (Ctrl+V) o sube las fotografías de los extintores. Se acomodan automáticamente en tabla de 2 columnas en el PDF."
+                  images={data.extinguisherPhotos || []}
+                  onChange={(extinguisherPhotos) => patch({ extinguisherPhotos })}
+                  onCompressFile={onCompressFile}
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200">

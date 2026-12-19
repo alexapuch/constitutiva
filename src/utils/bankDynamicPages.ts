@@ -1300,6 +1300,106 @@ export async function renderSenalizacionP65(ctx: DynamicRenderCtx): Promise<PDFP
   return ref.pages;
 }
 
+/** Tabla corporativa de 2 columnas para evidencia fotográfica (extintores, detectores de humo, etc.) */
+async function drawTwoColumnPhotoEvidenceTable(
+  outDoc: PDFDocument,
+  ref: PageTrackRef,
+  fonts: BankFonts,
+  sectionLabel: string,
+  sucursalClean: string,
+  ejercicioClean: string,
+  v15HeaderEmbed: PDFEmbeddedPage | undefined,
+  headerTitle: string,
+  images: PastedEvidenceImage[],
+  embedImage: (dataUrl?: string) => Promise<PDFImage | null>
+) {
+  const valid = (images || []).filter((p) => Boolean(p.dataUrl));
+  if (valid.length === 0) return;
+
+  const tableX = 44;
+  const tableW = 524;
+  const colW = tableW / 2; // 262 pt
+  const headerH = 22;
+  const cellH = 190;
+  const pad = 8;
+
+  const drawHeader = () => {
+    ref.page.drawRectangle({
+      x: tableX,
+      y: ref.y - headerH,
+      width: tableW,
+      height: headerH,
+      color: BANAMEX_TEAL,
+      borderColor: BANAMEX_DARK_TEXT,
+      borderWidth: 0.7
+    });
+    const txt = cleanPdfText(headerTitle.toUpperCase());
+    const tw = fonts.bold.widthOfTextAtSize(txt, 9.5);
+    ref.page.drawText(txt, {
+      x: tableX + (tableW - tw) / 2,
+      y: ref.y - 14.5,
+      size: 9.5,
+      font: fonts.bold,
+      color: rgb(1, 1, 1)
+    });
+    ref.y -= headerH;
+  };
+
+  if (ref.y - (headerH + cellH) < 65) {
+    const next = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
+    ref.pages.push(next.page);
+    ref.page = next.page;
+    ref.y = next.y;
+  } else {
+    ref.y -= 10;
+  }
+
+  drawHeader();
+
+  for (let i = 0; i < valid.length; i += 2) {
+    if (ref.y - cellH < 65) {
+      const next = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
+      ref.pages.push(next.page);
+      ref.page = next.page;
+      ref.y = next.y;
+      drawHeader();
+    }
+
+    for (let j = 0; j < 2; j++) {
+      const cx = tableX + j * colW;
+      ref.page.drawRectangle({
+        x: cx,
+        y: ref.y - cellH,
+        width: colW,
+        height: cellH,
+        color: rgb(1, 1, 1),
+        borderColor: BANAMEX_DARK_TEXT,
+        borderWidth: 0.7
+      });
+
+      const item = valid[i + j];
+      if (!item) continue;
+      const pic = await embedImage(item.dataUrl);
+      if (pic) {
+        const innerW = colW - pad * 2;
+        const innerH = cellH - pad * 2;
+        const sc = Math.min(innerW / pic.width, innerH / pic.height);
+        const dw = pic.width * sc;
+        const dh = pic.height * sc;
+        ref.page.drawImage(pic, {
+          x: cx + (colW - dw) / 2,
+          y: ref.y - cellH + (cellH - dh) / 2,
+          width: dw,
+          height: dh
+        });
+      }
+    }
+
+    ref.y -= cellH;
+  }
+  ref.y -= 10;
+}
+
 /** Croquis genérico de capa (P66, P71, P74, P78, P79) */
 export async function renderCroquisLayerPage(
   ctx: DynamicRenderCtx,
@@ -1330,45 +1430,26 @@ export async function renderCroquisLayerPage(
   }
 
   if (extraPhotos && extraPhotos.images && extraPhotos.images.length > 0) {
-    if (ref.y - 210 < 65) {
-      const next = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
-      ref.pages.push(next.page);
-      ref.page = next.page;
-      ref.y = next.y;
-    } else {
-      ref.y -= 8;
-    }
-    ref.y = drawSectionHeading(ref.page, fonts, extraPhotos.heading, ref.y, extraPhotos.subtitle);
-
-    const imgs = extraPhotos.images.filter((p) => Boolean(p.dataUrl));
-    const colW = imgs.length === 1 ? 524 : 254;
-    const imgH = imgs.length === 1 ? 240 : 175;
-    const gap = 16;
-
-    for (let i = 0; i < imgs.length; i += imgs.length === 1 ? 1 : 2) {
-      if (ref.y - imgH - 24 < 65) {
-        const next = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
-        ref.pages.push(next.page);
-        ref.page = next.page;
-        ref.y = next.y;
-      }
-      const pair = imgs.length === 1 ? [imgs[i]] : imgs.slice(i, i + 2);
-      for (let j = 0; j < pair.length; j++) {
-        const pic = await embedImage(pair[j].dataUrl);
-        if (pic) {
-          drawFittedImageInBox(ref.page, pic, 44 + j * (colW + gap), ref.y - imgH, colW, imgH);
-        }
-      }
-      ref.y -= imgH + 14;
-    }
+    await drawTwoColumnPhotoEvidenceTable(
+      outDoc,
+      ref,
+      fonts,
+      sectionLabel,
+      sucursalClean,
+      ejercicioClean,
+      v15HeaderEmbed,
+      extraPhotos.heading || 'EVIDENCIA FOTOGRÁFICA',
+      extraPhotos.images,
+      embedImage
+    );
   }
 
   return ref.pages;
 }
 
 /** Págs. 72–73 — Inventario y Fichas Técnicas de Extintores */
-export function renderExtintoresP72(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+export async function renderExtintoresP72(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Extintores', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
@@ -1430,6 +1511,21 @@ export function renderExtintoresP72(ctx: DynamicRenderCtx): PDFPage[] {
     }
   );
   ref.y -= 34;
+
+  if (data.extinguisherPhotos && data.extinguisherPhotos.length > 0) {
+    await drawTwoColumnPhotoEvidenceTable(
+      outDoc,
+      ref,
+      fonts,
+      'PREVENCIÓN | Extintores',
+      sucursalClean,
+      ejercicioClean,
+      v15HeaderEmbed,
+      'EVIDENCIA FOTOGRÁFICA DE EXTINTORES',
+      data.extinguisherPhotos,
+      embedImage
+    );
+  }
 
   return ref.pages;
 }

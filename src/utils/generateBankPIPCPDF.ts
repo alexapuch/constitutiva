@@ -402,7 +402,7 @@ export async function generateBankPIPCPDF(
       continue;
     }
     if (pNum === 72) {
-      pushDynamicPages(72, renderExtintoresP72(ctx));
+      pushDynamicPages(72, await renderExtintoresP72(ctx));
       continue;
     }
     if (pNum === 74) {
