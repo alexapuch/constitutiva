@@ -1449,7 +1449,10 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
     fonts,
     ['No.', 'Categoría', 'Ubicación', 'Medidas (alto × ancho)', 'Fecha revisión', 'Insumos'],
     items.map((b, i) => {
-      const avail = (b.materials || []).filter((m) => m.status === 'disponible').length;
+      const applicable = (b.materials || []).filter(
+        (m) => m.status !== 'no_aplica' && String(m.quantity).trim() !== '0'
+      );
+      const avail = applicable.filter((m) => m.status === 'disponible').length;
       const dims = b.dimensions || (b.category === 'portatil' ? 'Por definir' : '40 cm de alto × 30 cm de ancho');
       return [
         String(i + 1).padStart(2, '0'),
@@ -1457,7 +1460,7 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
         b.ubicacion || '—',
         dims,
         b.reviewDate || '—',
-        `${avail} / ${(b.materials || []).length}`
+        `${avail} / ${applicable.length}`
       ];
     }),
     [32, 62, 134, 138, 78, 80],
@@ -1490,7 +1493,9 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
       }
     }
 
-    const mats = (b.materials || []).filter((m) => m.status !== 'no_aplica');
+    const mats = (b.materials || []).filter(
+      (m) => m.status !== 'no_aplica' && String(m.quantity).trim() !== '0'
+    );
     if (mats.length === 0) continue;
     ref.y = drawSectionHeading(
       ref.page,

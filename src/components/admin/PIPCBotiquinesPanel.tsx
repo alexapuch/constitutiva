@@ -99,9 +99,13 @@ export default function PIPCBotiquinesPanel({
     const nextMats = target.materials.map((m) => {
       if (m.id !== matId) return m;
       const merged = { ...m, ...patch };
-      // Si se escribe una cantidad -> Disponible automáticamente; si queda vacío -> No aplica
-      if (patch.quantity !== undefined) {
-        merged.status = patch.quantity.trim() === '' ? 'no_aplica' : 'disponible';
+      // Si se cambia el estado a "No aplica" -> cantidad en 0 automáticamente
+      if (patch.status === 'no_aplica') {
+        merged.quantity = '0';
+      } else if (patch.quantity !== undefined) {
+        // Si se escribe una cantidad positiva -> Disponible; si queda vacío o 0 -> No aplica
+        const q = patch.quantity.trim();
+        merged.status = q === '' || q === '0' ? 'no_aplica' : 'disponible';
       }
       return merged;
     });
