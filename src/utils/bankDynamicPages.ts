@@ -1285,7 +1285,7 @@ export async function renderSenalizacionP65(ctx: DynamicRenderCtx): Promise<PDFP
     ref.y = drawSectionHeading(ref.page, fonts, 'INSTRUCTIVOS DE EMERGENCIA', ref.y);
     for (const inst of data.instructivosImages) {
       if (ref.y < 230) {
-        const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Instructivos', sucursalClean, ejercicioClean);
+        const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Instructivos', sucursalClean, ejercicioClean, v15HeaderEmbed);
         ref.pages.push(p2);
         ref.page = p2;
         ref.y = 702;
@@ -1296,6 +1296,9 @@ export async function renderSenalizacionP65(ctx: DynamicRenderCtx): Promise<PDFP
         ref.y -= 224;
       }
     }
+    drawParagraphs(outDoc, ref, fonts, [
+      'Descripción y finalidad: Los instructivos de emergencia tienen como objetivo brindar al personal, clientes y visitantes orientación visual clara y accesible sobre las acciones básicas de prevención y respuesta ante situaciones de riesgo (como incendio, sismo, huracán o evacuación). Permiten identificar oportunamente los procedimientos de actuación, rutas de salida, ubicación de equipos contra incendio y puntos de reunión, contribuyendo a salvaguardar la integridad física de todas las personas dentro de la sucursal.'
+    ]);
   }
   return ref.pages;
 }
