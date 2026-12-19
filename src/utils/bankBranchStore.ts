@@ -59,6 +59,10 @@ export function stripHeavyDocBinaries(
   if (data.sateliteMapDataUrl) branchFiles.set('satelite_map', data.sateliteMapDataUrl);
   if (data.accessibilitySateliteExportUrl) branchFiles.set('acc_satelite', data.accessibilitySateliteExportUrl);
   if (data.croquis200mDataUrl) branchFiles.set('croquis_200m', data.croquis200mDataUrl);
+  for (const b of data.botiquines?.items || []) {
+    if (b.photoDataUrl) branchFiles.set(`bot_${b.id}`, b.photoDataUrl);
+    if (b.recoveredPhotoDataUrl) branchFiles.set(`botrec_${b.id}`, b.recoveredPhotoDataUrl);
+  }
 
   let candidate: BankPIPCData = {
     ...data,
@@ -86,7 +90,17 @@ export function stripHeavyDocBinaries(
     idEquipmentPhotos: stripImgs(candidate.idEquipmentPhotos || []),
     exitPhotos: stripImgs(candidate.exitPhotos || []),
     smokeDetectorPhotos: stripImgs(candidate.smokeDetectorPhotos || []),
-    extinguisherPhotos: stripImgs(candidate.extinguisherPhotos || [])
+    extinguisherPhotos: stripImgs(candidate.extinguisherPhotos || []),
+    botiquines: candidate.botiquines
+      ? {
+          ...candidate.botiquines,
+          items: (candidate.botiquines.items || []).map((b) => ({
+            ...b,
+            photoDataUrl: undefined,
+            recoveredPhotoDataUrl: undefined
+          }))
+        }
+      : candidate.botiquines
   };
   if (JSON.stringify(candidate).length <= maxBytes) return candidate;
 
@@ -131,6 +145,16 @@ export function hydrateSessionDocBinaries(branchId: string, data: BankPIPCData):
       ...lvl,
       imageDataUrl: lvl.imageDataUrl || branchFiles.get(`plan_${lvl.id}`) || ''
     })),
+    botiquines: data.botiquines
+      ? {
+          ...data.botiquines,
+          items: (data.botiquines.items || []).map((b) => ({
+            ...b,
+            photoDataUrl: b.photoDataUrl || branchFiles.get(`bot_${b.id}`),
+            recoveredPhotoDataUrl: b.recoveredPhotoDataUrl || branchFiles.get(`botrec_${b.id}`)
+          }))
+        }
+      : data.botiquines,
     pastedEvidenceP38: rehydrateArr(data.pastedEvidenceP38 || []),
     generalEvidenceImages: rehydrateArr(data.generalEvidenceImages || []),
     instructivosImages: rehydrateArr(data.instructivosImages || []),

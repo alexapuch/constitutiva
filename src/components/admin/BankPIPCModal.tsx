@@ -57,7 +57,7 @@ async function compressImageFile(file: File): Promise<string> {
   if (typeof createImageBitmap === 'function') {
     try {
       const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-      const maxDim = 2048;
+      const maxDim = 1280;
       let outW = bitmap.width;
       let outH = bitmap.height;
       if (outW > maxDim || outH > maxDim) {
@@ -77,7 +77,7 @@ async function compressImageFile(file: File): Promise<string> {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, outW, outH);
         ctx.drawImage(bitmap, 0, 0, outW, outH);
-        const compressed = canvas.toDataURL('image/jpeg', 0.86);
+        const compressed = canvas.toDataURL('image/jpeg', 0.74);
         canvas.width = 0;
         canvas.height = 0;
         bitmap.close();
