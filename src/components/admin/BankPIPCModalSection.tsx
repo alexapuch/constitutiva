@@ -1256,6 +1256,59 @@ export default function BankPIPCModalSection({
                     className="w-full px-2.5 py-1.5 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs"
                   />
                 </div>
+                {data.extinguishers.length > 0 && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-gray-300 mb-1">
+                      Aplicar misma fecha de recarga a todos
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        id="bank-ext-batch-date"
+                        type="date"
+                        defaultValue={
+                          data.extinguishers.find((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.rechargeDate || ''))?.rechargeDate || ''
+                        }
+                        className="flex-1 min-w-0 px-2.5 py-1.5 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const input = document.getElementById('bank-ext-batch-date') as HTMLInputElement | null;
+                          const val = (input?.value || '').trim();
+                          const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(val);
+                          if (!m) {
+                            Swal.fire({
+                              icon: 'info',
+                              title: 'Selecciona una fecha',
+                              text: 'Elige primero la fecha de última recarga para aplicarla a todos los extintores.',
+                              timer: 2200,
+                              showConfirmButton: false
+                            });
+                            return;
+                          }
+                          const next = `${Number(m[1]) + 1}-${m[2]}-${m[3]}`;
+                          patch({
+                            extinguishers: data.extinguishers.map((x) => ({
+                              ...x,
+                              rechargeDate: val,
+                              hydrostaticDate: next
+                            }))
+                          });
+                          Swal.fire({
+                            icon: 'success',
+                            title: 'Fecha aplicada',
+                            text: `Se actualizó la recarga de ${data.extinguishers.length} extintor(es) (próx. recarga: ${next.split('-').reverse().join('/')}).`,
+                            timer: 1800,
+                            showConfirmButton: false
+                          });
+                        }}
+                        className="shrink-0 px-2.5 py-1.5 rounded bg-[#004650] hover:bg-[#00353d] text-white text-[11px] font-bold touch-manipulation"
+                      >
+                        Aplicar a todos
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
               {data.extinguishers.map((ext) => {
                 const nextYear = (() => {
