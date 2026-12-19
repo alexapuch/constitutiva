@@ -220,12 +220,53 @@ export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
   );
 
   const activeAreas = data.areas.filter((a) => a.active);
+  const canonicalAreaText: Record<string, { name: string; description: string }> = {
+    atencion_cliente: {
+      name: 'Área de atención al cliente',
+      description: 'Generalmente incluye mostradores, salas de espera, y cajeros automáticos.'
+    },
+    oficinas: {
+      name: 'Oficinas administrativas',
+      description: 'Espacios donde se realizan tareas administrativas, incluyendo despachos de gerentes y personal.'
+    },
+    cajeros_atm: {
+      name: 'Cajeros automáticos',
+      description: 'Área destinada para los cajeros automáticos de autoservicio.'
+    },
+    sala_juntas: {
+      name: 'Sala de juntas o reuniones',
+      description: 'Lugar donde se llevan a cabo reuniones internas.'
+    },
+    seguridad_com: {
+      name: 'Área de seguridad/comunicaciones',
+      description: 'Espacio reservado para el control, monitoreo de seguridad y comunicaciones.'
+    },
+    banos: {
+      name: 'Baños',
+      description: 'Áreas de servicios sanitarios para empleados.'
+    },
+    almacen: {
+      name: 'Almacén',
+      description: 'Pequeña área para guardar suministros o documentos.'
+    },
+    boveda: {
+      name: 'Bóveda',
+      description: 'Área de alta seguridad destinada al resguardo de efectivo, documentos valiosos y otros bienes importantes.'
+    },
+    tableros: {
+      name: 'Área de tableros eléctricos',
+      description: 'Espacio donde se encuentran los tableros de distribución eléctrica, esenciales para el control y funcionamiento de la energía en el establecimiento.'
+    }
+  };
   drawCorporateTable(
     outDoc,
     ref,
     fonts,
     ['Área operativa', 'Descripción'],
-    activeAreas.map((a) => [a.name, a.description]),
+    activeAreas.map((a) => {
+      const c = canonicalAreaText[a.id];
+      return [c ? c.name : a.name, c ? c.description : a.description];
+    }),
     [175, 349],
     { boldCol0: true, fontSize: 7.7 }
   );

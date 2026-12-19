@@ -65,7 +65,7 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
       {
         id: 'atencion_cliente',
         name: 'Área de atención al cliente',
-        description: 'Generalmente incluye mostradores, salas de espera y cajeros automáticos.',
+        description: 'Generalmente incluye mostradores, salas de espera, y cajeros automáticos.',
         active: true
       },
       {
@@ -78,7 +78,7 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
       {
         id: 'cajeros_atm',
         name: 'Cajeros automáticos',
-        description: 'Área destinada a los cajeros automáticos de autoservicio.',
+        description: 'Área destinada para los cajeros automáticos de autoservicio.',
         active: true
       },
       {
@@ -89,7 +89,7 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
       },
       {
         id: 'seguridad_com',
-        name: 'Área de seguridad / comunicaciones',
+        name: 'Área de seguridad/comunicaciones',
         description:
           'Espacio reservado para el control, monitoreo de seguridad y comunicaciones.',
         active: true
@@ -103,7 +103,7 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
       {
         id: 'almacen',
         name: 'Almacén',
-        description: 'Área para guardar suministros o documentos.',
+        description: 'Pequeña área para guardar suministros o documentos.',
         active: true
       },
       {
