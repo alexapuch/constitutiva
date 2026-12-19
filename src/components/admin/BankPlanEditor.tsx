@@ -523,7 +523,9 @@ export default function BankPlanEditor({
       {/* Selector de capas */}
       <div className="flex flex-nowrap overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible gap-1.5">
         {PLAN_LAYERS.map((layer) => {
-          const count = getEffectiveLayerElements(data.planElements, layer.id, activeLevelIdx).length;
+          const layerEls = getEffectiveLayerElements(data.planElements, layer.id, activeLevelIdx);
+          const count = layerEls.length;
+          const missingAreaCount = layerEls.filter((el) => el.kind === 'signal' && !el.area?.trim()).length;
           return (
             <button
               key={layer.id}
@@ -544,6 +546,14 @@ export default function BankPlanEditor({
               {count > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full bg-emerald-500 text-white text-[10px]">
                   {count}
+                </span>
+              )}
+              {missingAreaCount > 0 && (
+                <span
+                  title={`${missingAreaCount} señalética(s) sin ubicación asignada`}
+                  className="px-1.5 py-0.2 rounded-full bg-red-600 text-white text-[10px] font-black"
+                >
+                  ! {missingAreaCount}
                 </span>
               )}
             </button>
