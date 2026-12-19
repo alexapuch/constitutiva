@@ -786,21 +786,32 @@ export default function BankPlanEditor({
                     </div>
                   )}
                   {el.kind === 'signal' && (
-                    sigMeta?.imgUrl ? (
-                      <img
-                        src={sigMeta.imgUrl}
-                        alt={sigMeta.label}
-                        draggable={false}
-                        className="w-8 h-8 sm:w-7 sm:h-7 object-contain pointer-events-none select-none drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)]"
-                      />
-                    ) : (
-                      <div
-                        className="w-8 h-8 sm:w-7 sm:h-7 rounded-full border-2 border-white text-white text-[9px] font-black flex items-center justify-center shadow pointer-events-none select-none"
-                        style={{ backgroundColor: sigMeta?.badgeColor || '#16a34a' }}
-                      >
-                        {el.signalType === 'detector_humo' ? 'DH' : 'PR'}
-                      </div>
-                    )
+                    <div className="relative pointer-events-none select-none">
+                      {sigMeta?.imgUrl ? (
+                        <img
+                          src={sigMeta.imgUrl}
+                          alt={sigMeta.label}
+                          draggable={false}
+                          className="w-8 h-8 sm:w-7 sm:h-7 object-contain pointer-events-none select-none drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)]"
+                        />
+                      ) : (
+                        <div
+                          className="w-8 h-8 sm:w-7 sm:h-7 rounded-full border-2 border-white text-white text-[9px] font-black flex items-center justify-center shadow pointer-events-none select-none"
+                          style={{ backgroundColor: sigMeta?.badgeColor || '#16a34a' }}
+                        >
+                          {el.signalType === 'detector_humo' ? 'DH' : 'PR'}
+                        </div>
+                      )}
+                      {!el.area?.trim() && (
+                        <span
+                          title="Falta asignar ubicación / área"
+                          style={{ transform: `rotate(${-(el.rotation || 0)}deg)` }}
+                          className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center border border-white shadow-sm leading-none pointer-events-none"
+                        >
+                          !
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
               );
@@ -817,8 +828,15 @@ export default function BankPlanEditor({
         </div>
       ) : (
         <div className="w-full flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 border-2 border-amber-300 dark:border-amber-700 text-xs shadow-xs">
-          <span className="font-extrabold text-amber-900 dark:text-amber-200 truncate max-w-full">
-            Editando: {selectedEl.label || selectedEl.signalType || 'Flecha'}{selectedEl.area ? ` · ${selectedEl.area}` : ''} ({Math.round((selectedEl.scale || 1) * 100)}% · {selectedEl.rotation || 0}°)
+          <span className="font-extrabold text-amber-900 dark:text-amber-200 truncate max-w-full inline-flex items-center gap-1.5 flex-wrap">
+            <span>
+              Editando: {selectedEl.label || selectedEl.signalType || 'Flecha'}{selectedEl.area ? ` · ${selectedEl.area}` : ''} ({Math.round((selectedEl.scale || 1) * 100)}% · {selectedEl.rotation || 0}°)
+            </span>
+            {selectedEl.kind === 'signal' && !selectedEl.area?.trim() && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold">
+                ! Falta asignar ubicación
+              </span>
+            )}
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             {(selectedEl.kind === 'signal' || selectedEl.kind === 'arrow') && (() => {
