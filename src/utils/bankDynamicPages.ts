@@ -1243,14 +1243,11 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
     }
 
     if (resolvedPhotos.length > 0) {
-      if (ref.y - 190 < 65) {
-        const next = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean, v15HeaderEmbed);
-        ref.pages.push(next.page);
-        ref.page = next.page;
-        ref.y = next.y;
-      } else {
-        ref.y -= 10;
-      }
+      // Iniciar siempre la evidencia fotográfica de riesgos circundantes en su propia página
+      const next = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean, v15HeaderEmbed);
+      ref.pages.push(next.page);
+      ref.page = next.page;
+      ref.y = next.y;
 
       ref.y = drawSectionHeading(
         ref.page,

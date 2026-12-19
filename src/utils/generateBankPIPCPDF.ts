@@ -18,6 +18,7 @@ import {
   BANAMEX_TEAL,
   cleanPdfText,
   createBanamexPage,
+  drawSectionHeading,
   stampBanamexFooterAndPageNum,
   wrapTextLines
 } from './bankPdfPrimitives';
@@ -227,6 +228,22 @@ export async function generateBankPIPCPDF(
     const slotDocs = docsBySlot.get(slotId) || [];
     const slotLabel = BANK_DOCUMENT_SLOTS.find((s) => s.id === slotId)?.label || 'Documentación anexa';
     const sectionLabel = `ANEXO | ${slotLabel}`;
+    let drewSlotHeading = false;
+    const addPageWithOptionalHeading = () => {
+      const pg = createBanamexPage(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
+      if (!drewSlotHeading) {
+        drewSlotHeading = true;
+        const endY = drawSectionHeading(
+          pg,
+          fonts,
+          `ANEXO: ${slotLabel.toUpperCase()}`,
+          706,
+          'Documentación oficial incorporada íntegramente al expediente del Programa Interno.'
+        );
+        return { pg, boxX: 36, boxY: 54, boxW: 540, boxH: Math.max(480, endY - 58) };
+      }
+      return { pg, boxX: 36, boxY: 54, boxW: 540, boxH: 660 };
+    };
     for (const item of slotDocs) {
       if (!item.dataUrl) continue;
       if (item.mimeType === 'application/pdf' || item.fileName.toLowerCase().endsWith('.pdf')) {
@@ -254,11 +271,7 @@ export async function generateBankPIPCPDF(
                 c.height = 0;
                 const jpgIm = await embedImageAuto(outDoc, jpgUrl);
                 if (jpgIm) {
-                  const pg = createBanamexPage(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
-                  const boxX = 36;
-                  const boxY = 54;
-                  const boxW = 540;
-                  const boxH = 660;
+                  const { pg, boxX, boxY, boxW, boxH } = addPageWithOptionalHeading();
                   const scale = Math.min(boxW / jpgIm.width, boxH / jpgIm.height);
                   const dw = jpgIm.width * scale;
                   const dh = jpgIm.height * scale;
@@ -278,11 +291,7 @@ export async function generateBankPIPCPDF(
             for (let epIdx = 0; epIdx < totalExt; epIdx++) {
               const srcEp = extPdf.getPage(epIdx);
               const emb = await outDoc.embedPage(srcEp);
-              const pg = createBanamexPage(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
-              const boxX = 36;
-              const boxY = 54;
-              const boxW = 540;
-              const boxH = 660;
+              const { pg, boxX, boxY, boxW, boxH } = addPageWithOptionalHeading();
               const scale = Math.min(boxW / emb.width, boxH / emb.height);
               const dw = emb.width * scale;
               const dh = emb.height * scale;
@@ -301,11 +310,7 @@ export async function generateBankPIPCPDF(
       } else {
         const im = await embedImageAuto(outDoc, item.dataUrl);
         if (im) {
-          const pg = createBanamexPage(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
-          const boxX = 36;
-          const boxY = 54;
-          const boxW = 540;
-          const boxH = 660;
+          const { pg, boxX, boxY, boxW, boxH } = addPageWithOptionalHeading();
           const scale = Math.min(boxW / im.width, boxH / im.height);
           const w = im.width * scale;
           const h = im.height * scale;

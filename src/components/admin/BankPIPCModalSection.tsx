@@ -17,7 +17,8 @@ import {
   Download,
   Eye,
   Plus,
-  Trash2
+  Trash2,
+  Upload
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import {
@@ -914,6 +915,84 @@ export default function BankPIPCModalSection({
                     />
                   </div>
                 ))}
+              </div>
+            )}
+
+            {data.surroundingRisks && data.surroundingRisks.length > 0 && (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200 dark:border-gray-700 space-y-2.5">
+                <div className="text-xs font-bold text-[#0f294a] dark:text-blue-200">
+                  Evidencia fotográfica de riesgos circundantes (puedes cambiar o subir tu propia foto)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {data.surroundingRisks.map((rk, idx) => (
+                    <div
+                      key={`${rk.name}-${idx}`}
+                      tabIndex={0}
+                      onPaste={async (e) => {
+                        const items = Array.from(e.clipboardData?.items || []);
+                        for (const item of items) {
+                          if (item.type.startsWith('image/')) {
+                            const file = item.getAsFile();
+                            if (file) {
+                              e.preventDefault();
+                              const dataUrl = await onCompressFile(file);
+                              patch({
+                                surroundingRisks: data.surroundingRisks.map((x, i) =>
+                                  i === idx ? { ...x, photoUri: dataUrl } : x
+                                )
+                              });
+                              break;
+                            }
+                          }
+                        }
+                      }}
+                      className="rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden focus:border-[#004650] focus:outline-none"
+                    >
+                      <div className="aspect-[16/10] bg-slate-100 dark:bg-gray-800 flex items-center justify-center overflow-hidden">
+                        {rk.photoUri ? (
+                          <img
+                            src={rk.photoUri}
+                            alt={rk.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-[10px] text-slate-400 px-2 text-center">Sin fotografía</span>
+                        )}
+                      </div>
+                      <div className="p-2 space-y-1.5">
+                        <div className="text-[11px] font-bold text-slate-800 dark:text-gray-100 truncate" title={rk.name}>
+                          {rk.name || `Establecimiento ${idx + 1}`}
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate">
+                          {rk.distance || '—'} · {rk.riskLevel || 'Bajo'}
+                        </div>
+                        <label className="inline-flex items-center justify-center gap-1 w-full px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-[10px] font-bold text-slate-700 dark:text-gray-200 cursor-pointer">
+                          <Upload className="w-3 h-3" />
+                          <span>{rk.photoUri ? 'Cambiar foto' : 'Subir foto'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              const dataUrl = await onCompressFile(file);
+                              patch({
+                                surroundingRisks: data.surroundingRisks.map((x, i) =>
+                                  i === idx ? { ...x, photoUri: dataUrl } : x
+                                )
+                              });
+                              e.target.value = '';
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  Tip: también puedes hacer clic en la tarjeta de un lugar y pegar una foto con <strong>Ctrl+V / Cmd+V</strong>.
+                </p>
               </div>
             )}
 
