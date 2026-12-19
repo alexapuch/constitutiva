@@ -121,6 +121,30 @@ export default function BankPIPCModalSection({
   const activeSec = controlledSubSection ?? openSec;
 
   const patch = (p: Partial<BankPIPCData>) => onChange({ ...data, ...p });
+
+  // Si la sucursal tenía guardada la capacidad máxima con la fórmula vieja (100% de m² / 9.3, ej. 97 en 893.59 m²),
+  // migrar automáticamente al cálculo bancario realista (60% área útil).
+  useEffect(() => {
+    const m2 = Math.max(0, parseFloat(String(data.superficieConstruida || '0').replace(/,/g, '')) || 0);
+    if (m2 <= 0) return;
+    const munCfg = MUNICIPALITY_PROFILES[data.municipalityId] || MUNICIPALITY_PROFILES.merida;
+    const bankCfg = BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex;
+    const factorM2 = munCfg.ocupacionM2PorPersona || 9.3;
+    const oldMax = Math.ceil(m2 / factorM2);
+    const curMax = parseInt(String(data.capacidadMaxima || '0'), 10) || 0;
+    if (curMax === oldMax && oldMax > 0) {
+      const caps = computeBankCapacities({
+        superficieConstruida: m2,
+        poblacionFija: data.poblacionFija || getRegisteredFixedPopulation(data),
+        m2PerPerson: factorM2,
+        habitualFactor: bankCfg.ocupacionHabitualFactor
+      });
+      if (caps.capacidadMaxima !== String(curMax)) {
+        patch(caps);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.superficieConstruida, data.capacidadMaxima]);
   const toggleSec = (n: number) => setOpenSec((cur) => (cur === n ? 0 : n));
   const profile = BANK_PROFILES[data.bankId];
   const issues = validateBankPIPCData(data);
@@ -552,11 +576,30 @@ export default function BankPIPCModalSection({
                 <span className="text-xs font-extrabold uppercase tracking-wider text-[#004650] dark:text-teal-300">
                   Capacidades y población
                 </span>
-                {getRegisteredFixedPopulation(data) > 0 && (
-                  <span className="text-[11px] text-slate-500">
-                    Personal registrado: <strong>{getRegisteredFixedPopulation(data)}</strong>
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {getRegisteredFixedPopulation(data) > 0 && (
+                    <span className="text-[11px] text-slate-500">
+                      Personal registrado: <strong>{getRegisteredFixedPopulation(data)}</strong>
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const munCfg = MUNICIPALITY_PROFILES[data.municipalityId] || MUNICIPALITY_PROFILES.merida;
+                      const bankCfg = BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex;
+                      const caps = computeBankCapacities({
+                        superficieConstruida: data.superficieConstruida,
+                        poblacionFija: data.poblacionFija || getRegisteredFixedPopulation(data),
+                        m2PerPerson: munCfg.ocupacionM2PorPersona,
+                        habitualFactor: bankCfg.ocupacionHabitualFactor
+                      });
+                      patch(caps);
+                    }}
+                    className="px-2 py-0.5 rounded bg-white dark:bg-gray-900 border border-slate-300 dark:border-gray-600 text-[10px] font-bold text-[#004650] dark:text-teal-300 hover:bg-teal-50 touch-manipulation"
+                  >
+                    Recalcular según m²
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <div>
