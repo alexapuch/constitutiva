@@ -23,6 +23,34 @@ const BRANCHES_STORAGE_KEY = 'pipc_bank_branches_v1';
 // Caché en memoria de archivos binarios pesados (PDFs/ZIPs) por sucursal durante la sesión actual
 const sessionDocFiles = new Map<string, Map<string, string>>();
 
+export function clearSessionDocumentBinaries(docIds?: string[]) {
+  if (!docIds || docIds.length === 0) {
+    for (const branchFiles of sessionDocFiles.values()) {
+      for (const k of Array.from(branchFiles.keys())) {
+        if (
+          !k.startsWith('img_') &&
+          !k.startsWith('layer_') &&
+          !k.startsWith('plan_') &&
+          !k.startsWith('bot_') &&
+          !k.startsWith('botrec_') &&
+          k !== 'satelite_map' &&
+          k !== 'acc_satelite' &&
+          k !== 'croquis_200m'
+        ) {
+          branchFiles.delete(k);
+        }
+      }
+    }
+    return;
+  }
+  const idSet = new Set(docIds);
+  for (const branchFiles of sessionDocFiles.values()) {
+    for (const id of idSet) {
+      branchFiles.delete(id);
+    }
+  }
+}
+
 export function stripHeavyDocBinaries(
   branchId: string,
   data: BankPIPCData,

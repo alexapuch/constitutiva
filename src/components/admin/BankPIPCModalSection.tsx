@@ -57,6 +57,7 @@ import BankAccessibilityEditor from './BankAccessibilityEditor';
 import BankPlanEditor from './BankPlanEditor';
 import BankImagePasteGrid from './BankImagePasteGrid';
 import BankDocumentsUploader from './BankDocumentsUploader';
+import { clearSessionDocumentBinaries } from '../../utils/bankBranchStore';
 
 interface BankPIPCModalSectionProps {
   data: BankPIPCData;
@@ -1933,7 +1934,55 @@ export default function BankPIPCModalSection({
       <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
         <SecHeader num={10} title="Documentos y anexos (PDF / ZIP)" icon={FolderArchive} badge={`${data.documents.length} archivos`} />
         {activeSec === 10 && (
-          <div className="p-4 border-t border-slate-200 dark:border-gray-700">
+          <div className="p-4 border-t border-slate-200 dark:border-gray-700 space-y-3">
+            {(() => {
+              const loadedDocs = (data.documents || []).filter((d) => Boolean(d.dataUrl));
+              const totalMb =
+                loadedDocs.reduce((acc, d) => acc + (d.sizeBytes || 0), 0) / (1024 * 1024);
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-50 dark:bg-gray-800/60 border border-slate-200 dark:border-gray-700 text-xs">
+                  <span className="text-slate-600 dark:text-gray-300">
+                    {loadedDocs.length > 0
+                      ? `Archivos cargados en memoria RAM: ${loadedDocs.length} (${totalMb.toFixed(1)} MB) — no se guardan en Supabase.`
+                      : 'No hay archivos pesados ocupando memoria RAM actualmente.'}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={loadedDocs.length === 0}
+                    onClick={async () => {
+                      const res = await Swal.fire({
+                        icon: 'warning',
+                        title: '¿Liberar anexos de memoria?',
+                        text: `Se liberarán ${loadedDocs.length} archivo(s) temporal(es) (${totalMb.toFixed(1)} MB). Tus datos y carpetas se conservan; solo tendrías que volver a subirlos si regeneras el PDF.`,
+                        showCancelButton: true,
+                        confirmButtonText: 'Sí, liberar memoria',
+                        cancelButtonText: 'Cancelar',
+                        confirmButtonColor: '#dc2626'
+                      });
+                      if (!res.isConfirmed) return;
+                      clearSessionDocumentBinaries(loadedDocs.map((d) => d.id));
+                      patch({
+                        documents: (data.documents || []).map((d) => ({
+                          ...d,
+                          dataUrl: undefined
+                        }))
+                      });
+                      Swal.fire({
+                        icon: 'success',
+                        title: 'Memoria liberada',
+                        text: 'Los archivos temporales de anexos fueron eliminados de la memoria RAM.',
+                        timer: 2000,
+                        showConfirmButton: false
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-300 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Liberar anexos de memoria</span>
+                  </button>
+                </div>
+              );
+            })()}
             <BankDocumentsUploader
               documents={data.documents}
               disabledSlots={data.disabledDocumentSlots || []}
