@@ -32,13 +32,14 @@ export interface BotiquinMaterialItem {
   isCustom?: boolean;
 }
 
-export const DEFAULT_BOTIQUIN_FIJO_DIMENSIONS = '40 cm de alto × 30 cm de ancho';
+export const DEFAULT_BOTIQUIN_FIJO_DIMENSIONS = '37 cm de alto × 30 cm de largo × 8 cm de ancho';
 
 export interface BotiquinRecord {
   id: string;
   category: BotiquinCategory;
   ubicacion: string;
   dimensions?: string;
+  generalObservations?: string;
   sourceItemId?: string;
   sourceType?: 'equipo' | 'senaletica';
   confirmed: boolean;
@@ -60,24 +61,27 @@ export const BOTIQUIN_INITIAL_CATALOG: {
   defaultFijo: string;
   defaultPortatil: string;
 }[] = [
-  { name: 'Guantes de nitrilo desechables', unit: 'Pares', mainUse: 'Protección frente a fluidos', defaultFijo: '4', defaultPortatil: '2' },
-  { name: 'Gasas estériles de 10 × 10 cm', unit: 'Piezas', mainUse: 'Cubrir heridas y ejercer presión', defaultFijo: '10', defaultPortatil: '5' },
-  { name: 'Apósitos estériles absorbentes', unit: 'Piezas', mainUse: 'Control de sangrado', defaultFijo: '4', defaultPortatil: '2' },
-  { name: 'Apósitos no adherentes', unit: 'Piezas', mainUse: 'Protección de lesiones superficiales', defaultFijo: '4', defaultPortatil: '2' },
-  { name: 'Vendas de gasa de varios anchos', unit: 'Rollos', mainUse: 'Sujeción de apósitos', defaultFijo: '4', defaultPortatil: '2' },
-  { name: 'Vendas elásticas', unit: 'Rollos', mainUse: 'Soporte según capacitación', defaultFijo: '2', defaultPortatil: '1' },
-  { name: 'Vendas triangulares', unit: 'Piezas', mainUse: 'Cabestrillo y soporte', defaultFijo: '2', defaultPortatil: '1' },
-  { name: 'Curitas de tamaños variados', unit: 'Piezas', mainUse: 'Heridas menores', defaultFijo: '20', defaultPortatil: '10' },
-  { name: 'Cinta adhesiva médica', unit: 'Rollos', mainUse: 'Fijación de material', defaultFijo: '1', defaultPortatil: '1' },
-  { name: 'Solución salina estéril', unit: 'Frasco', mainUse: 'Irrigación de heridas menores', defaultFijo: '1', defaultPortatil: '1' },
-  { name: 'Tijeras de punta roma', unit: 'Pieza', mainUse: 'Corte de material de curación', defaultFijo: '1', defaultPortatil: '1' },
-  { name: 'Pinzas', unit: 'Pieza', mainUse: 'Manejo de material de curación', defaultFijo: '1', defaultPortatil: '1' },
-  { name: 'Barrera facial para RCP', unit: 'Pieza', mainUse: 'Ventilación por personal capacitado', defaultFijo: '1', defaultPortatil: '1' },
-  { name: 'Compresas frías instantáneas', unit: 'Piezas', mainUse: 'Lesiones leves', defaultFijo: '2', defaultPortatil: '1' },
-  { name: 'Manta térmica', unit: 'Pieza', mainUse: 'Protección térmica', defaultFijo: '1', defaultPortatil: '1' },
-  { name: 'Bolsas para desechos', unit: 'Piezas', mainUse: 'Manejo de residuos', defaultFijo: '2', defaultPortatil: '2' },
-  { name: 'Gel para higiene de manos', unit: 'Frasco', mainUse: 'Higiene de manos', defaultFijo: '1', defaultPortatil: '1' },
-  { name: 'Guía de primeros auxilios', unit: 'Pieza', mainUse: 'Consulta rápida', defaultFijo: '1', defaultPortatil: '1' }
+  { name: 'Apósito de gasa simple estéril de 10 × 10 cm', unit: 'Piezas', mainUse: 'Cubrir heridas y control de sangrado', defaultFijo: '2', defaultPortatil: '2' },
+  { name: 'Tela adhesiva de 2.5 cm × 5 m', unit: 'Rollo', mainUse: 'Fijación de material de curación', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Venda triangular de tela no tejida', unit: 'Pieza', mainUse: 'Cabestrillo y soporte', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Sobres de gasa estéril de 10 × 10 cm', unit: 'Sobres', mainUse: 'Limpieza y cobertura de heridas', defaultFijo: '10', defaultPortatil: '5' },
+  { name: 'Sobre c/4 torundas de algodón', unit: 'Sobre', mainUse: 'Limpieza y antisepsia', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Paquete c/25 abatelenguas de madera', unit: 'Paquete', mainUse: 'Inmovilización y apoyo', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Vendas elásticas de 10 cm × 5 m', unit: 'Rollos', mainUse: 'Sujeción y soporte', defaultFijo: '2', defaultPortatil: '1' },
+  { name: 'Vendas elásticas de 5 cm × 5 m', unit: 'Rollos', mainUse: 'Sujeción de heridas menores', defaultFijo: '2', defaultPortatil: '1' },
+  { name: 'Férula de cartón de 7 × 35 cm', unit: 'Pieza', mainUse: 'Inmovilización temporal', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Curitas', unit: 'Piezas', mainUse: 'Heridas menores', defaultFijo: '20', defaultPortatil: '10' },
+  { name: 'Paquetes de toallitas húmedas', unit: 'Paquetes', mainUse: 'Higiene y limpieza', defaultFijo: '4', defaultPortatil: '2' },
+  { name: 'Frasco de alcohol en gel de 250 ml', unit: 'Frasco', mainUse: 'Higiene de manos', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Germisin espuma de 120 ml', unit: 'Frasco', mainUse: 'Antiséptico para heridas', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Antibenzil de 115 ml', unit: 'Frasco', mainUse: 'Antiséptico cutáneo', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Jabón quirúrgico de 120 ml', unit: 'Frasco', mainUse: 'Lavado y antisepsia de heridas', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Tijeras de botón', unit: 'Pieza', mainUse: 'Corte seguro de material de curación', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Termómetro de mercurio', unit: 'Pieza', mainUse: 'Toma de temperatura', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Paquete c/5 cubrebocas', unit: 'Paquete', mainUse: 'Protección respiratoria', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Guantes para exploración estéril grande', unit: 'Pares', mainUse: 'Protección frente a fluidos', defaultFijo: '5', defaultPortatil: '2' },
+  { name: 'Micropore de 2.5 cm', unit: 'Rollo', mainUse: 'Fijación hipoalergénica', defaultFijo: '1', defaultPortatil: '1' },
+  { name: 'Torniquete de hule de 2.5 cm × 50 cm', unit: 'Pieza', mainUse: 'Control de emergencia por personal capacitado', defaultFijo: '1', defaultPortatil: '1' }
 ];
 
 export function createInitialBotiquinMaterials(

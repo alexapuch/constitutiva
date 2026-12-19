@@ -1461,7 +1461,7 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
         (m) => m.status !== 'no_aplica' && String(m.quantity).trim() !== '0'
       );
       const avail = applicable.filter((m) => m.status === 'disponible').length;
-      const dims = b.dimensions || (b.category === 'portatil' ? 'Por definir' : '40 cm de alto × 30 cm de ancho');
+      const dims = b.dimensions || (b.category === 'portatil' ? 'Por definir' : '37 cm de alto × 30 cm de largo × 8 cm de ancho');
       return [
         String(i + 1).padStart(2, '0'),
         b.category === 'portatil' ? 'Portátil' : 'Fijo',
@@ -1550,17 +1550,22 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
       outDoc,
       ref,
       fonts,
-      ['Material / Insumo', 'Cant.', 'Unidad', 'Estado', 'Observaciones'],
+      ['Material / Insumo', 'Cant.', 'Unidad', 'Estado'],
       mats.map((m) => [
         m.name,
         m.quantity === '' ? '0' : String(m.quantity),
         m.unit || 'pza',
-        m.status,
-        m.observations || '—'
+        m.status
       ]),
-      [184, 45, 65, 90, 140],
-      { boldCol0: true, fontSize: 8 }
+      [304, 50, 80, 90],
+      { boldCol0: true, fontSize: 8.2 }
     );
+    if (b.generalObservations && b.generalObservations.trim()) {
+      ref.y -= 4;
+      drawParagraphs(outDoc, ref, fonts, [
+        `Observaciones generales del botiquín: ${b.generalObservations.trim()}`
+      ]);
+    }
   }
   return ref.pages;
 }

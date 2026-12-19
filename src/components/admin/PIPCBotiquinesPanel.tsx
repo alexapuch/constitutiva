@@ -577,11 +577,11 @@ export default function PIPCBotiquinesPanel({
                     selectedRecord.dimensions !== undefined
                       ? selectedRecord.dimensions
                       : selectedRecord.category === 'fijo'
-                        ? '40 cm de alto × 30 cm de ancho'
+                        ? '37 cm de alto × 30 cm de largo × 8 cm de ancho'
                         : ''
                   }
                   onChange={(e) => updateItem(selectedRecord.id, { dimensions: e.target.value })}
-                  placeholder="Ej. 40 cm de alto × 30 cm de ancho"
+                  placeholder="Ej. 37 cm de alto × 30 cm de largo × 8 cm de ancho"
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs"
                 />
               </div>
@@ -666,11 +666,10 @@ export default function PIPCBotiquinesPanel({
             <table className="w-full text-xs">
               <thead className="bg-slate-100 dark:bg-gray-800 text-[#132949] dark:text-gray-200 font-bold">
                 <tr>
-                  <th className="px-2 py-2 text-left">Material o insumo</th>
-                  <th className="px-2 py-2 text-center w-24">Cantidad</th>
+                  <th className="px-2 py-2 text-left min-w-[260px]">Material o insumo</th>
+                  <th className="px-2 py-2 text-center w-20">Cantidad</th>
                   <th className="px-2 py-2 text-center w-24">Unidad</th>
                   <th className="px-2 py-2 text-center w-36">Estado</th>
-                  <th className="px-2 py-2 text-left">Observaciones</th>
                   <th className="px-2 py-2 w-8"></th>
                 </tr>
               </thead>
@@ -726,25 +725,6 @@ export default function PIPCBotiquinesPanel({
                         ))}
                       </select>
                     </td>
-                    <td className="px-2 py-1.5">
-                      <input
-                        type="text"
-                        list={`obs-presets-${mat.id}`}
-                        value={mat.observations}
-                        onChange={(e) =>
-                          handleMaterialChange(selectedRecord.id, mat.id, {
-                            observations: e.target.value
-                          })
-                        }
-                        placeholder="Opcional..."
-                        className="w-full px-1.5 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-[11px]"
-                      />
-                      <datalist id={`obs-presets-${mat.id}`}>
-                        {OBSERVATION_PRESETS.map((p) => (
-                          <option key={p} value={p} />
-                        ))}
-                      </datalist>
-                    </td>
                     <td className="px-2 py-1.5 text-center">
                       <button
                         type="button"
@@ -763,6 +743,22 @@ export default function PIPCBotiquinesPanel({
                 ))}
               </tbody>
             </table>
+          </div>
+
+          {/* Observaciones generales del botiquín */}
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-gray-800/60 border border-slate-200 dark:border-gray-700 space-y-1.5">
+            <label className="block text-xs font-bold text-[#132949] dark:text-blue-200">
+              Observaciones generales del botiquín
+            </label>
+            <textarea
+              rows={2}
+              value={selectedRecord.generalObservations || ''}
+              onChange={(e) =>
+                updateItem(selectedRecord.id, { generalObservations: e.target.value })
+              }
+              placeholder="Notas generales sobre el estado del gabinete, ubicación o caducidad de los insumos..."
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs resize-y"
+            />
           </div>
 
           {/* Agregar material personalizado */}
