@@ -1668,31 +1668,69 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
     fontSize: 7.0
   });
 
-  // Evidencia fotográfica de establecimientos circundantes
+  // Evidencia fotográfica de establecimientos circundantes en tabla unificada de 2 columnas con recorte cover uniforme
   const withPhotos = (data.surroundingRisks || []).filter((r) => Boolean(r.photoUri));
   if (withPhotos.length > 0) {
-    const resolvedPhotos: { name: string; catShort: string; dist: string; im: PDFImage }[] = [];
+    const cropCoverToRatio = async (srcDataUrl: string, targetAspect: number): Promise<string> => {
+      try {
+        const img = await new Promise<HTMLImageElement | null>((resolve) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => resolve(null);
+          el.src = srcDataUrl;
+        });
+        if (!img || !img.width || !img.height) return srcDataUrl;
+        const srcAspect = img.width / img.height;
+        let sx = 0;
+        let sy = 0;
+        let sw = img.width;
+        let sh = img.height;
+        if (srcAspect > targetAspect) {
+          // Foto más ancha: recortar lados
+          sw = img.height * targetAspect;
+          sx = (img.width - sw) / 2;
+        } else if (srcAspect < targetAspect) {
+          // Foto vertical / más alta: recortar arriba y abajo centrado
+          sh = img.width / targetAspect;
+          sy = (img.height - sh) / 2;
+        }
+        const outW = 800;
+        const outH = Math.round(outW / targetAspect);
+        const canvas = document.createElement('canvas');
+        canvas.width = outW;
+        canvas.height = outH;
+        const cCtx = canvas.getContext('2d');
+        if (!cCtx) return srcDataUrl;
+        cCtx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+        const out = canvas.toDataURL('image/jpeg', 0.88);
+        canvas.width = 0;
+        canvas.height = 0;
+        return out;
+      } catch {
+        return srcDataUrl;
+      }
+    };
+
+    const resolvedItems: { name: string; catShort: string; dist: string; rawDataUrl: string }[] = [];
     for (const r of withPhotos) {
       const dataUrl = await tryFetchImageAsDataUrl(r.photoUri);
-      const im = await embedImage(dataUrl || undefined);
-      if (im) {
-        const catFull = translatePlaceToSpanishCategory(r.types, undefined, r.name);
-        const catShort = catFull.split('—')[0].trim().toUpperCase();
-        const distStr = r.distance
-          ? /\b(m|mts)\b/i.test(r.distance)
-            ? r.distance
-            : `${r.distance} m`
-          : '';
-        resolvedPhotos.push({
-          name: (r.name || 'ESTABLECIMIENTO').toUpperCase(),
-          catShort,
-          dist: distStr,
-          im
-        });
-      }
+      if (!dataUrl) continue;
+      const catFull = translatePlaceToSpanishCategory(r.types, undefined, r.name);
+      const catShort = catFull.split('—')[0].trim().toUpperCase();
+      const distStr = r.distance
+        ? /\b(m|mts)\b/i.test(r.distance)
+          ? r.distance
+          : `${r.distance} m`
+        : '';
+      resolvedItems.push({
+        name: (r.name || 'ESTABLECIMIENTO').toUpperCase(),
+        catShort,
+        dist: distStr,
+        rawDataUrl: dataUrl
+      });
     }
 
-    if (resolvedPhotos.length > 0) {
+    if (resolvedItems.length > 0) {
       // Iniciar siempre la evidencia fotográfica de riesgos circundantes en su propia página
       const next = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean, v15HeaderEmbed);
       ref.pages.push(next.page);
@@ -1707,92 +1745,76 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
         'Registro visual de los establecimientos identificados alrededor de la sucursal.'
       );
 
-      const cols = resolvedPhotos.length <= 4 ? 2 : 3;
-      const gap = 12;
-      const cardW = (524 - gap * (cols - 1)) / cols;
-      const capH = 38;
-      const maxImgH = cols === 2 ? 210 : 190;
-      const minImgH = 98;
+      const tableX = 44;
+      const tableW = 524;
+      const pad = 4;
+      const capH = 22;
+      const numRows = Math.ceil(resolvedItems.length / 2);
+      // Ajustar altura de fila para llenar la hoja armoniosamente (hasta 3 filas = 5-6 fotos)
+      const availH = Math.max(220, ref.y - 54);
+      const rowH = numRows <= 2 ? Math.min(255, Math.floor(availH / numRows)) : Math.min(196, Math.floor(availH / Math.min(3, numRows)));
+      const imgH = rowH - capH - pad * 2;
 
-      for (let i = 0; i < resolvedPhotos.length; i += cols) {
-        const chunk = resolvedPhotos.slice(i, i + cols);
-        // Calcular altura adaptativa por fila/foto según proporción real (evita bandas blancas en fotos horizontales)
-        const cardHeights = chunk.map((item) => {
-          const naturalH = item.im.width > 0 ? (cardW - 6) * (item.im.height / item.im.width) : 140;
-          return Math.max(minImgH, Math.min(maxImgH, naturalH));
-        });
-        const rowImgH = Math.max(...cardHeights);
-        const rowStep = rowImgH + capH + 16;
-
-        if (ref.y - rowStep < 58) {
-          const next = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean, v15HeaderEmbed);
-          ref.pages.push(next.page);
-          ref.page = next.page;
-          ref.y = next.y;
+      for (let i = 0; i < resolvedItems.length; i += 2) {
+        if (ref.y - rowH < 48) {
+          const nextP = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean, v15HeaderEmbed);
+          ref.pages.push(nextP.page);
+          ref.page = nextP.page;
+          ref.y = nextP.y;
         }
-
-        // Centrar horizontalmente cualquier fila incompleta (ej. 3 arriba + 2 abajo centradas)
-        const rowW = chunk.length * cardW + (chunk.length - 1) * gap;
-        const startX = 44 + (524 - rowW) / 2;
+        const chunk = resolvedItems.slice(i, i + 2);
+        const isFullSpan = chunk.length === 1;
+        const rowBot = ref.y - rowH;
 
         for (let j = 0; j < chunk.length; j++) {
           const item = chunk[j];
-          const x = startX + j * (cardW + gap);
-          const thisImgH = cardHeights[j];
-          // Alinear la base de todas las tarjetas de la misma fila para mantener armonía visual
-          const cardBotY = ref.y - rowImgH - capH;
-          const imgBotY = cardBotY + capH;
+          const cellW = isFullSpan ? tableW : tableW / 2;
+          const cellX = tableX + j * cellW;
 
+          // Fondo teal unificado con bordes blancos nítidos (estilo tabla corporativa)
           ref.page.drawRectangle({
-            x,
-            y: cardBotY,
-            width: cardW,
-            height: thisImgH + capH,
-            color: rgb(1, 1, 1),
-            borderColor: BANAMEX_BORDER,
-            borderWidth: 0.7
+            x: cellX,
+            y: rowBot,
+            width: cellW,
+            height: rowH,
+            color: BANAMEX_TEAL,
+            borderColor: rgb(1, 1, 1),
+            borderWidth: 1.8
           });
 
-          // Ajustar imagen cubriendo el marco exacto adaptado a su orientación
-          const innerW = cardW - 6;
-          const innerH = thisImgH - 6;
-          const fitScale = Math.min(innerW / item.im.width, innerH / item.im.height);
-          const drawW = item.im.width * fitScale;
-          const drawH = item.im.height * fitScale;
-          ref.page.drawImage(item.im, {
-            x: x + 3 + (innerW - drawW) / 2,
-            y: imgBotY + 3 + (innerH - drawH) / 2,
-            width: drawW,
-            height: drawH
-          });
+          const imgBoxW = cellW - pad * 2;
+          const targetAspect = isFullSpan ? Math.min(2.2, imgBoxW / imgH) : imgBoxW / imgH;
+          const croppedUrl = await cropCoverToRatio(item.rawDataUrl, targetAspect);
+          const im = await embedImage(croppedUrl);
+          if (im) {
+            const drawW = isFullSpan ? Math.min(imgBoxW, imgH * targetAspect) : imgBoxW;
+            const drawX = cellX + (cellW - drawW) / 2;
+            ref.page.drawImage(im, {
+              x: drawX,
+              y: rowBot + capH + pad,
+              width: drawW,
+              height: imgH
+            });
+          }
 
-          ref.page.drawRectangle({
-            x,
-            y: cardBotY,
-            width: cardW,
-            height: capH,
-            color: BANAMEX_TEAL
-          });
-          const line1 = cleanPdfText(`${item.catShort}`).slice(0, cols === 2 ? 38 : 28);
-          const line2 = cleanPdfText(`(${item.name})${item.dist ? ` · ${item.dist}` : ''}`).slice(0, cols === 2 ? 46 : 32);
-          const w1 = fonts.bold.widthOfTextAtSize(line1, cols === 2 ? 8.2 : 7.3);
-          const w2 = fonts.regular.widthOfTextAtSize(line2, cols === 2 ? 7.4 : 6.6);
-          ref.page.drawText(line1, {
-            x: x + Math.max(4, (cardW - w1) / 2),
-            y: cardBotY + 24,
-            size: cols === 2 ? 8.2 : 7.3,
+          const rawCap = `${item.name} (${item.catShort})${item.dist ? ` · ${item.dist}` : ''}`;
+          const capText = cleanPdfText(rawCap);
+          const maxCapW = cellW - 14;
+          let fontSize = 7.4;
+          while (fontSize > 5.8 && fonts.bold.widthOfTextAtSize(capText, fontSize) > maxCapW) {
+            fontSize -= 0.25;
+          }
+          const capW = fonts.bold.widthOfTextAtSize(capText, fontSize);
+          ref.page.drawText(capText, {
+            x: cellX + Math.max(6, (cellW - capW) / 2),
+            y: rowBot + 8,
+            size: fontSize,
             font: fonts.bold,
             color: rgb(1, 1, 1)
           });
-          ref.page.drawText(line2, {
-            x: x + Math.max(4, (cardW - w2) / 2),
-            y: cardBotY + 11,
-            size: cols === 2 ? 7.4 : 6.6,
-            font: fonts.regular,
-            color: rgb(0.92, 0.96, 0.98)
-          });
         }
-        ref.y -= rowStep;
+
+        ref.y -= rowH;
       }
     }
   }
