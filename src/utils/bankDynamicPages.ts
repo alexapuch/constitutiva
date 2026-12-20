@@ -193,7 +193,9 @@ export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
       ['Coordenadas geográficas', `${data.lat.toFixed(6)}, ${data.lng.toFixed(6)}`],
       ['Propietario del inmueble', data.propietario || 'Banco Nacional de México, S.A.'],
       ['Representante legal', data.representanteLegal],
-      ['Responsable de elaboración', data.responsableElaboracion],
+      ...(data.incluirResponsableElaboracion
+        ? [['Responsable de elaboración', data.responsableElaboracion || 'Jorge Humberto Meza Contreras']]
+        : []),
       ['Teléfono institucional', data.telefonoInstitucional],
       ['Horario de operación', data.horario],
       ['Capacidad máxima / habitual', `${data.capacidadMaxima || '0'} personas / ${data.capacidadHabitual || '0'} personas`],
@@ -840,13 +842,31 @@ export function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): PDFPage[] 
   );
 
   ref.y -= 48;
-  ref.page.drawLine({ start: { x: 156, y: ref.y }, end: { x: 456, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
   const rep = cleanPdfText(data.representanteLegal);
-  const rw = fonts.bold.widthOfTextAtSize(rep, 10);
-  ref.page.drawText(rep, { x: 306 - rw / 2, y: ref.y - 16, size: 10, font: fonts.bold, color: BANAMEX_TEAL });
-  const sub = 'Representante Legal / Responsable del Establecimiento';
-  const sw = fonts.regular.widthOfTextAtSize(sub, 8.5);
-  ref.page.drawText(sub, { x: 306 - sw / 2, y: ref.y - 30, size: 8.5, font: fonts.regular, color: BANAMEX_MUTED });
+  const subRep = 'Representante Legal / Responsable del Establecimiento';
+  if (data.incluirResponsableElaboracion) {
+    // Dos firmas: Representante legal y Responsable de elaboración
+    ref.page.drawLine({ start: { x: 54, y: ref.y }, end: { x: 282, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
+    const rw = fonts.bold.widthOfTextAtSize(rep, 9.2);
+    ref.page.drawText(rep, { x: 168 - rw / 2, y: ref.y - 16, size: 9.2, font: fonts.bold, color: BANAMEX_TEAL });
+    const sw = fonts.regular.widthOfTextAtSize(subRep, 7.6);
+    ref.page.drawText(subRep, { x: 168 - sw / 2, y: ref.y - 29, size: 7.6, font: fonts.regular, color: BANAMEX_MUTED });
+
+    ref.page.drawLine({ start: { x: 330, y: ref.y }, end: { x: 558, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
+    const resp = cleanPdfText(data.responsableElaboracion || 'Jorge Humberto Meza Contreras');
+    const respW = fonts.bold.widthOfTextAtSize(resp, 9.2);
+    ref.page.drawText(resp, { x: 444 - respW / 2, y: ref.y - 16, size: 9.2, font: fonts.bold, color: BANAMEX_TEAL });
+    const subResp = 'Responsable de Elaboración del PIPC';
+    const subRespW = fonts.regular.widthOfTextAtSize(subResp, 7.6);
+    ref.page.drawText(subResp, { x: 444 - subRespW / 2, y: ref.y - 29, size: 7.6, font: fonts.regular, color: BANAMEX_MUTED });
+  } else {
+    // Solo Representante legal (ej. entrega en Protección Civil de Mérida)
+    ref.page.drawLine({ start: { x: 156, y: ref.y }, end: { x: 456, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
+    const rw = fonts.bold.widthOfTextAtSize(rep, 10);
+    ref.page.drawText(rep, { x: 306 - rw / 2, y: ref.y - 16, size: 10, font: fonts.bold, color: BANAMEX_TEAL });
+    const sw = fonts.regular.widthOfTextAtSize(subRep, 8.5);
+    ref.page.drawText(subRep, { x: 306 - sw / 2, y: ref.y - 30, size: 8.5, font: fonts.regular, color: BANAMEX_MUTED });
+  }
 
   return ref.pages;
 }

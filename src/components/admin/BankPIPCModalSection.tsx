@@ -473,6 +473,36 @@ export default function BankPIPCModalSection({
               </div>
             </div>
 
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-gray-800/70 border border-slate-200 dark:border-gray-700 space-y-2">
+              <label className="flex items-start gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={Boolean(data.incluirResponsableElaboracion)}
+                  onChange={(e) => patch({ incluirResponsableElaboracion: e.target.checked })}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0f294a] focus:ring-[#0f294a]"
+                />
+                <span className="text-xs leading-snug">
+                  <strong className="text-slate-800 dark:text-gray-100">
+                    Incluir Responsable de elaboración (Jorge Humberto Meza Contreras)
+                  </strong>
+                  <span className="block text-[11px] text-slate-500 dark:text-gray-400">
+                    Si está desmarcado (ej. entrega en Protección Civil de Mérida), se omite de la tabla de Identificación y datos generales y de la Carta de responsabilidad/corresponsabilidad, dejando únicamente al representante legal.
+                  </span>
+                </span>
+              </label>
+              {data.incluirResponsableElaboracion && (
+                <div>
+                  <label className="block text-[11px] font-bold mb-1">Nombre del responsable de elaboración</label>
+                  <input
+                    type="text"
+                    value={data.responsableElaboracion || 'Jorge Humberto Meza Contreras'}
+                    onChange={(e) => patch({ responsableElaboracion: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs"
+                  />
+                </div>
+              )}
+            </div>
+
             <details className="p-2.5 rounded-lg bg-slate-50 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 text-xs">
               <summary className="font-bold cursor-pointer">
                 Información corporativa precargada Banamex y áreas base ({data.areas.filter((a) => a.active).length} activas)

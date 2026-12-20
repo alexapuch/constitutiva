@@ -410,6 +410,7 @@ export interface BankPIPCData {
   propietario: string;
   representanteLegal: string;
   responsableElaboracion: string;
+  incluirResponsableElaboracion?: boolean;
   razonSocial: string;
   giro: string;
   descripcionActividades: string;
@@ -669,6 +670,7 @@ export function createDefaultBankPIPCData(
     propietario: '',
     representanteLegal: profile.representanteLegalDefault,
     responsableElaboracion: profile.responsableElaboracionDefault,
+    incluirResponsableElaboracion: false,
     razonSocial: profile.razonSocial,
     giro: profile.giro,
     descripcionActividades: profile.descripcionActividades,
