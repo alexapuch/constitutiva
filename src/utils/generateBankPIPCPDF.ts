@@ -175,6 +175,27 @@ export async function generateBankPIPCPDF(
     Array.from({ length: srcPageCount }, (_, i) => i)
   );
 
+  // Detectar dinámicamente la página exacta de "Amenaza de bomba u objeto sospechoso" dentro de Auxilio (págs. 98–115)
+  let bombThreatAfterPage = 109;
+  try {
+    const pdfjsLib = await import('pdfjs-dist');
+    const scanDoc = await pdfjsLib.getDocument({ data: new Uint8Array(srcBytes.slice(0)) }).promise;
+    const scanEnd = Math.min(scanDoc.numPages, 115);
+    let foundPage = -1;
+    for (let pn = 98; pn <= scanEnd; pn++) {
+      const sp = await scanDoc.getPage(pn);
+      const tc = await sp.getTextContent();
+      const txt = tc.items.map((it: any) => (it?.str ? String(it.str) : '')).join(' ').toUpperCase();
+      if (txt.includes('AMENAZA DE BOMBA') || txt.includes('OBJETO SOSPECHOSO')) {
+        foundPage = pn;
+      }
+    }
+    if (foundPage > 0) bombThreatAfterPage = foundPage;
+    await scanDoc.destroy();
+  } catch {
+    // fallback seguro: 109
+  }
+
   // Agrupar documentos cargados por slot
   const disabledSlots = new Set(data.disabledDocumentSlots || []);
   const docsBySlot = new Map<BankDocSlotId, typeof data.documents>();
@@ -831,9 +852,9 @@ export async function generateBankPIPCPDF(
       drawMaskedText(page, `Calendario de simulacros ${ejercicioClean}`, 44, 681, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
     }
 
-    // Al cierre del Subprograma de Auxilio (Amenaza de bomba u objeto sospechoso),
-    // anexar las 2 tarjetas amarillas imprimibles a página completa (anverso y reverso).
-    if (pNum === 115) {
+    // Insertar las 2 tarjetas amarillas imprimibles (anverso y reverso) inmediatamente después
+    // de la página exacta de "AUXILIO · Amenaza de bomba u objeto sospechoso".
+    if (pNum === bombThreatAfterPage) {
       const bombPages = renderBombThreatCardPages(outDoc, fonts, sucursalClean, sirhClean);
       v15ToFinalPage.set(115, finalPagesMeta.length + 1);
       for (const bp of bombPages) {
