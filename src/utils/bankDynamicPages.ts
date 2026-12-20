@@ -766,10 +766,27 @@ export async function renderZonasPrincipalesP17(ctx: DynamicRenderCtx): Promise<
   const zImg = await embedImage(liveZonasUrl || undefined);
   const boxX = 44;
   const boxW = 524;
-  const croquisH = 380;
+  const croquisH = 386;
   if (zImg) {
-    drawFittedImageInBox(ref.page, zImg, boxX, ref.y - croquisH, boxW, croquisH);
-    ref.y -= croquisH + 10;
+    ref.page.drawRectangle({
+      x: boxX,
+      y: ref.y - croquisH,
+      width: boxW,
+      height: croquisH,
+      color: rgb(1, 1, 1),
+      borderColor: BANAMEX_TEAL,
+      borderWidth: 0.9
+    });
+    const sc = Math.min((boxW - 6) / zImg.width, (croquisH - 6) / zImg.height);
+    const dw = zImg.width * sc;
+    const dh = zImg.height * sc;
+    ref.page.drawImage(zImg, {
+      x: boxX + (boxW - dw) / 2,
+      y: ref.y - croquisH + (croquisH - dh) / 2,
+      width: dw,
+      height: dh
+    });
+    ref.y -= croquisH + 14;
   } else {
     drawParagraphs(outDoc, ref, fonts, ['Croquis de zonas principales pendiente de exportación en el Editor de Planos.']);
   }
@@ -797,81 +814,136 @@ export async function renderZonasPrincipalesP17(ctx: DynamicRenderCtx): Promise<
           'TABLEROS ELÉCTRICOS'
         ];
 
-  const halfW = boxW / 2; // 262
-  const symLineH = 12.5;
-  const rightContentH = 26 + symList.length * symLineH + 10;
-  const tableH = Math.max(125, rightContentH);
+  const leftW = 224;
+  const rightW = boxW - leftW; // 300
+  const hdrH = 24;
+  const symCols = symList.length > 5 ? 2 : 1;
+  const symRows = Math.ceil(symList.length / symCols);
+  const symRowH = 22;
+  const bodyH = Math.max(122, symRows * symRowH + 22);
+  const tableH = hdrH + bodyH;
+  const cardTop = ref.y;
+  const cardBot = cardTop - tableH;
 
-  // Recuadros con bordes definidos (Izquierda: identificación + dirección / Derecha: SIMBOLOGÍA numerada)
+  // Contenedor principal corporativo Banamex
   ref.page.drawRectangle({
     x: boxX,
-    y: ref.y - tableH,
-    width: halfW,
+    y: cardBot,
+    width: boxW,
     height: tableH,
-    color: rgb(1, 1, 1),
-    borderColor: BANAMEX_DARK_TEXT,
-    borderWidth: 0.8
+    color: BANAMEX_CARD_BG,
+    borderColor: BANAMEX_TEAL,
+    borderWidth: 0.9
   });
-  ref.page.drawRectangle({
-    x: boxX + halfW,
-    y: ref.y - tableH,
-    width: halfW,
-    height: tableH,
-    color: rgb(1, 1, 1),
-    borderColor: BANAMEX_DARK_TEXT,
-    borderWidth: 0.8
+  // Encabezado teal + franja roja sutil
+  ref.page.drawRectangle({ x: boxX, y: cardTop - hdrH, width: boxW, height: hdrH, color: BANAMEX_TEAL });
+  ref.page.drawRectangle({ x: boxX, y: cardTop - hdrH - 2, width: leftW, height: 2, color: BANAMEX_RED });
+  ref.page.drawLine({
+    start: { x: boxX + leftW, y: cardTop },
+    end: { x: boxX + leftW, y: cardBot },
+    thickness: 0.8,
+    color: BANAMEX_BORDER
   });
 
-  // Columna izquierda: centrado
-  const leftLines: { text: string; bold: boolean }[] = [];
-  for (const ln of wrapTextLines(cleanPdfText(commercialName), fonts.bold, 8.2, halfW - 24)) {
-    leftLines.push({ text: ln, bold: true });
-  }
-  for (const ln of wrapTextLines(cleanPdfText(data.razonSocial.toUpperCase()), fonts.bold, 8.0, halfW - 24)) {
-    leftLines.push({ text: ln, bold: true });
-  }
-  leftLines.push({ text: '', bold: false });
-  for (const ln of wrapTextLines(cleanPdfText(`DIRECCIÓN: ${domicilioFull.toUpperCase()}`), fonts.bold, 8.0, halfW - 24)) {
-    leftLines.push({ text: ln, bold: true });
-  }
-  const leftLineH = 11.2;
-  let ly = ref.y - (tableH - leftLines.length * leftLineH) / 2 - 8;
-  for (const item of leftLines) {
-    if (item.text) {
-      const f = item.bold ? fonts.bold : fonts.regular;
-      const tw = f.widthOfTextAtSize(item.text, 8.0);
-      ref.page.drawText(item.text, {
-        x: boxX + (halfW - tw) / 2,
-        y: ly,
-        size: 8.0,
-        font: f,
-        color: BANAMEX_DARK_TEXT
-      });
-    }
-    ly -= leftLineH;
-  }
-
-  // Columna derecha: SIMBOLOGÍA numerada
-  const symTitle = 'SIMBOLOGÍA';
-  const stw = fonts.bold.widthOfTextAtSize(symTitle, 9.5);
-  ref.page.drawText(symTitle, {
-    x: boxX + halfW + (halfW - stw) / 2,
-    y: ref.y - 18,
-    size: 9.5,
+  ref.page.drawText('DATOS DEL ESTABLECIMIENTO', {
+    x: boxX + 12,
+    y: cardTop - 15.5,
+    size: 8.6,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: rgb(1, 1, 1)
   });
-  let sy = ref.y - 34;
-  symList.forEach((lbl, idx) => {
-    const lineTxt = cleanPdfText(`${idx + 1}.  ${lbl}`).slice(0, 42);
-    ref.page.drawText(lineTxt, {
-      x: boxX + halfW + 18,
-      y: sy,
-      size: 8.2,
+  ref.page.drawText('SIMBOLOGÍA DE ZONAS', {
+    x: boxX + leftW + 14,
+    y: cardTop - 15.5,
+    size: 8.6,
+    font: fonts.bold,
+    color: rgb(1, 1, 1)
+  });
+
+  // Columna izquierda: tarjeta de identificación estructurada
+  let ly = cardTop - hdrH - 18;
+  ref.page.drawText('SUCURSAL IDENTIFICADA', {
+    x: boxX + 12,
+    y: ly,
+    size: 6.8,
+    font: fonts.bold,
+    color: BANAMEX_RED
+  });
+  ly -= 12;
+  for (const ln of wrapTextLines(cleanPdfText(commercialName), fonts.bold, 9.2, leftW - 24).slice(0, 2)) {
+    ref.page.drawText(ln, { x: boxX + 12, y: ly, size: 9.2, font: fonts.bold, color: BANAMEX_TEAL });
+    ly -= 11.5;
+  }
+  ly -= 2;
+  for (const ln of wrapTextLines(cleanPdfText(data.razonSocial), fonts.regular, 7.2, leftW - 24).slice(0, 2)) {
+    ref.page.drawText(ln, { x: boxX + 12, y: ly, size: 7.2, font: fonts.regular, color: BANAMEX_MUTED });
+    ly -= 9.5;
+  }
+  ly -= 4;
+  ref.page.drawLine({
+    start: { x: boxX + 12, y: ly },
+    end: { x: boxX + leftW - 12, y: ly },
+    thickness: 0.6,
+    color: BANAMEX_BORDER
+  });
+  ly -= 12;
+  ref.page.drawText('DIRECCIÓN:', { x: boxX + 12, y: ly, size: 7.2, font: fonts.bold, color: BANAMEX_TEAL });
+  ly -= 10.5;
+  for (const ln of wrapTextLines(cleanPdfText(domicilioFull), fonts.regular, 7.6, leftW - 24).slice(0, 3)) {
+    ref.page.drawText(ln, { x: boxX + 12, y: ly, size: 7.6, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+    ly -= 10;
+  }
+  if (data.lat && data.lng) {
+    ref.page.drawText(`Coord.: ${data.lat.toFixed(6)}, ${data.lng.toFixed(6)}`, {
+      x: boxX + 12,
+      y: cardBot + 10,
+      size: 6.8,
       font: fonts.regular,
+      color: BANAMEX_MUTED
+    });
+  }
+
+  // Columna derecha: cuadrícula de badges numerados en verde petróleo Banamex
+  const miniColW = (rightW - 24) / symCols;
+  const gridStartY = cardTop - hdrH - 14 - (bodyH - 22 - symRows * symRowH) / 2;
+  symList.forEach((lbl, idx) => {
+    const col = symCols === 2 ? idx % 2 : 0;
+    const row = symCols === 2 ? Math.floor(idx / 2) : idx;
+    const ix = boxX + leftW + 12 + col * miniColW;
+    const iy = gridStartY - row * symRowH;
+
+    // Pill circular teal con número blanco
+    const badgeSize = 15;
+    ref.page.drawRectangle({
+      x: ix,
+      y: iy - badgeSize,
+      width: badgeSize,
+      height: badgeSize,
+      color: BANAMEX_TEAL
+    });
+    const numStr = String(idx + 1);
+    const nw = fonts.bold.widthOfTextAtSize(numStr, 7.5);
+    ref.page.drawText(numStr, {
+      x: ix + (badgeSize - nw) / 2,
+      y: iy - badgeSize + 4.8,
+      size: 7.5,
+      font: fonts.bold,
+      color: rgb(1, 1, 1)
+    });
+
+    const maxLabelW = miniColW - badgeSize - 10;
+    const lblText = cleanPdfText(lbl);
+    let fs = 7.6;
+    while (fs > 6.0 && fonts.bold.widthOfTextAtSize(lblText, fs) > maxLabelW) {
+      fs -= 0.25;
+    }
+    ref.page.drawText(lblText, {
+      x: ix + badgeSize + 6,
+      y: iy - badgeSize + 4.8,
+      size: fs,
+      font: fonts.bold,
       color: BANAMEX_DARK_TEXT
     });
-    sy -= symLineH;
   });
 
   ref.y -= tableH + 10;
