@@ -7,7 +7,6 @@ import {
   PIPC_BANAMEX_MERIDA_V15_URL,
   translatePlaceToSpanishCategory
 } from './pipcBankTypes';
-import { generatePdfName } from './pdfNameGenerator';
 import { savePdf } from './savePdf';
 import {
   BANAMEX_CARD_BG,
@@ -661,11 +660,10 @@ export async function generateBankPIPCPDF(
   report('Generando archivo PDF final...', 96);
   const outBytes = await outDoc.save({ useObjectStreams: true });
   const blob = new Blob([outBytes as unknown as BlobPart], { type: 'application/pdf' });
-  const fileName = generatePdfName(
-    `PIPC BANAMEX ${sucursalClean} SIRH ${sirhClean}`,
-    commercialName,
-    options.docDate || ejercicioClean
-  );
+  const fileName = `P.I.P.C. ${ejercicioClean} ${sucursalClean}${sirhClean ? ` SIRH ${sirhClean}` : ''}`
+    .replace(/[\\/:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
   if (options.preview) {
     return { blobUrl: URL.createObjectURL(blob), totalPages: totalFinal };
