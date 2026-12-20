@@ -1361,7 +1361,6 @@ export function renderOrganigramaP24(ctx: DynamicRenderCtx): PDFPage[] {
   const evacMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('evacuacion');
   const auxMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('primeros_auxilios');
   const fireMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('incendios');
-  const compMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('complementaria');
 
   drawCorporateTable(
     outDoc,
@@ -1371,12 +1370,11 @@ export function renderOrganigramaP24(ctx: DynamicRenderCtx): PDFPage[] {
     [
       ['Jefe de Inmueble / Titular UIPC', titularName],
       ['Suplente del Jefe de Inmueble', suplenteName],
-      ['Brigada de Evacuación y Resguardo', evacMembers],
+      ['Brigada de Evacuación, Búsqueda y Rescate', evacMembers],
       ['Brigada de Primeros Auxilios', auxMembers],
-      ['Brigada de Prevención y Combate de Incendios', fireMembers],
-      ['Brigada Complementaria / Comunicación', compMembers]
+      ['Brigada de Prevención y Combate de Incendios', fireMembers]
     ],
-    [210, 314],
+    [215, 309],
     { boldCol0: true, fontSize: 8.5 }
   );
 
@@ -1442,16 +1440,15 @@ export function renderOrganigramaP24(ctx: DynamicRenderCtx): PDFPage[] {
     const multiList = byRole('multifuncional');
     drawNode(306, topY - 122, 370, 96, 'BRIGADA MULTIFUNCIONAL (EVACUACIÓN · AUXILIOS · INCENDIOS)', multiList, BANAMEX_RED);
   } else {
-    ref.page.drawLine({ start: { x: 112, y: topY - 122 }, end: { x: 500, y: topY - 122 }, thickness: 1.3, color: BANAMEX_TEAL });
+    ref.page.drawLine({ start: { x: 132, y: topY - 122 }, end: { x: 480, y: topY - 122 }, thickness: 1.3, color: BANAMEX_TEAL });
     const branches = [
-      { cx: 112, title: 'EVACUACIÓN', body: evacMembers, col: rgb(0.09, 0.52, 0.28) },
-      { cx: 241, title: 'PRIMEROS AUXILIOS', body: auxMembers, col: rgb(0.08, 0.35, 0.65) },
-      { cx: 370, title: 'INCENDIOS', body: fireMembers, col: BANAMEX_RED },
-      { cx: 499, title: 'COMPLEMENTARIA', body: compMembers, col: BANAMEX_TEAL }
+      { cx: 132, title: 'EVACUACIÓN, BÚSQ. Y RESCATE', body: evacMembers, col: rgb(0.09, 0.52, 0.28) },
+      { cx: 306, title: 'PRIMEROS AUXILIOS', body: auxMembers, col: rgb(0.08, 0.35, 0.65) },
+      { cx: 480, title: 'PREVENCIÓN DE INCENDIOS', body: fireMembers, col: BANAMEX_RED }
     ];
     for (const b of branches) {
       ref.page.drawLine({ start: { x: b.cx, y: topY - 122 }, end: { x: b.cx, y: topY - 138 }, thickness: 1.3, color: BANAMEX_TEAL });
-      drawNode(b.cx, topY - 138, 120, 98, b.title, b.body, b.col);
+      drawNode(b.cx, topY - 138, 154, 98, b.title, b.body, b.col);
     }
   }
 
