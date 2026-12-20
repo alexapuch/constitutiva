@@ -23,6 +23,7 @@ import {
 } from './bankPdfPrimitives';
 import { renderPlanLayerToDataUrl } from './bankPlanRenderer';
 import { buildInteractiveBankIndex } from './bankIndexBuilder';
+import { renderBombThreatCardPages } from './bankBombThreatPages';
 import {
   DynamicRenderCtx,
   renderAccesibilidadP15,
@@ -823,6 +824,16 @@ export async function generateBankPIPCPDF(
       drawMaskedText(page, `CRONOGRAMA DE ACTIVIDADES ${ejercicioClean}`, 44, 629, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
     } else if (pNum === 93) {
       drawMaskedText(page, `Calendario de simulacros ${ejercicioClean}`, 44, 681, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
+    }
+
+    // Al cierre del Subprograma de Auxilio (Amenaza de bomba u objeto sospechoso),
+    // anexar las 2 tarjetas amarillas imprimibles a página completa (anverso y reverso).
+    if (pNum === 115) {
+      const bombPages = renderBombThreatCardPages(outDoc, fonts, sucursalClean, sirhClean);
+      v15ToFinalPage.set(115, finalPagesMeta.length + 1);
+      for (const bp of bombPages) {
+        finalPagesMeta.push({ page: bp, isStaticV15: false, skipFrame: true });
+      }
     }
   }
 
