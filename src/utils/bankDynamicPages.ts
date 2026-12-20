@@ -1595,8 +1595,8 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
   }
 
   const croqIm = await embedImage(croqDataUrl);
-  // Ajustado para que croquis + tabla completa (hasta 6 lugares) quepan en una sola página
-  const croqBoxH = 302;
+  // Ajustado para aprovechar la página: croquis más amplio + tabla legible en una sola hoja
+  const croqBoxH = 322;
   const croqBoxW = croqIm ? Math.min(524, Math.round(croqBoxH * (croqIm.width / Math.max(1, croqIm.height)))) : 464;
   const croqBoxX = 44 + (524 - croqBoxW) / 2;
   const croqBoxTop = ref.y;
@@ -1665,7 +1665,7 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
 
   drawCorporateTable(outDoc, ref, fonts, ['#', 'Establecimiento / Factor', 'Categoría y descripción', 'Distancia', 'Nivel'], rows, [22, 122, 276, 54, 50], {
     boldCol0: true,
-    fontSize: 7.0
+    fontSize: 8.1
   });
 
   // Evidencia fotográfica de establecimientos circundantes en tabla unificada de 2 columnas con recorte cover uniforme

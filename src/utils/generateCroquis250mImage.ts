@@ -682,8 +682,8 @@ export async function generateCroquis250mDataUrl(params: {
   const mapW = 640; // Exactamente 640x640 (límite nativo exacto de Google Static Maps sin recorte ni estiramiento)
   const panelW = W - mapW; // 340
 
-  // 1. Descargar el mapa satelital híbrido de Google Static Maps (zoom 16 para cubrir los 250m a la redonda con claridad)
-  const zoom = 16;
+  // 1. Descargar el mapa satelital híbrido de Google Static Maps (zoom 17 para enfocar mejor el radio de 250 m)
+  const zoom = 17;
   const staticMapUrl = `https://maps.googleapis.com/maps/api/staticmap?center=${lat},${lng}&zoom=${zoom}&size=${mapW}x${bodyH}&scale=2&maptype=hybrid&key=${mapsApiKey}`;
   const mapImg = await loadCrossOriginImage(staticMapUrl);
 
