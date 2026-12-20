@@ -5,13 +5,16 @@ import {
   DEFAULT_BANK_EXIT_DOORS,
   DEFAULT_BANK_INTERNAL_RISKS,
   PastedEvidenceImage,
+  PlanLayerId,
   computeBankFireRiskEvaluation,
+  getEffectiveLayerElements,
   getRegisteredFixedPopulation,
   syncInventoriesFromPlanElements,
   translatePlaceToSpanishCategory
 } from './pipcBankTypes';
 import { migrateLegacyBotiquinRecord } from './pipcBotiquines';
 import {
+  BANK_SIGNAL_PALETTE,
   renderBotiquinHighlightedCroquis,
   renderPlanLayerToDataUrl
 } from './bankPlanRenderer';
@@ -1439,25 +1442,38 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
         'Registro visual de los establecimientos identificados alrededor de la sucursal.'
       );
 
-      const cols = 3;
-      const gap = 10;
-      const cardW = (524 - gap * (cols - 1)) / cols; // ~168
-      const imgH = 112;
-      const capH = 30;
-      const rowStep = imgH + capH + 12;
+      const cols = resolvedPhotos.length <= 4 ? 2 : 3;
+      const gap = 12;
+      const cardW = (524 - gap * (cols - 1)) / cols;
+      const imgH = cols === 2 ? 215 : 200;
+      const capH = 38;
+      const rowStep = imgH + capH + 16;
 
       for (let i = 0; i < resolvedPhotos.length; i += cols) {
-        if (ref.y - rowStep < 65) {
+        if (ref.y - rowStep < 58) {
           const next = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean, v15HeaderEmbed);
           ref.pages.push(next.page);
           ref.page = next.page;
           ref.y = next.y;
         }
         const chunk = resolvedPhotos.slice(i, i + cols);
+        // Centrar horizontalmente cualquier fila incompleta (ej. 3 arriba + 2 abajo centradas)
+        const rowW = chunk.length * cardW + (chunk.length - 1) * gap;
+        const startX = 44 + (524 - rowW) / 2;
+
         for (let j = 0; j < chunk.length; j++) {
           const item = chunk[j];
-          const x = 44 + j * (cardW + gap);
-          drawFittedImageInBox(ref.page, item.im, x, ref.y - imgH, cardW, imgH);
+          const x = startX + j * (cardW + gap);
+          ref.page.drawRectangle({
+            x,
+            y: ref.y - imgH - capH,
+            width: cardW,
+            height: imgH + capH,
+            color: rgb(1, 1, 1),
+            borderColor: BANAMEX_BORDER,
+            borderWidth: 0.7
+          });
+          drawFittedImageInBox(ref.page, item.im, x + 3, ref.y - imgH + 3, cardW - 6, imgH - 6);
           ref.page.drawRectangle({
             x,
             y: ref.y - imgH - capH,
@@ -1465,21 +1481,21 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
             height: capH,
             color: BANAMEX_TEAL
           });
-          const line1 = cleanPdfText(`${item.catShort}`).slice(0, 30);
-          const line2 = cleanPdfText(`(${item.name})${item.dist ? ` · ${item.dist}` : ''}`).slice(0, 32);
-          const w1 = fonts.bold.widthOfTextAtSize(line1, 7.2);
-          const w2 = fonts.regular.widthOfTextAtSize(line2, 6.8);
+          const line1 = cleanPdfText(`${item.catShort}`).slice(0, cols === 2 ? 38 : 28);
+          const line2 = cleanPdfText(`(${item.name})${item.dist ? ` · ${item.dist}` : ''}`).slice(0, cols === 2 ? 46 : 32);
+          const w1 = fonts.bold.widthOfTextAtSize(line1, cols === 2 ? 8.2 : 7.3);
+          const w2 = fonts.regular.widthOfTextAtSize(line2, cols === 2 ? 7.4 : 6.6);
           ref.page.drawText(line1, {
             x: x + Math.max(4, (cardW - w1) / 2),
-            y: ref.y - imgH - 12,
-            size: 7.2,
+            y: ref.y - imgH - 14,
+            size: cols === 2 ? 8.2 : 7.3,
             font: fonts.bold,
             color: rgb(1, 1, 1)
           });
           ref.page.drawText(line2, {
             x: x + Math.max(4, (cardW - w2) / 2),
-            y: ref.y - imgH - 23,
-            size: 6.8,
+            y: ref.y - imgH - 27,
+            size: cols === 2 ? 7.4 : 6.6,
             font: fonts.regular,
             color: rgb(0.92, 0.96, 0.98)
           });
@@ -1723,6 +1739,107 @@ async function drawTwoColumnPhotoEvidenceTable(
   ref.y -= 10;
 }
 
+const SIGNAL_MEANINGS: Record<string, string> = {
+  extintor: 'Ubicación de extintor portátil contra incendio listo para uso.',
+  detector_humo: 'Dispositivo de detección temprana de humo o incendio.',
+  botiquin: 'Equipo de primeros auxilios para atención inmediata de lesiones.',
+  ruta_evacuacion: 'Indica la dirección del flujo hacia la salida de emergencia.',
+  ruta_evacuacion_izq: 'Indica la dirección del flujo hacia la salida de emergencia.',
+  salida_emergencia: 'Puerta o vía autorizada de evacuación hacia zona segura.',
+  no_fumar: 'Prohibición permanente de fumar para evitar fuentes de ignición.',
+  no_pasar: 'Acceso restringido únicamente a personal autorizado.',
+  que_hacer_emergencia: 'Instructivo visual de actuación ante sismo o incendio.',
+  riesgo_electrico: 'Zona con tableros o instalaciones eléctricas energizadas.',
+  punto_reunion: 'Área segura externa para concentración y conteo del personal.'
+};
+
+/** Dibuja el cuadro de simbología (ícono + significado) para las señaléticas de una capa específica */
+async function drawLayerSymbologyBox(
+  ctx: DynamicRenderCtx,
+  ref: PageTrackRef,
+  sectionLabel: string,
+  signalTypes: string[]
+): Promise<void> {
+  const { outDoc, fonts, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
+  const uniqueTypes = Array.from(new Set(signalTypes.filter((t) => Boolean(SIGNAL_MEANINGS[t]))));
+  if (uniqueTypes.length === 0) return;
+
+  const cols = uniqueTypes.length === 1 ? 1 : 2;
+  const rowH = 30;
+  const rowsCount = Math.ceil(uniqueTypes.length / cols);
+  const boxH = 18 + rowsCount * rowH;
+
+  if (ref.y - boxH < 56) {
+    const next = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
+    ref.pages.push(next.page);
+    ref.page = next.page;
+    ref.y = next.y;
+  }
+
+  const topY = ref.y;
+  // Encabezado SIMBOLOGÍA
+  ref.page.drawRectangle({ x: 44, y: topY - 18, width: 524, height: 18, color: BANAMEX_TEAL });
+  ref.page.drawText('SIMBOLOGÍA', {
+    x: 52,
+    y: topY - 12.5,
+    size: 8.2,
+    font: fonts.bold,
+    color: rgb(1, 1, 1)
+  });
+
+  const colW = 524 / cols;
+  for (let i = 0; i < uniqueTypes.length; i++) {
+    const st = uniqueTypes[i];
+    const pal = BANK_SIGNAL_PALETTE.find((s) => s.type === st);
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    const cellX = 44 + c * colW;
+    const cellTop = topY - 18 - r * rowH;
+    const cellBot = cellTop - rowH;
+
+    ref.page.drawRectangle({
+      x: cellX,
+      y: cellBot,
+      width: colW,
+      height: rowH,
+      color: r % 2 === 0 ? rgb(1, 1, 1) : BANAMEX_CARD_BG,
+      borderColor: BANAMEX_BORDER,
+      borderWidth: 0.5
+    });
+
+    if (pal?.imgUrl) {
+      const dataUrl = await tryFetchImageAsDataUrl(pal.imgUrl);
+      const iconIm = await embedImage(dataUrl || undefined);
+      if (iconIm) {
+        drawFittedImageInBox(ref.page, iconIm, cellX + 6, cellBot + 4, 22, 22);
+      }
+    }
+
+    const label = cleanPdfText(pal?.label || st.toUpperCase());
+    const meaning = cleanPdfText(SIGNAL_MEANINGS[st] || '');
+    const textMaxW = colW - 38;
+    ref.page.drawText(label, {
+      x: cellX + 34,
+      y: cellTop - 11,
+      size: 7.4,
+      font: fonts.bold,
+      color: BANAMEX_TEAL
+    });
+    const mLines = wrapTextLines(meaning, fonts.regular, 6.4, textMaxW).slice(0, 2);
+    mLines.forEach((ml, li) => {
+      ref.page.drawText(ml, {
+        x: cellX + 34,
+        y: cellTop - 20 - li * 7.2,
+        size: 6.4,
+        font: fonts.regular,
+        color: BANAMEX_DARK_TEXT
+      });
+    });
+  }
+
+  ref.y = topY - boxH - 10;
+}
+
 /** Croquis genérico de capa (P66, P71, P74, P78, P79) */
 export async function renderCroquisLayerPage(
   ctx: DynamicRenderCtx,
@@ -1731,18 +1848,41 @@ export async function renderCroquisLayerPage(
   subtitle: string,
   layerImgUrl?: string,
   extraTable?: { headers: string[]; rows: string[][]; colWidths: number[] },
-  extraPhotos?: { images: PastedEvidenceImage[]; heading: string; subtitle?: string }
+  extraPhotos?: { images: PastedEvidenceImage[]; heading: string; subtitle?: string },
+  options?: { layerId?: PlanLayerId; symbologyTypes?: string[] }
 ): Promise<PDFPage[]> {
-  const { outDoc, fonts, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
   const ref = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(ref.page, fonts, title, ref.y, subtitle);
 
   const im = await embedImage(layerImgUrl);
   if (im) {
-    drawFittedImageInBox(ref.page, im, 44, ref.y - 340, 524, 340);
-    ref.y -= 356;
+    const croqH = 310;
+    ref.page.drawRectangle({
+      x: 44,
+      y: ref.y - croqH,
+      width: 524,
+      height: croqH,
+      color: rgb(1, 1, 1),
+      borderColor: BANAMEX_TEAL,
+      borderWidth: 0.7
+    });
+    drawFittedImageInBox(ref.page, im, 48, ref.y - croqH + 4, 516, croqH - 8);
+    ref.y -= croqH + 12;
   } else {
     drawParagraphs(outDoc, ref, fonts, ['Croquis pendiente de exportación en el Editor de Planos.']);
+  }
+
+  // Simbología contextual según la capa del croquis
+  let symTypes: string[] = options?.symbologyTypes || [];
+  if (symTypes.length === 0 && options?.layerId) {
+    const els = getEffectiveLayerElements(data.planElements || [], options.layerId, 0);
+    symTypes = els
+      .filter((el) => el.kind === 'signal' && Boolean(el.signalType))
+      .map((el) => el.signalType as string);
+  }
+  if (symTypes.length > 0) {
+    await drawLayerSymbologyBox(ctx, ref, sectionLabel, symTypes);
   }
 
   if (extraTable && extraTable.rows.length > 0) {

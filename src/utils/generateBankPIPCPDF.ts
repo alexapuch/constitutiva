@@ -427,7 +427,10 @@ export async function generateBankPIPCPDF(
           'PREVENCIÓN | Señalización',
           'CROQUIS DE SEÑALÉTICA',
           'Ubicación en plano de la señalización informativa, preventiva, prohibitiva y de evacuación.',
-          senalUrl || undefined
+          senalUrl || undefined,
+          undefined,
+          undefined,
+          { layerId: 'senalizacion' }
         )
       );
       continue;
@@ -444,7 +447,10 @@ export async function generateBankPIPCPDF(
           'PREVENCIÓN | Equipos de emergencia',
           'CROQUIS DE EQUIPOS DE EMERGENCIA',
           'Localización en plano de extintores, detectores de humo, botiquines y equipos de respuesta.',
-          eqUrl || undefined
+          eqUrl || undefined,
+          undefined,
+          undefined,
+          { layerId: 'equipos_emergencia', symbologyTypes: ['extintor', 'detector_humo', 'botiquin'] }
         )
       );
       continue;
@@ -488,7 +494,9 @@ export async function generateBankPIPCPDF(
               ]
             ],
             colWidths: [170, 114, 240]
-          }
+          },
+          undefined,
+          { layerId: 'punto_reunion', symbologyTypes: ['punto_reunion'] }
         )
       );
       continue;
@@ -526,7 +534,8 @@ export async function generateBankPIPCPDF(
                 heading: 'EVIDENCIA FOTOGRÁFICA DE DETECTORES DE HUMO',
                 subtitle: 'Registro visual de los detectores de humo instalados en la sucursal.'
               }
-            : undefined
+            : undefined,
+          { layerId: 'detectores_humo', symbologyTypes: ['detector_humo'] }
         )
       );
       continue;
