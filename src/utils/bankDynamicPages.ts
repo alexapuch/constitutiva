@@ -1003,7 +1003,7 @@ export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Prom
 
 /** Pág. 34 — Cronograma Anual de Actividades (prellenado) */
 export function renderCronogramaP34(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Cronograma de actividades', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
@@ -1012,6 +1012,42 @@ export function renderCronogramaP34(ctx: DynamicRenderCtx): PDFPage[] {
     ref.y,
     `Programación anual de actividades de prevención, capacitación, mantenimiento y simulacros de ${commercialName}.`
   );
+
+  // Helper para extraer mes (0-11) de fechas YYYY-MM-DD o texto en español (ej. "16 jun 2026")
+  const parseMonthIndex = (raw?: string): number | null => {
+    if (!raw) return null;
+    const s = String(raw).trim().toLowerCase();
+    const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    if (iso) {
+      const m = parseInt(iso[2], 10) - 1;
+      return m >= 0 && m <= 11 ? m : null;
+    }
+    const dmy = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/.exec(s);
+    if (dmy) {
+      const m = parseInt(dmy[2], 10) - 1;
+      return m >= 0 && m <= 11 ? m : null;
+    }
+    const names = [
+      ['ene', 'jan'], ['feb'], ['mar'], ['abr', 'apr'], ['may'], ['jun'],
+      ['jul'], ['ago', 'aug'], ['sep', 'set'], ['oct'], ['nov'], ['dic', 'dec']
+    ];
+    for (let i = 0; i < names.length; i++) {
+      if (names[i].some((tok) => s.includes(tok))) return i;
+    }
+    return null;
+  };
+
+  // Meses reales de recarga de extintores (fallback Junio [5] si no se ha capturado fecha)
+  const extMonthSet = new Set<number>();
+  for (const ext of data.extinguishers || []) {
+    const mi = parseMonthIndex(ext?.rechargeDate);
+    if (mi !== null) extMonthSet.add(mi);
+  }
+  const extinguisherMonths = extMonthSet.size > 0 ? Array.from(extMonthSet).sort((a, b) => a - b) : [5];
+
+  // Mes real de vencimiento / renovación de póliza de seguro (fallback Diciembre [11] si no se ha capturado)
+  const polizaMonth = parseMonthIndex(data.polizaSeguroVencimiento);
+  const insuranceMonths = polizaMonth !== null ? [polizaMonth] : [11];
 
   const months = [
     'ENERO',
@@ -1041,7 +1077,7 @@ export function renderCronogramaP34(ctx: DynamicRenderCtx): PDFPage[] {
     { activity: 'REVISIÓN INSTALACIÓN SANITARIA (MENSUAL)', active: allMonths, evidence: 'REPORTE' },
     { activity: 'REVISIÓN DE EXTINTORES (MENSUAL)', active: allMonths, evidence: 'REPORTE' },
     { activity: 'REVISIÓN DE EQUIPO CONTRA INCENDIO Y PRIMEROS AUXILIOS (MENSUAL)', active: allMonths, evidence: 'REPORTE' },
-    { activity: 'MANTENIMIENTO Y RECARGA DEL EQUIPO CONTRA INCENDIOS (ANUAL)', active: [5], evidence: 'REPORTE' },
+    { activity: 'MANTENIMIENTO Y RECARGA DEL EQUIPO CONTRA INCENDIOS (ANUAL)', active: extinguisherMonths, evidence: 'REPORTE' },
     { activity: 'RECORRIDO DE SEGURIDAD EN EL INMUEBLE (BIMESTRAL)', active: bimonthly, evidence: 'REPORTE' },
     { activity: 'CAPACITACIÓN EN MATERIA DE PROTECCIÓN CIVIL A TODO EL PERSONAL (ANUAL)', active: [8], evidence: 'REPORTE' },
     { activity: 'CURSO DE PREVENCIÓN Y PROTECCIÓN CONTRA INCENDIO (ANUAL)', active: [8], evidence: 'CONSTANCIAS' },
@@ -1051,7 +1087,7 @@ export function renderCronogramaP34(ctx: DynamicRenderCtx): PDFPage[] {
     { activity: 'SIMULACRO DE EMERGENCIA EN EL CENTRO DE TRABAJO, MANEJO DE LA EMERGENCIA Y EVACUACIÓN (SEMESTRAL)', active: semestral, evidence: 'REPORTE' },
     { activity: 'REVISIÓN DE SEÑALES Y AVISOS (MENSUAL)', active: allMonths, evidence: 'REPORTE' },
     { activity: 'ACTUALIZACIÓN DE DIRECTORIO E INVENTARIO (SEMESTRAL)', active: semestral, evidence: 'REPORTE' },
-    { activity: 'RENOVACIÓN PÓLIZA DE SEGURO', active: [11], evidence: 'REPORTE' },
+    { activity: 'RENOVACIÓN PÓLIZA DE SEGURO', active: insuranceMonths, evidence: 'REPORTE' },
     { activity: 'MANTENIMIENTO DETECTORES DE HUMO (MENSUAL)', active: allMonths, evidence: 'REPORTE' }
   ];
 
@@ -1063,7 +1099,8 @@ export function renderCronogramaP34(ctx: DynamicRenderCtx): PDFPage[] {
   const evidW = 66;
   const headerH = 58;
   const topY = ref.y - 4;
-  const activeBlue = rgb(0.55, 0.72, 0.87);
+  // Color acorde a la identidad Banamex (verde petróleo suave-medio)
+  const activeBlue = rgb(0.0, 0.42, 0.48);
   const borderGray = rgb(0.28, 0.34, 0.39);
   const zebraBg = rgb(0.95, 0.97, 0.98);
 
@@ -1171,17 +1208,18 @@ export function renderCronogramaP34(ctx: DynamicRenderCtx): PDFPage[] {
       ay -= 7;
     }
 
-    // 12 celdas de meses
+    // 12 celdas de meses (líneas divisorias blancas en celdas rellenas para que nunca se pierdan)
     const activeSet = new Set(r.active);
     for (let m = 0; m < 12; m++) {
+      const isFilled = activeSet.has(m);
       ref.page.drawRectangle({
         x: startX + actW + m * mW,
         y: curY - rowH,
         width: mW,
         height: rowH,
-        color: activeSet.has(m) ? activeBlue : rgb(1, 1, 1),
-        borderColor: borderGray,
-        borderWidth: 0.45
+        color: isFilled ? activeBlue : rgb(1, 1, 1),
+        borderColor: isFilled ? rgb(1, 1, 1) : borderGray,
+        borderWidth: isFilled ? 1.0 : 0.45
       });
     }
 

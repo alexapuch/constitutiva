@@ -2607,6 +2607,23 @@ export default function BankPIPCModalSection({
                 </div>
               );
             })()}
+            <div className="p-3 rounded-xl bg-teal-50/60 dark:bg-teal-950/20 border border-teal-200 dark:border-teal-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div>
+                <label className="block text-xs font-bold text-[#004650] dark:text-teal-200">
+                  Fecha de vencimiento de póliza de seguro
+                </label>
+                <p className="text-[11px] text-slate-600 dark:text-gray-300">
+                  Se marca automáticamente en el mes correspondiente de <strong>Renovación póliza de seguro</strong> en el Cronograma de actividades.
+                </p>
+              </div>
+              <input
+                type="date"
+                value={data.polizaSeguroVencimiento || ''}
+                onChange={(e) => patch({ polizaSeguroVencimiento: e.target.value })}
+                className="px-2.5 py-1.5 rounded-lg border border-teal-300 dark:border-teal-700 bg-white dark:bg-gray-900 text-xs font-semibold"
+              />
+            </div>
+
             <BankDocumentsUploader
               documents={data.documents}
               disabledSlots={data.disabledDocumentSlots || []}

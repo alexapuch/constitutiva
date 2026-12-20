@@ -537,6 +537,7 @@ export interface BankPIPCData {
   fireLiquidsConfirmed?: boolean;
   fireConstructiveNote?: string;
   firePreventiveNotes?: string;
+  polizaSeguroVencimiento?: string;
   internalRisks: BankInternalRiskItem[];
 
   // Simulacro interno P96
