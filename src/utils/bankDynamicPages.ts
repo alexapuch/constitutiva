@@ -15,6 +15,7 @@ import {
   renderBotiquinHighlightedCroquis,
   renderPlanLayerToDataUrl
 } from './bankPlanRenderer';
+import { generateCroquis250mDataUrl } from './generateCroquis250mImage';
 import {
   BANAMEX_BORDER,
   BANAMEX_CARD_BG,
@@ -1309,11 +1310,70 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
     'Identificación georreferenciada de establecimientos y factores de riesgo externos.'
   );
 
-  const croqIm = await embedImage(data.croquis200mDataUrl);
-  if (croqIm) {
-    drawFittedImageInBox(ref.page, croqIm, 44, ref.y - 255, 524, 255);
-    ref.y -= 270;
+  // Generar siempre el croquis satelital actualizado con los pines numerados exactos de la tabla;
+  // si falla o no hay mapsApiKey, usar el croquis guardado en data.croquis200mDataUrl.
+  let croqDataUrl = data.croquis200mDataUrl;
+  if (
+    ctx.mapsApiKey &&
+    typeof data.lat === 'number' &&
+    typeof data.lng === 'number' &&
+    !isNaN(data.lat) &&
+    !isNaN(data.lng) &&
+    data.lat !== 0 &&
+    data.lng !== 0 &&
+    Array.isArray(data.surroundingRisks) &&
+    data.surroundingRisks.length > 0
+  ) {
+    try {
+      const liveCroq = await generateCroquis250mDataUrl({
+        lat: data.lat,
+        lng: data.lng,
+        places: data.surroundingRisks,
+        mapsApiKey: ctx.mapsApiKey
+      });
+      if (liveCroq) croqDataUrl = liveCroq;
+    } catch {
+      // Fallback al croquis almacenado
+    }
   }
+
+  const croqIm = await embedImage(croqDataUrl);
+  const croqBoxH = 290;
+  const croqBoxTop = ref.y;
+  const croqBoxBot = croqBoxTop - croqBoxH;
+  ref.page.drawRectangle({
+    x: 44,
+    y: croqBoxBot,
+    width: 524,
+    height: croqBoxH,
+    color: rgb(1, 1, 1),
+    borderColor: BANAMEX_TEAL,
+    borderWidth: 0.8
+  });
+  if (croqIm) {
+    drawFittedImageInBox(ref.page, croqIm, 48, croqBoxBot + 4, 516, croqBoxH - 8);
+  } else {
+    const ph = 'Croquis satelital pendiente — confirma coordenadas en el editor para generarlo.';
+    const phW = fonts.regular.widthOfTextAtSize(ph, 8.5);
+    ref.page.drawText(ph, {
+      x: 306 - phW / 2,
+      y: croqBoxBot + croqBoxH / 2,
+      size: 8.5,
+      font: fonts.regular,
+      color: BANAMEX_MUTED
+    });
+  }
+  ref.page.drawText(
+    `Mapa satelital georreferenciado de riesgos circundantes (${data.lat.toFixed(6)}, ${data.lng.toFixed(6)}) — Radio de referencia >= 200 m.`,
+    {
+      x: 44,
+      y: croqBoxBot - 11,
+      size: 7.5,
+      font: fonts.regular,
+      color: BANAMEX_MUTED
+    }
+  );
+  ref.y = croqBoxBot - 22;
 
   const rows =
     data.surroundingRisks.length > 0
