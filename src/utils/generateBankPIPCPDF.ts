@@ -43,6 +43,7 @@ import {
   renderExtintoresP72,
   renderFachadaExterior,
   renderMatricesRiesgos,
+  renderNormativaSenalizacionPage,
   renderOrganigramaP24,
   renderRecursosMaterialesP37,
   renderRiesgosCircundantes,
@@ -570,16 +571,19 @@ export async function generateBankPIPCPDF(
         data.planLevels[0]?.imageDataUrl;
       pushDynamicPages(
         66,
-        await renderCroquisLayerPage(
-          ctx,
-          'PREVENCIÓN | Señalización',
-          'CROQUIS DE SEÑALÉTICA',
-          'Ubicación en plano de la señalización informativa, preventiva, prohibitiva y de evacuación.',
-          senalUrl || undefined,
-          undefined,
-          undefined,
-          { layerId: 'senalizacion' }
-        )
+        [
+          ...(await renderCroquisLayerPage(
+            ctx,
+            'PREVENCIÓN | Señalización',
+            'CROQUIS DE SEÑALÉTICA',
+            'Ubicación en plano de la señalización informativa, preventiva, prohibitiva y de evacuación.',
+            senalUrl || undefined,
+            undefined,
+            undefined,
+            { layerId: 'senalizacion' }
+          )),
+          ...renderNormativaSenalizacionPage(ctx)
+        ]
       );
       continue;
     }

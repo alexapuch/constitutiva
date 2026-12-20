@@ -3643,3 +3643,316 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
 
   return ref.pages;
 }
+
+/** Página normativa de Señalización (NOM-026-STPS-2008 / NOM-003-SEGOB-2011): colores contrastantes, fórmula S >= L²/2000, tuberías y formas geométricas */
+export function renderNormativaSenalizacionPage(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Señalización', sucursalClean, ejercicioClean, v15HeaderEmbed);
+  ref.y = 712;
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'CRITERIOS NORMATIVOS DE SEÑALIZACIÓN (NOM-026-STPS-2008)',
+    ref.y,
+    'Colores de seguridad y contrastantes, dimensiones mínimas, identificación de tuberías y formas geométricas.'
+  );
+
+  // ── 1. Tabla: Selección de Colores Contrastantes ──
+  ref.page.drawText('TABLA DE SELECCIÓN DE COLORES CONTRASTANTES', {
+    x: 44,
+    y: ref.y - 2,
+    size: 8.8,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  ref.y -= 10;
+
+  const t1Cols = [125, 125, 274];
+  const t1Headers = ['Color de seguridad', 'Color contrastante', 'Significado y aplicación'];
+  const t1Rows: {
+    seg: string;
+    segBg: ReturnType<typeof rgb>;
+    segFg: ReturnType<typeof rgb>;
+    con: string;
+    conBg: ReturnType<typeof rgb>;
+    conFg: ReturnType<typeof rgb>;
+    desc: string;
+  }[] = [
+    {
+      seg: 'ROJO',
+      segBg: rgb(0.76, 0.08, 0.08),
+      segFg: rgb(1, 1, 1),
+      con: 'BLANCO',
+      conBg: rgb(1, 1, 1),
+      conFg: BANAMEX_DARK_TEXT,
+      desc: 'Paro, prohibición, material, equipo y sistemas contra incendio.'
+    },
+    {
+      seg: 'AMARILLO',
+      segBg: rgb(0.98, 0.85, 0.08),
+      segFg: rgb(0.08, 0.08, 0.08),
+      con: 'NEGRO',
+      conBg: rgb(0.08, 0.08, 0.08),
+      conFg: rgb(1, 1, 1),
+      desc: 'Advertencia de peligro, delimitación de áreas y riesgo eléctrico.'
+    },
+    {
+      seg: 'AMARILLO',
+      segBg: rgb(0.98, 0.85, 0.08),
+      segFg: rgb(0.08, 0.08, 0.08),
+      con: 'MAGENTA*',
+      conBg: rgb(0.8, 0.08, 0.72),
+      conFg: rgb(1, 1, 1),
+      desc: 'Advertencia específica de presencia de radiaciones ionizantes.'
+    },
+    {
+      seg: 'VERDE',
+      segBg: rgb(0.06, 0.56, 0.24),
+      segFg: rgb(1, 1, 1),
+      con: 'BLANCO',
+      conBg: rgb(1, 1, 1),
+      conFg: BANAMEX_DARK_TEXT,
+      desc: 'Condición segura, rutas de evacuación, salidas y primeros auxilios.'
+    },
+    {
+      seg: 'AZUL',
+      segBg: rgb(0.06, 0.26, 0.62),
+      segFg: rgb(1, 1, 1),
+      con: 'BLANCO',
+      conBg: rgb(1, 1, 1),
+      conFg: BANAMEX_DARK_TEXT,
+      desc: 'Obligación de realizar una acción específica de seguridad.'
+    }
+  ];
+
+  const t1HdrH = 20;
+  ref.page.drawRectangle({ x: 44, y: ref.y - t1HdrH, width: 524, height: t1HdrH, color: BANAMEX_TEAL });
+  let cx = 44;
+  t1Headers.forEach((h, i) => {
+    const hw = fonts.bold.widthOfTextAtSize(h, 8);
+    ref.page.drawText(h, { x: cx + (t1Cols[i] - hw) / 2, y: ref.y - 13, size: 8, font: fonts.bold, color: rgb(1, 1, 1) });
+    cx += t1Cols[i];
+  });
+  ref.y -= t1HdrH;
+
+  const t1RowH = 21;
+  t1Rows.forEach((r, idx) => {
+    const yBot = ref.y - t1RowH;
+    // Celda color seguridad
+    ref.page.drawRectangle({ x: 44, y: yBot, width: t1Cols[0], height: t1RowH, color: r.segBg, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    const sw = fonts.bold.widthOfTextAtSize(r.seg, 8);
+    ref.page.drawText(r.seg, { x: 44 + (t1Cols[0] - sw) / 2, y: yBot + 7.2, size: 8, font: fonts.bold, color: r.segFg });
+    // Celda color contrastante
+    ref.page.drawRectangle({ x: 44 + t1Cols[0], y: yBot, width: t1Cols[1], height: t1RowH, color: r.conBg, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    const cw = fonts.bold.widthOfTextAtSize(r.con, 8);
+    ref.page.drawText(r.con, { x: 44 + t1Cols[0] + (t1Cols[1] - cw) / 2, y: yBot + 7.2, size: 8, font: fonts.bold, color: r.conFg });
+    // Celda descripción
+    ref.page.drawRectangle({ x: 44 + t1Cols[0] + t1Cols[1], y: yBot, width: t1Cols[2], height: t1RowH, color: idx % 2 === 0 ? rgb(1, 1, 1) : BANAMEX_CARD_BG, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    ref.page.drawText(r.desc, { x: 44 + t1Cols[0] + t1Cols[1] + 8, y: yBot + 7.5, size: 7.4, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+    ref.y = yBot;
+  });
+
+  ref.page.drawText('* El color magenta se utiliza únicamente como color contrastante en señales de radiaciones ionizantes (NOM-026-STPS-2008).', {
+    x: 44,
+    y: ref.y - 10,
+    size: 6.7,
+    font: fonts.regular,
+    color: BANAMEX_MUTED
+  });
+  ref.y -= 24;
+
+  // ── 2. Dimensiones de las señales de seguridad e higiene ──
+  ref.page.drawText('DIMENSIONES DE LAS SEÑALES DE SEGURIDAD E HIGIENE', {
+    x: 44,
+    y: ref.y,
+    size: 8.8,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  ref.y -= 13;
+
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    'Las dimensiones de las señales de seguridad e higiene deben ser tales que el área superficial (S) y la distancia máxima de observación (L) cumplan con la relación establecida por la NOM-026-STPS-2008 (aplicable para distancias de observación entre 5 m y 50 m):',
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    8.2,
+    11.5
+  );
+  ref.y -= 4;
+
+  const formBoxH = 34;
+  ref.page.drawRectangle({
+    x: 44,
+    y: ref.y - formBoxH,
+    width: 524,
+    height: formBoxH,
+    color: BANAMEX_CARD_BG,
+    borderColor: BANAMEX_TEAL,
+    borderWidth: 0.7
+  });
+  const formulaTxt = 'S  >=  L² / 2000';
+  const fw = fonts.bold.widthOfTextAtSize(formulaTxt, 12.5);
+  ref.page.drawText(formulaTxt, { x: 44 + (524 - fw) / 2, y: ref.y - 15, size: 12.5, font: fonts.bold, color: BANAMEX_TEAL });
+  const legendTxt = 'Donde:   S = superficie de la señal en m²     |     L = distancia máxima de observación en metros (m)';
+  const lw = fonts.regular.widthOfTextAtSize(legendTxt, 7.6);
+  ref.page.drawText(legendTxt, { x: 44 + (524 - lw) / 2, y: ref.y - 27, size: 7.6, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+  ref.y -= formBoxH + 16;
+
+  // ── 3. Tabla: Colores de Seguridad para Tuberías ──
+  ref.page.drawText('TABLA DE COLORES DE SEGURIDAD PARA TUBERÍAS Y SU SIGNIFICADO', {
+    x: 44,
+    y: ref.y,
+    size: 8.8,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  ref.y -= 8;
+
+  const t2Cols = [150, 374];
+  ref.page.drawRectangle({ x: 44, y: ref.y - 20, width: 524, height: 20, color: BANAMEX_TEAL });
+  const t2h1 = 'Color de seguridad';
+  const t2h2 = 'Significado';
+  ref.page.drawText(t2h1, { x: 44 + (t2Cols[0] - fonts.bold.widthOfTextAtSize(t2h1, 8)) / 2, y: ref.y - 13, size: 8, font: fonts.bold, color: rgb(1, 1, 1) });
+  ref.page.drawText(t2h2, { x: 44 + t2Cols[0] + (t2Cols[1] - fonts.bold.widthOfTextAtSize(t2h2, 8)) / 2, y: ref.y - 13, size: 8, font: fonts.bold, color: rgb(1, 1, 1) });
+  ref.y -= 20;
+
+  const t2Rows = [
+    { label: 'ROJO', bg: rgb(0.76, 0.08, 0.08), fg: rgb(1, 1, 1), desc: 'Identificación de tuberías contra incendio.' },
+    { label: 'AMARILLO', bg: rgb(0.98, 0.85, 0.08), fg: rgb(0.08, 0.08, 0.08), desc: 'Identificación de fluidos peligrosos.' },
+    { label: 'VERDE', bg: rgb(0.06, 0.56, 0.24), fg: rgb(1, 1, 1), desc: 'Identificación de fluidos de bajo riesgo.' }
+  ];
+  t2Rows.forEach((r, idx) => {
+    const rowH = 22;
+    const yBot = ref.y - rowH;
+    ref.page.drawRectangle({ x: 44, y: yBot, width: t2Cols[0], height: rowH, color: r.bg, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    const rw = fonts.bold.widthOfTextAtSize(r.label, 8.2);
+    ref.page.drawText(r.label, { x: 44 + (t2Cols[0] - rw) / 2, y: yBot + 7.5, size: 8.2, font: fonts.bold, color: r.fg });
+    ref.page.drawRectangle({ x: 44 + t2Cols[0], y: yBot, width: t2Cols[1], height: rowH, color: idx % 2 === 0 ? rgb(1, 1, 1) : BANAMEX_CARD_BG, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    ref.page.drawText(r.desc, { x: 44 + t2Cols[0] + 10, y: yBot + 7.5, size: 8.2, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+    ref.y = yBot;
+  });
+
+  ref.y -= 18;
+
+  // ── 4. Tabla: Formas Geométricas para Señales de Seguridad e Higiene ──
+  ref.page.drawText('FORMAS GEOMÉTRICAS PARA SEÑALES DE SEGURIDAD E HIGIENE Y SU SIGNIFICADO', {
+    x: 44,
+    y: ref.y,
+    size: 8.8,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  ref.y -= 8;
+
+  const t3Cols = [90, 96, 186, 152];
+  const t3Headers = ['Significado', 'Forma geométrica', 'Descripción de forma geométrica', 'Utilización'];
+  ref.page.drawRectangle({ x: 44, y: ref.y - 22, width: 524, height: 22, color: BANAMEX_TEAL });
+  let tx = 44;
+  t3Headers.forEach((h, i) => {
+    const hw = fonts.bold.widthOfTextAtSize(h, 7.6);
+    ref.page.drawText(h, { x: tx + (t3Cols[i] - hw) / 2, y: ref.y - 14, size: 7.6, font: fonts.bold, color: rgb(1, 1, 1) });
+    tx += t3Cols[i];
+  });
+  ref.y -= 22;
+
+  const t3Rows: { sig: string; kind: 'prohibicion' | 'obligacion' | 'precaucion' | 'informacion'; desc: string; uso: string; h: number }[] = [
+    {
+      sig: 'PROHIBICIÓN',
+      kind: 'prohibicion',
+      desc: 'Círculo con banda circular y banda diametral oblicua a 45° con la horizontal, dispuesta de la parte superior izquierda a la inferior derecha.',
+      uso: 'Prohibición de una acción susceptible de provocar un riesgo.',
+      h: 54
+    },
+    {
+      sig: 'OBLIGACIÓN',
+      kind: 'obligacion',
+      desc: 'Círculo relleno en color azul de seguridad con pictograma en color blanco contrastante.',
+      uso: 'Descripción de una acción obligatoria.',
+      h: 46
+    },
+    {
+      sig: 'PRECAUCIÓN',
+      kind: 'precaucion',
+      desc: 'Triángulo equilátero. La base deberá ser paralela a la horizontal.',
+      uso: 'Advierte de un peligro.',
+      h: 48
+    },
+    {
+      sig: 'INFORMACIÓN',
+      kind: 'informacion',
+      desc: 'Cuadrado o rectángulo. La base medirá entre una y una y media veces la altura y deberá ser paralela a la horizontal.',
+      uso: 'Proporciona información para casos de emergencia y equipo contra incendio.',
+      h: 58
+    }
+  ];
+
+  t3Rows.forEach((r, idx) => {
+    const yBot = ref.y - r.h;
+    const rowBg = idx % 2 === 0 ? rgb(1, 1, 1) : BANAMEX_CARD_BG;
+    let cx3 = 44;
+    t3Cols.forEach((w) => {
+      ref.page.drawRectangle({ x: cx3, y: yBot, width: w, height: r.h, color: rowBg, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+      cx3 += w;
+    });
+
+    // Col 0: Significado
+    const sigW = fonts.bold.widthOfTextAtSize(r.sig, 8.2);
+    ref.page.drawText(r.sig, { x: 44 + (t3Cols[0] - sigW) / 2, y: yBot + r.h / 2 - 3, size: 8.2, font: fonts.bold, color: BANAMEX_TEAL });
+
+    // Col 1: Forma geométrica vectorial nítida
+    const midX = 44 + t3Cols[0] + t3Cols[1] / 2;
+    const midY = yBot + r.h / 2;
+    if (r.kind === 'prohibicion') {
+      ref.page.drawCircle({ x: midX, y: midY, size: 16, color: rgb(1, 1, 1), borderColor: rgb(0.76, 0.08, 0.08), borderWidth: 3.6 });
+      ref.page.drawLine({ start: { x: midX - 11.2, y: midY + 11.2 }, end: { x: midX + 11.2, y: midY - 11.2 }, thickness: 3.4, color: rgb(0.76, 0.08, 0.08) });
+    } else if (r.kind === 'obligacion') {
+      ref.page.drawCircle({ x: midX, y: midY, size: 16, color: rgb(0.06, 0.26, 0.62) });
+    } else if (r.kind === 'precaucion') {
+      // Y-down en drawSvgPath: vértice superior con -y
+      ref.page.drawSvgPath('M 0 -16 L 18 14 L -18 14 Z', {
+        x: midX,
+        y: midY,
+        color: rgb(0.98, 0.85, 0.08),
+        borderColor: rgb(0.08, 0.08, 0.08),
+        borderWidth: 1.8
+      });
+    } else {
+      // Información: rojo (contra incendio) y verde (evacuación / emergencia)
+      ref.page.drawRectangle({ x: midX - 30, y: midY + 4, width: 17, height: 17, color: rgb(0.76, 0.08, 0.08) });
+      ref.page.drawRectangle({ x: midX - 8, y: midY + 4, width: 38, height: 17, color: rgb(0.76, 0.08, 0.08) });
+      ref.page.drawRectangle({ x: midX - 30, y: midY - 21, width: 17, height: 17, color: rgb(0.06, 0.56, 0.24) });
+      ref.page.drawRectangle({ x: midX - 8, y: midY - 21, width: 38, height: 17, color: rgb(0.06, 0.56, 0.24) });
+    }
+
+    // Col 2: Descripción
+    const dLines = wrapTextLines(r.desc, fonts.regular, 7.3, t3Cols[2] - 12);
+    let dy = yBot + (r.h + (dLines.length - 1) * 9.5) / 2 - 2.5;
+    for (const dl of dLines) {
+      ref.page.drawText(dl, { x: 44 + t3Cols[0] + t3Cols[1] + 6, y: dy, size: 7.3, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+      dy -= 9.5;
+    }
+
+    // Col 3: Utilización
+    const uLines = wrapTextLines(r.uso, fonts.regular, 7.3, t3Cols[3] - 12);
+    let uy = yBot + (r.h + (uLines.length - 1) * 9.5) / 2 - 2.5;
+    for (const ul of uLines) {
+      ref.page.drawText(ul, { x: 44 + t3Cols[0] + t3Cols[1] + t3Cols[2] + 6, y: uy, size: 7.3, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+      uy -= 9.5;
+    }
+
+    ref.y = yBot;
+  });
+
+  ref.page.drawText('Fundamento normativo: NOM-026-STPS-2008, Colores y señales de seguridad e higiene, e identificación de riesgos por fluidos conducidos en tuberías · NOM-003-SEGOB-2011.', {
+    x: 44,
+    y: ref.y - 12,
+    size: 6.5,
+    font: fonts.regular,
+    color: BANAMEX_MUTED
+  });
+
+  return ref.pages;
+}
