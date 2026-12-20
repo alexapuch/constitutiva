@@ -2131,7 +2131,8 @@ async function drawTwoColumnPhotoEvidenceTable(
   v15HeaderEmbed: PDFEmbeddedPage | undefined,
   headerTitle: string,
   images: PastedEvidenceImage[],
-  embedImage: (dataUrl?: string) => Promise<PDFImage | null>
+  embedImage: (dataUrl?: string) => Promise<PDFImage | null>,
+  customCellH?: number
 ) {
   const valid = (images || []).filter((p) => Boolean(p.dataUrl));
   if (valid.length === 0) return;
@@ -2140,7 +2141,7 @@ async function drawTwoColumnPhotoEvidenceTable(
   const tableW = 524;
   const colW = tableW / 2; // 262 pt
   const headerH = 22;
-  const cellH = 190;
+  const cellH = customCellH ?? 190;
   const pad = 8;
 
   const drawHeader = () => {
@@ -2185,12 +2186,16 @@ async function drawTwoColumnPhotoEvidenceTable(
       drawHeader();
     }
 
-    for (let j = 0; j < 2; j++) {
-      const cx = tableX + j * colW;
+    // Si la fila solo tiene 1 foto (ej. 1 sola foto en Punto de reunión o foto impar), usar ancho completo centrado
+    const isSingleInRow = !valid[i + 1];
+    const rowCols = isSingleInRow ? 1 : 2;
+    const thisColW = isSingleInRow ? tableW : colW;
+    for (let j = 0; j < rowCols; j++) {
+      const cx = tableX + j * thisColW;
       ref.page.drawRectangle({
         x: cx,
         y: ref.y - cellH,
-        width: colW,
+        width: thisColW,
         height: cellH,
         color: rgb(1, 1, 1),
         borderColor: BANAMEX_DARK_TEXT,
@@ -2201,13 +2206,13 @@ async function drawTwoColumnPhotoEvidenceTable(
       if (!item) continue;
       const pic = await embedImage(item.dataUrl);
       if (pic) {
-        const innerW = colW - pad * 2;
+        const innerW = thisColW - pad * 2;
         const innerH = cellH - pad * 2;
         const sc = Math.min(innerW / pic.width, innerH / pic.height);
         const dw = pic.width * sc;
         const dh = pic.height * sc;
         ref.page.drawImage(pic, {
-          x: cx + (colW - dw) / 2,
+          x: cx + (thisColW - dw) / 2,
           y: ref.y - cellH + (cellH - dh) / 2,
           width: dw,
           height: dh
@@ -2239,18 +2244,19 @@ async function drawLayerSymbologyBox(
   ctx: DynamicRenderCtx,
   ref: PageTrackRef,
   sectionLabel: string,
-  signalTypes: string[]
+  signalTypes: string[],
+  compact = false
 ): Promise<void> {
   const { outDoc, fonts, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
   const uniqueTypes = Array.from(new Set(signalTypes.filter((t) => Boolean(SIGNAL_MEANINGS[t]))));
   if (uniqueTypes.length === 0) return;
 
   const cols = uniqueTypes.length <= 3 ? 1 : 2;
-  const headerH = 24;
-  const rowH = cols === 1 ? 54 : 48;
-  const iconSize = cols === 1 ? 42 : 36;
-  const labelSize = cols === 1 ? 10.5 : 9.4;
-  const meaningSize = cols === 1 ? 9.2 : 8.0;
+  const headerH = compact ? 18 : 24;
+  const rowH = compact ? 38 : cols === 1 ? 54 : 48;
+  const iconSize = compact ? 28 : cols === 1 ? 42 : 36;
+  const labelSize = compact ? 9.2 : cols === 1 ? 10.5 : 9.4;
+  const meaningSize = compact ? 7.8 : cols === 1 ? 9.2 : 8.0;
   const rowsCount = Math.ceil(uniqueTypes.length / cols);
   const boxH = headerH + rowsCount * rowH;
 
@@ -2346,15 +2352,17 @@ export async function renderCroquisLayerPage(
   layerImgUrl?: string,
   extraTable?: { headers: string[]; rows: string[][]; colWidths: number[] },
   extraPhotos?: { images: PastedEvidenceImage[]; heading: string; subtitle?: string },
-  options?: { layerId?: PlanLayerId; symbologyTypes?: string[] }
+  options?: { layerId?: PlanLayerId; symbologyTypes?: string[]; compactSinglePage?: boolean }
 ): Promise<PDFPage[]> {
   const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
+  const compact = Boolean(options?.compactSinglePage);
   const ref = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
-  ref.y = drawSectionHeading(ref.page, fonts, title, ref.y, subtitle);
+  if (compact) ref.y = 716;
+  ref.y = drawSectionHeading(ref.page, fonts, title, ref.y, subtitle) + (compact ? 6 : 0);
 
   const im = await embedImage(layerImgUrl);
   if (im) {
-    const croqH = 325;
+    const croqH = compact ? 225 : 325;
     ref.page.drawRectangle({
       x: 44,
       y: ref.y - croqH,
@@ -2373,7 +2381,7 @@ export async function renderCroquisLayerPage(
       width: dw,
       height: dh
     });
-    ref.y -= croqH + 14;
+    ref.y -= croqH + (compact ? 8 : 14);
   } else {
     drawParagraphs(outDoc, ref, fonts, ['Croquis pendiente de exportación en el Editor de Planos.']);
   }
@@ -2387,17 +2395,18 @@ export async function renderCroquisLayerPage(
       .map((el) => el.signalType as string);
   }
   if (symTypes.length > 0) {
-    await drawLayerSymbologyBox(ctx, ref, sectionLabel, symTypes);
+    await drawLayerSymbologyBox(ctx, ref, sectionLabel, symTypes, compact);
   }
 
   if (extraTable && extraTable.rows.length > 0) {
     drawCorporateTable(outDoc, ref, fonts, extraTable.headers, extraTable.rows, extraTable.colWidths, {
       boldCol0: true,
-      fontSize: 9.8
+      fontSize: compact ? 8.2 : 9.8
     });
   }
 
   if (extraPhotos && extraPhotos.images && extraPhotos.images.length > 0) {
+    const customH = compact ? Math.max(150, Math.min(230, Math.floor(ref.y - 84))) : undefined;
     await drawTwoColumnPhotoEvidenceTable(
       outDoc,
       ref,
@@ -2408,7 +2417,8 @@ export async function renderCroquisLayerPage(
       v15HeaderEmbed,
       extraPhotos.heading || 'EVIDENCIA FOTOGRÁFICA',
       extraPhotos.images,
-      embedImage
+      embedImage,
+      customH
     );
   }
 

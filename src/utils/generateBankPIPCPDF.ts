@@ -655,7 +655,7 @@ export async function generateBankPIPCPDF(
                 subtitle: 'Registro visual del área externa designada como punto de reunión.'
               }
             : undefined,
-          { layerId: 'punto_reunion', symbologyTypes: ['punto_reunion'] }
+          { layerId: 'punto_reunion', symbologyTypes: ['punto_reunion'], compactSinglePage: true }
         )
       );
       continue;
