@@ -1838,22 +1838,24 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
     const drawVectorHazardIcon = (pg: PDFPage, type: string, cx: number, cy: number, size: number) => {
       const r = size / 2;
       if (type === 'pin_sucursal') {
-        pg.drawCircle({ x: cx, y: cy + r * 0.25, size: r * 0.65, color: rgb(0.86, 0.15, 0.15), borderColor: rgb(1, 1, 1), borderWidth: 1 });
-        pg.drawSvgPath(`M 0 ${-r * 0.95} L ${-r * 0.55} ${r * 0.05} L ${r * 0.55} ${r * 0.05} Z`, {
+        // En pdf-lib drawSvgPath usa eje Y hacia abajo (SVG), por eso la punta inferior lleva +y
+        pg.drawCircle({ x: cx, y: cy + r * 0.25, size: r * 0.62, color: rgb(0.86, 0.15, 0.15), borderColor: rgb(1, 1, 1), borderWidth: 1 });
+        pg.drawSvgPath(`M 0 ${r * 0.95} L ${-r * 0.56} ${-r * 0.02} L ${r * 0.56} ${-r * 0.02} Z`, {
           x: cx,
           y: cy,
           color: rgb(0.86, 0.15, 0.15)
         });
-        pg.drawCircle({ x: cx, y: cy + r * 0.25, size: r * 0.26, color: rgb(1, 1, 1) });
+        pg.drawCircle({ x: cx, y: cy + r * 0.25, size: r * 0.25, color: rgb(1, 1, 1) });
       } else if (type === 'riesgo_electrico') {
-        pg.drawSvgPath(`M 0 ${r * 0.85} L ${r * 0.92} ${-r * 0.78} L ${-r * 0.92} ${-r * 0.78} Z`, {
+        // Triángulo con vértice hacia arriba (-y en SVG) y base plana abajo (+y)
+        pg.drawSvgPath(`M 0 ${-r * 0.85} L ${r * 0.92} ${r * 0.78} L ${-r * 0.92} ${r * 0.78} Z`, {
           x: cx,
           y: cy,
           color: rgb(0.98, 0.8, 0.08),
           borderColor: rgb(0.1, 0.1, 0.1),
           borderWidth: 1
         });
-        pg.drawSvgPath(`M ${r * 0.12} ${r * 0.35} L ${-r * 0.28} ${-r * 0.1} L ${r * 0.05} ${-r * 0.1} L ${-r * 0.12} ${-r * 0.62} L ${r * 0.32} ${r * 0.02} L ${0} ${r * 0.02} Z`, {
+        pg.drawSvgPath(`M ${r * 0.12} ${-r * 0.35} L ${-r * 0.28} ${r * 0.1} L ${r * 0.05} ${r * 0.1} L ${-r * 0.12} ${r * 0.62} L ${r * 0.32} ${-r * 0.02} L 0 ${-r * 0.02} Z`, {
           x: cx,
           y: cy,
           color: rgb(0.08, 0.08, 0.08)
@@ -1885,7 +1887,8 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
           color: rgb(1, 1, 1)
         });
       } else if (type === 'colision') {
-        pg.drawSvgPath(`M 0 ${r * 0.85} L ${r * 0.65} ${-r * 0.62} L ${-r * 0.65} ${-r * 0.62} Z`, {
+        // Cono con punta hacia arriba (-y en SVG) y base plana apoyada sobre el rectángulo inferior
+        pg.drawSvgPath(`M 0 ${-r * 0.85} L ${r * 0.65} ${r * 0.62} L ${-r * 0.65} ${r * 0.62} Z`, {
           x: cx,
           y: cy,
           color: rgb(0.97, 0.45, 0.09),
