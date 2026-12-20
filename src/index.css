@@ -82,3 +82,8 @@ html, body {
   transform: translateZ(0);
   will-change: transform;
 }
+
+/* Asegurar que los popups de SweetAlert2 siempre aparezcan encima de modales */
+.swal2-container {
+  z-index: 20000 !important;
+}
