@@ -933,22 +933,79 @@ export default function BankPIPCModalSection({
             </div>
 
             {data.nearbySixPlaces.length > 0 && (
-              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-gray-800 border border-slate-200 text-xs space-y-1">
-                <div className="font-bold">6 establecimientos cercanos (Pág. 16, nombre y categoría):</div>
-                {data.nearbySixPlaces.map((pl, idx) => (
-                  <div key={idx} className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={pl.name}
-                      onChange={(e) =>
+              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 text-xs space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-bold">6 establecimientos cercanos (Pág. 16, nombre y categoría):</div>
+                  {data.nearbySixPlaces.length < 6 && data.surroundingRisks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const used = new Set(data.nearbySixPlaces.map((p) => (p.name || '').toLowerCase()));
+                        const nextCandidate =
+                          data.surroundingRisks.find((r) => !used.has((r.name || '').toLowerCase())) ||
+                          data.surroundingRisks[0];
+                        if (!nextCandidate) return;
                         patch({
-                          nearbySixPlaces: data.nearbySixPlaces.map((x, i) =>
-                            i === idx ? { ...x, name: e.target.value } : x
-                          )
-                        })
-                      }
-                      className="px-2 py-1 rounded border border-slate-200 bg-white dark:bg-gray-900 text-[11px]"
-                    />
+                          nearbySixPlaces: [
+                            ...data.nearbySixPlaces,
+                            {
+                              name: nextCandidate.name,
+                              category: translatePlaceToSpanishCategory(nextCandidate.types, undefined, nextCandidate.name)
+                            }
+                          ]
+                        });
+                      }}
+                      className="px-2 py-0.5 rounded bg-white dark:bg-gray-900 border border-slate-300 dark:border-gray-600 text-[10px] font-bold text-[#004650] dark:text-teal-300 hover:bg-teal-50"
+                    >
+                      + Agregar espacio ({data.nearbySixPlaces.length}/6)
+                    </button>
+                  )}
+                </div>
+                {data.nearbySixPlaces.map((pl, idx) => (
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
+                    <div className="flex flex-col gap-1">
+                      {data.surroundingRisks.length > 0 && (
+                        <select
+                          aria-label={`Elegir establecimiento ${idx + 1}`}
+                          value={
+                            data.surroundingRisks.some((r) => r.name === pl.name) ? pl.name : ''
+                          }
+                          onChange={(e) => {
+                            const pickedName = e.target.value;
+                            if (!pickedName) return;
+                            const found = data.surroundingRisks.find((r) => r.name === pickedName);
+                            if (!found) return;
+                            const nextCat = translatePlaceToSpanishCategory(found.types, undefined, found.name);
+                            patch({
+                              nearbySixPlaces: data.nearbySixPlaces.map((x, i) =>
+                                i === idx ? { name: found.name, category: nextCat } : x
+                              )
+                            });
+                          }}
+                          className="px-2 py-1 rounded border border-blue-200 dark:border-blue-800 bg-blue-50/40 dark:bg-gray-900 text-[11px] font-semibold text-[#0f294a] dark:text-blue-200"
+                        >
+                          <option value="">Elegir de la lista...</option>
+                          {data.surroundingRisks.map((rk, ri) => (
+                            <option key={`${rk.name}-${ri}`} value={rk.name}>
+                              {rk.name} ({rk.distance || '—'})
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <input
+                        type="text"
+                        value={pl.name}
+                        onChange={(e) =>
+                          patch({
+                            nearbySixPlaces: data.nearbySixPlaces.map((x, i) =>
+                              i === idx ? { ...x, name: e.target.value } : x
+                            )
+                          })
+                        }
+                        placeholder="Nombre del establecimiento"
+                        className="px-2 py-1 rounded border border-slate-200 bg-white dark:bg-gray-900 text-[11px]"
+                      />
+                    </div>
                     <input
                       type="text"
                       value={pl.category}
@@ -959,8 +1016,42 @@ export default function BankPIPCModalSection({
                           )
                         })
                       }
-                      className="px-2 py-1 rounded border border-slate-200 bg-white dark:bg-gray-900 text-[11px]"
+                      placeholder="Categoría en español"
+                      className="px-2 py-1 rounded border border-slate-200 bg-white dark:bg-gray-900 text-[11px] h-fit self-end"
                     />
+                    <div className="flex items-center gap-1 self-end">
+                      {data.surroundingRisks.length > 1 && (
+                        <button
+                          type="button"
+                          title="Cambiar este establecimiento por otro distinto (Reroll individual)"
+                          onClick={() => {
+                            const used = new Set(
+                              data.nearbySixPlaces
+                                .filter((_, i) => i !== idx)
+                                .map((x) => (x.name || '').toLowerCase())
+                            );
+                            const candidates = data.surroundingRisks.filter(
+                              (r) => !used.has((r.name || '').toLowerCase()) && r.name !== pl.name
+                            );
+                            const pool =
+                              candidates.length > 0
+                                ? candidates
+                                : data.surroundingRisks.filter((r) => r.name !== pl.name);
+                            if (pool.length === 0) return;
+                            const pick = pool[Math.floor(Math.random() * pool.length)];
+                            const nextCat = translatePlaceToSpanishCategory(pick.types, undefined, pick.name);
+                            patch({
+                              nearbySixPlaces: data.nearbySixPlaces.map((x, i) =>
+                                i === idx ? { name: pick.name, category: nextCat } : x
+                              )
+                            });
+                          }}
+                          className="px-2 py-1 rounded border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 hover:bg-slate-100 text-[11px] font-bold text-[#0f294a] dark:text-blue-200 touch-manipulation"
+                        >
+                          ↻
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
