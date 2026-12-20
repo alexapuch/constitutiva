@@ -511,7 +511,7 @@ export async function generateBankPIPCPDF(
       continue;
     }
     if (pNum === 18) {
-      pushDynamicPages(18, renderCartaResponsabilidadP18(ctx));
+      pushDynamicPages(18, await renderCartaResponsabilidadP18(ctx));
       continue;
     }
     if (pNum === 24) {

@@ -879,8 +879,8 @@ export async function renderZonasPrincipalesP17(ctx: DynamicRenderCtx): Promise<
 }
 
 /** Pág. 18 — Carta de Responsabilidad */
-export function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, v15HeaderEmbed } = ctx;
+export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, v15HeaderEmbed, embedImage } = ctx;
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Carta de responsabilidad', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(ref.page, fonts, 'CARTA DE RESPONSABILIDAD', ref.y);
 
@@ -940,17 +940,30 @@ export function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): PDFPage[] 
     color: BANAMEX_DARK_TEXT
   });
 
-  ref.y -= 66;
+  ref.y -= 78;
   const rep = cleanPdfText(data.representanteLegal || 'DAVID ALONSO FLORES MARES').toUpperCase();
   const subRep = 'REPRESENTANTE LEGAL';
+
+  const davidSigUrl = await tryFetchImageAsDataUrl('/firmas/firma_david.png');
+  const davidSigIm = await embedImage(davidSigUrl || undefined);
+
   if (data.incluirResponsableElaboracion) {
-    // Dos firmas: Representante legal y Responsable de elaboración
+    const jorgeSigUrl = await tryFetchImageAsDataUrl('/firmas/firma_jorge.png');
+    const jorgeSigIm = await embedImage(jorgeSigUrl || undefined);
+
+    // Dos firmas: Representante legal (izq.) y Responsable de elaboración (der.)
+    if (davidSigIm) {
+      drawFittedImageInBox(ref.page, davidSigIm, 84, ref.y + 2, 160, 56);
+    }
     ref.page.drawLine({ start: { x: 54, y: ref.y }, end: { x: 274, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
     const srw = fonts.bold.widthOfTextAtSize(subRep, 8.2);
     ref.page.drawText(subRep, { x: 164 - srw / 2, y: ref.y - 14, size: 8.2, font: fonts.bold, color: BANAMEX_DARK_TEXT });
     const rw = fonts.regular.widthOfTextAtSize(rep, 8.4);
     ref.page.drawText(rep, { x: 164 - rw / 2, y: ref.y - 26, size: 8.4, font: fonts.regular, color: BANAMEX_TEAL });
 
+    if (jorgeSigIm) {
+      drawFittedImageInBox(ref.page, jorgeSigIm, 359, ref.y + 2, 160, 68);
+    }
     ref.page.drawLine({ start: { x: 316, y: ref.y }, end: { x: 562, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
     const subResp1 = 'RESPONSABLE DE LA COORDINACIÓN DE LA';
     const subResp2 = 'ACTUALIZACIÓN/ELABORACIÓN DEL PROGRAMA INTERNO';
@@ -962,7 +975,10 @@ export function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): PDFPage[] 
     ref.page.drawText(subResp2, { x: 439 - s2w / 2, y: ref.y - 24, size: 7.4, font: fonts.bold, color: BANAMEX_DARK_TEXT });
     ref.page.drawText(resp, { x: 439 - respW / 2, y: ref.y - 36, size: 8.2, font: fonts.regular, color: BANAMEX_TEAL });
   } else {
-    // Solo Representante legal (ej. entrega en Protección Civil de Mérida)
+    // Solo Representante legal (sin nombre ni firma de Jorge Humberto)
+    if (davidSigIm) {
+      drawFittedImageInBox(ref.page, davidSigIm, 221, ref.y + 2, 170, 60);
+    }
     ref.page.drawLine({ start: { x: 176, y: ref.y }, end: { x: 436, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
     const srw = fonts.bold.widthOfTextAtSize(subRep, 8.8);
     ref.page.drawText(subRep, { x: 306 - srw / 2, y: ref.y - 15, size: 8.8, font: fonts.bold, color: BANAMEX_DARK_TEXT });
