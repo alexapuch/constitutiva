@@ -692,14 +692,14 @@ export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PD
     fonts,
     'ENTORNO INMEDIATO, NIVELES Y ESCALERAS',
     ref.y,
-    'Seis establecimientos cercanos identificados y características operativas de evacuación.'
+    'Establecimientos cercanos identificados y características operativas de evacuación.'
   );
 
-  const sixRows: string[][] = [];
-  for (let i = 0; i < 6; i++) {
-    const pl = data.nearbySixPlaces[i];
-    sixRows.push([String(i + 1), pl?.name || 'Por confirmar', pl?.category || 'Comercio / Servicio']);
-  }
+  const validPlaces = (data.nearbySixPlaces || []).filter((pl) => Boolean(pl?.name && pl.name.trim()));
+  const sixRows: string[][] =
+    validPlaces.length > 0
+      ? validPlaces.map((pl, i) => [String(i + 1), pl.name.trim(), pl.category || 'Comercio / Servicio'])
+      : [['—', 'Sin establecimientos registrados', '—']];
   drawCorporateTable(outDoc, ref, fonts, ['#', 'Establecimiento cercano', 'Giro o categoría'], sixRows, [32, 312, 180], {
     boldCol0: true,
     fontSize: 8.5
@@ -2898,16 +2898,17 @@ export function renderAnalisisIncendioP54(ctx: DynamicRenderCtx): PDFPage[] {
   ref.page.drawText('Riesgo Alto', { x: x0 + colWidths[0] + colWidths[1] + 38, y: ref.y - 15.5, size: 9.5, font: fonts.bold, color: rgb(1, 1, 1) });
   ref.y -= headerH;
 
-  const tablaA1Rows: Array<[string, string, string]> = [
-    ['Superficie construida (m²)', 'Menor de 3,000', 'Igual o mayor de 3,000'],
-    ['Inventario de gases inflamables (litros)', 'Menor de 3,000', 'Igual o mayor de 3,000'],
-    ['Inventario de líquidos inflamables (litros)', 'Menor de 1,400', 'Igual o mayor de 1,400'],
-    ['Inventario de líquidos combustibles (litros)', 'Menor de 2,000', 'Igual o mayor de 2,000'],
-    ['Inventario de sólidos combustibles, incluido el mobiliario del centro de trabajo (kg)', 'Menor de 15,000', 'Igual o mayor de 15,000'],
-    ['Materiales pirofóricos y explosivos (kg)', 'No aplica', 'Cualquier cantidad']
+  const evalP54 = computeBankFireRiskEvaluation(data);
+  const tablaA1Rows: Array<[string, string, string, 'ord' | 'alto']> = [
+    ['Superficie construida (m²)', 'Menor de 3,000', 'Igual o mayor de 3,000', evalP54.m2 >= 3000 ? 'alto' : 'ord'],
+    ['Inventario de gases inflamables (litros)', 'Menor de 3,000', 'Igual o mayor de 3,000', evalP54.gas >= 3000 ? 'alto' : 'ord'],
+    ['Inventario de líquidos inflamables (litros)', 'Menor de 1,400', 'Igual o mayor de 1,400', evalP54.flamm >= 1400 ? 'alto' : 'ord'],
+    ['Inventario de líquidos combustibles (litros)', 'Menor de 2,000', 'Igual o mayor de 2,000', evalP54.comb >= 2000 ? 'alto' : 'ord'],
+    ['Inventario de sólidos combustibles, incluido el mobiliario del centro de trabajo (kg)', 'Menor de 15,000', 'Igual o mayor de 15,000', evalP54.solids >= 15000 ? 'alto' : 'ord'],
+    ['Materiales pirofóricos y explosivos (kg)', 'No aplica', 'Cualquier cantidad', evalP54.pyro > 0 ? 'alto' : 'ord']
   ];
 
-  for (const [concepto, ordTxt, altoTxt] of tablaA1Rows) {
+  for (const [concepto, ordTxt, altoTxt, matchCol] of tablaA1Rows) {
     const cLines = wrapTextLines(concepto, fonts.regular, 8.8, colWidths[0] - 14);
     const rowH = Math.max(24, cLines.length * 11.5 + 10);
     // Celdas con bordes y colorimetría diferenciada
@@ -2937,6 +2938,17 @@ export function renderAnalisisIncendioP54(ctx: DynamicRenderCtx): PDFPage[] {
       color: SOFT_RED_BG,
       borderColor: BANAMEX_BORDER,
       borderWidth: 0.6
+    });
+    // Contorno rojo nítido alrededor de la celda que corresponde al inmueble
+    const hiX = matchCol === 'ord' ? x0 + colWidths[0] : x0 + colWidths[0] + colWidths[1];
+    const hiW = matchCol === 'ord' ? colWidths[1] : colWidths[2];
+    ref.page.drawRectangle({
+      x: hiX + 1.5,
+      y: ref.y - rowH + 1.5,
+      width: hiW - 3,
+      height: rowH - 3,
+      borderColor: rgb(0.84, 0.12, 0.12),
+      borderWidth: 2.0
     });
 
     let ty = ref.y - 14;

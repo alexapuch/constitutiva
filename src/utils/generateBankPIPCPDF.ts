@@ -739,7 +739,8 @@ export async function generateBankPIPCPDF(
             const dh = im.height * sc;
             pg.drawImage(im, {
               x: boxX + (boxW - dw) / 2,
-              y: boxY + (boxH - dh) / 2,
+              // Alinear arriba cerca del encabezado (evita que fotos cortas/cuadradas queden flotando en medio)
+              y: boxY + boxH - dh - 8,
               width: dw,
               height: dh
             });
