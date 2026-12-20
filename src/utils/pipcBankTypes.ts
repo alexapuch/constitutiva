@@ -497,6 +497,7 @@ export interface BankPIPCData {
   meetingPointLocation: string;
   meetingPointCharacteristics: string;
   meetingPointDimensions: string;
+  meetingPointPhotos?: PastedEvidenceImage[];
   smokeDetectors: BankSmokeDetectorItem[];
   smokeDetectorPhotos?: PastedEvidenceImage[];
   extinguisherPhotos?: PastedEvidenceImage[];
@@ -737,6 +738,7 @@ export function createDefaultBankPIPCData(
     meetingPointLocation: '',
     meetingPointCharacteristics: '',
     meetingPointDimensions: '',
+    meetingPointPhotos: [],
     smokeDetectors: [],
     smokeDetectorPhotos: [],
     extinguisherPhotos: [],

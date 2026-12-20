@@ -93,6 +93,7 @@ export function stripHeavyDocBinaries(
   cacheArr(data.exitPhotos);
   cacheArr(data.smokeDetectorPhotos);
   cacheArr(data.extinguisherPhotos);
+  cacheArr(data.meetingPointPhotos);
   for (const [k, v] of Object.entries(data.exportedLayerImages || {})) {
     if (v) branchFiles.set(`layer_${k}`, v);
   }
@@ -146,6 +147,7 @@ export function stripHeavyDocBinaries(
     exitPhotos: stripImgs(candidate.exitPhotos || []),
     smokeDetectorPhotos: stripImgs(candidate.smokeDetectorPhotos || []),
     extinguisherPhotos: stripImgs(candidate.extinguisherPhotos || []),
+    meetingPointPhotos: stripImgs(candidate.meetingPointPhotos || []),
     surroundingRisks: (candidate.surroundingRisks || []).map((rk) =>
       rk?.photoUri && rk.photoUri.startsWith('data:')
         ? { ...rk, photoUri: '' }
@@ -225,6 +227,7 @@ export function hydrateSessionDocBinaries(branchId: string, data: BankPIPCData):
     exitPhotos: rehydrateArr(data.exitPhotos || []),
     smokeDetectorPhotos: rehydrateArr(data.smokeDetectorPhotos || []),
     extinguisherPhotos: rehydrateArr(data.extinguisherPhotos || []),
+    meetingPointPhotos: rehydrateArr(data.meetingPointPhotos || []),
     surroundingRisks: (data.surroundingRisks || []).map((rk, i) => ({
       ...rk,
       photoUri: rk?.photoUri || branchFiles.get(`risk_${i}_${rk?.name || ''}`) || ''

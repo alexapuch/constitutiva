@@ -639,7 +639,13 @@ export async function generateBankPIPCPDF(
             ],
             colWidths: [170, 114, 240]
           },
-          undefined,
+          data.meetingPointPhotos && data.meetingPointPhotos.length > 0
+            ? {
+                images: data.meetingPointPhotos,
+                heading: 'EVIDENCIA FOTOGRÁFICA DEL PUNTO DE REUNIÓN',
+                subtitle: 'Registro visual del área externa designada como punto de reunión.'
+              }
+            : undefined,
           { layerId: 'punto_reunion', symbologyTypes: ['punto_reunion'] }
         )
       );

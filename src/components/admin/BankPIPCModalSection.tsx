@@ -1934,6 +1934,15 @@ export default function BankPIPCModalSection({
                   className="w-full px-2.5 py-1.5 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs resize-y"
                 />
               </div>
+              <div className="pt-1">
+                <BankImagePasteGrid
+                  title="Evidencia fotográfica del punto de reunión (Pág. 78)"
+                  subtitle="Pega (Ctrl+V) o sube fotografías del área designada como punto de reunión."
+                  images={data.meetingPointPhotos || []}
+                  onChange={(meetingPointPhotos) => patch({ meetingPointPhotos })}
+                  onCompressFile={onCompressFile}
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200 dark:border-gray-700">
