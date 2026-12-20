@@ -202,6 +202,21 @@ export const MUNICIPALITY_PROFILES: Record<BankMunicipalityId, MunicipalityProfi
   }
 };
 
+export type ExternalHazardType =
+  | 'pin_sucursal'
+  | 'riesgo_electrico'
+  | 'manifestaciones'
+  | 'gas_lp'
+  | 'colision';
+
+export interface ExternalHazardMarker {
+  id: string;
+  type: ExternalHazardType;
+  xPct: number; // 0-100
+  yPct: number; // 0-100
+  label?: string;
+}
+
 export interface SatelliteArrow {
   id: string;
   x1Pct: number;
@@ -446,6 +461,7 @@ export interface BankPIPCData {
   sateliteMapDataUrl?: string;
   nearbySixPlaces: { name: string; category: string }[];
   surroundingRisks: RiskData[];
+  externalHazardMarkers?: ExternalHazardMarker[];
   surroundingDescription: string;
   colindanciasNote: string;
   croquis200mDataUrl?: string;
@@ -701,6 +717,7 @@ export function createDefaultBankPIPCData(
     sateliteZoom: 18,
     nearbySixPlaces: [],
     surroundingRisks: [],
+    externalHazardMarkers: [],
     surroundingDescription: '',
     colindanciasNote: '',
     alternateBranchName: '',

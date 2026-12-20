@@ -1566,8 +1566,7 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
     'Identificación georreferenciada de establecimientos y factores de riesgo externos.'
   );
 
-  // Generar siempre el croquis satelital actualizado con los pines numerados exactos de la tabla;
-  // si falla o no hay mapsApiKey, usar el croquis guardado en data.croquis200mDataUrl.
+  // Generar siempre el croquis satelital recortado (solo mapa + lista de establecimientos + simbología, sin franjas negras)
   let croqDataUrl = data.croquis200mDataUrl;
   if (
     ctx.mapsApiKey &&
@@ -1585,7 +1584,8 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
         lat: data.lat,
         lng: data.lng,
         places: data.surroundingRisks,
-        mapsApiKey: ctx.mapsApiKey
+        mapsApiKey: ctx.mapsApiKey,
+        bareMapAndLegend: true
       });
       if (liveCroq) croqDataUrl = liveCroq;
     } catch {
@@ -1594,20 +1594,30 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
   }
 
   const croqIm = await embedImage(croqDataUrl);
-  const croqBoxH = 290;
+  // Proporción exacta 980:640 para llenar todo el recuadro sin bandas blancas laterales
+  const croqBoxW = 524;
+  const croqBoxH = 342;
   const croqBoxTop = ref.y;
   const croqBoxBot = croqBoxTop - croqBoxH;
   ref.page.drawRectangle({
     x: 44,
     y: croqBoxBot,
-    width: 524,
+    width: croqBoxW,
     height: croqBoxH,
     color: rgb(1, 1, 1),
     borderColor: BANAMEX_TEAL,
-    borderWidth: 0.8
+    borderWidth: 0.9
   });
   if (croqIm) {
-    drawFittedImageInBox(ref.page, croqIm, 48, croqBoxBot + 4, 516, croqBoxH - 8);
+    const scale = Math.min((croqBoxW - 4) / croqIm.width, (croqBoxH - 4) / croqIm.height);
+    const dw = croqIm.width * scale;
+    const dh = croqIm.height * scale;
+    ref.page.drawImage(croqIm, {
+      x: 44 + (croqBoxW - dw) / 2,
+      y: croqBoxBot + (croqBoxH - dh) / 2,
+      width: dw,
+      height: dh
+    });
   } else {
     const ph = 'Croquis satelital pendiente — confirma coordenadas en el editor para generarlo.';
     const phW = fonts.regular.widthOfTextAtSize(ph, 8.5);
@@ -1698,18 +1708,27 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
       const cols = resolvedPhotos.length <= 4 ? 2 : 3;
       const gap = 12;
       const cardW = (524 - gap * (cols - 1)) / cols;
-      const imgH = cols === 2 ? 215 : 200;
       const capH = 38;
-      const rowStep = imgH + capH + 16;
+      const maxImgH = cols === 2 ? 210 : 190;
+      const minImgH = 98;
 
       for (let i = 0; i < resolvedPhotos.length; i += cols) {
+        const chunk = resolvedPhotos.slice(i, i + cols);
+        // Calcular altura adaptativa por fila/foto según proporción real (evita bandas blancas en fotos horizontales)
+        const cardHeights = chunk.map((item) => {
+          const naturalH = item.im.width > 0 ? (cardW - 6) * (item.im.height / item.im.width) : 140;
+          return Math.max(minImgH, Math.min(maxImgH, naturalH));
+        });
+        const rowImgH = Math.max(...cardHeights);
+        const rowStep = rowImgH + capH + 16;
+
         if (ref.y - rowStep < 58) {
           const next = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean, v15HeaderEmbed);
           ref.pages.push(next.page);
           ref.page = next.page;
           ref.y = next.y;
         }
-        const chunk = resolvedPhotos.slice(i, i + cols);
+
         // Centrar horizontalmente cualquier fila incompleta (ej. 3 arriba + 2 abajo centradas)
         const rowW = chunk.length * cardW + (chunk.length - 1) * gap;
         const startX = 44 + (524 - rowW) / 2;
@@ -1717,19 +1736,37 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
         for (let j = 0; j < chunk.length; j++) {
           const item = chunk[j];
           const x = startX + j * (cardW + gap);
+          const thisImgH = cardHeights[j];
+          // Alinear la base de todas las tarjetas de la misma fila para mantener armonía visual
+          const cardBotY = ref.y - rowImgH - capH;
+          const imgBotY = cardBotY + capH;
+
           ref.page.drawRectangle({
             x,
-            y: ref.y - imgH - capH,
+            y: cardBotY,
             width: cardW,
-            height: imgH + capH,
+            height: thisImgH + capH,
             color: rgb(1, 1, 1),
             borderColor: BANAMEX_BORDER,
             borderWidth: 0.7
           });
-          drawFittedImageInBox(ref.page, item.im, x + 3, ref.y - imgH + 3, cardW - 6, imgH - 6);
+
+          // Ajustar imagen cubriendo el marco exacto adaptado a su orientación
+          const innerW = cardW - 6;
+          const innerH = thisImgH - 6;
+          const fitScale = Math.min(innerW / item.im.width, innerH / item.im.height);
+          const drawW = item.im.width * fitScale;
+          const drawH = item.im.height * fitScale;
+          ref.page.drawImage(item.im, {
+            x: x + 3 + (innerW - drawW) / 2,
+            y: imgBotY + 3 + (innerH - drawH) / 2,
+            width: drawW,
+            height: drawH
+          });
+
           ref.page.drawRectangle({
             x,
-            y: ref.y - imgH - capH,
+            y: cardBotY,
             width: cardW,
             height: capH,
             color: BANAMEX_TEAL
@@ -1740,14 +1777,14 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
           const w2 = fonts.regular.widthOfTextAtSize(line2, cols === 2 ? 7.4 : 6.6);
           ref.page.drawText(line1, {
             x: x + Math.max(4, (cardW - w1) / 2),
-            y: ref.y - imgH - 14,
+            y: cardBotY + 24,
             size: cols === 2 ? 8.2 : 7.3,
             font: fonts.bold,
             color: rgb(1, 1, 1)
           });
           ref.page.drawText(line2, {
             x: x + Math.max(4, (cardW - w2) / 2),
-            y: ref.y - imgH - 27,
+            y: cardBotY + 11,
             size: cols === 2 ? 7.4 : 6.6,
             font: fonts.regular,
             color: rgb(0.92, 0.96, 0.98)
@@ -1756,6 +1793,170 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
         ref.y -= rowStep;
       }
     }
+  }
+
+  // Página dedicada: Croquis de situaciones de riesgo externo (Gas LP, postes eléctricos, manifestaciones, colisión)
+  const hazardMarkers = data.externalHazardMarkers || [];
+  if (hazardMarkers.length > 0) {
+    const hzPage = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos externos', sucursalClean, ejercicioClean, v15HeaderEmbed);
+    ref.pages.push(hzPage.page);
+    ref.page = hzPage.page;
+    ref.y = hzPage.y;
+
+    ref.y = drawSectionHeading(
+      ref.page,
+      fonts,
+      'CROQUIS DE SITUACIONES DE RIESGO EXTERNO',
+      ref.y,
+      'Identificación visual de peligros externos alrededor de la sucursal (gas LP, postes eléctricos, manifestaciones y tránsito vehicular).'
+    );
+
+    const drawVectorHazardIcon = (pg: PDFPage, type: string, cx: number, cy: number, size: number) => {
+      const r = size / 2;
+      if (type === 'pin_sucursal') {
+        pg.drawCircle({ x: cx, y: cy + r * 0.25, size: r * 0.65, color: rgb(0.86, 0.15, 0.15), borderColor: rgb(1, 1, 1), borderWidth: 1 });
+        pg.drawSvgPath(`M 0 ${-r * 0.95} L ${-r * 0.55} ${r * 0.05} L ${r * 0.55} ${r * 0.05} Z`, {
+          x: cx,
+          y: cy,
+          color: rgb(0.86, 0.15, 0.15)
+        });
+        pg.drawCircle({ x: cx, y: cy + r * 0.25, size: r * 0.26, color: rgb(1, 1, 1) });
+      } else if (type === 'riesgo_electrico') {
+        pg.drawSvgPath(`M 0 ${r * 0.85} L ${r * 0.92} ${-r * 0.78} L ${-r * 0.92} ${-r * 0.78} Z`, {
+          x: cx,
+          y: cy,
+          color: rgb(0.98, 0.8, 0.08),
+          borderColor: rgb(0.1, 0.1, 0.1),
+          borderWidth: 1
+        });
+        pg.drawSvgPath(`M ${r * 0.12} ${r * 0.35} L ${-r * 0.28} ${-r * 0.1} L ${r * 0.05} ${-r * 0.1} L ${-r * 0.12} ${-r * 0.62} L ${r * 0.32} ${r * 0.02} L ${0} ${r * 0.02} Z`, {
+          x: cx,
+          y: cy,
+          color: rgb(0.08, 0.08, 0.08)
+        });
+      } else if (type === 'gas_lp') {
+        pg.drawRectangle({
+          x: cx - r * 0.52,
+          y: cy - r * 0.72,
+          width: r * 1.04,
+          height: r * 1.28,
+          color: rgb(0.86, 0.15, 0.15),
+          borderColor: rgb(1, 1, 1),
+          borderWidth: 0.9
+        });
+        pg.drawRectangle({
+          x: cx - r * 0.28,
+          y: cy + r * 0.56,
+          width: r * 0.56,
+          height: r * 0.24,
+          color: rgb(0.7, 0.1, 0.1)
+        });
+        const gTxt = 'GAS';
+        const gw = fonts.bold.widthOfTextAtSize(gTxt, Math.max(4.5, size * 0.24));
+        pg.drawText(gTxt, {
+          x: cx - gw / 2,
+          y: cy - r * 0.18,
+          size: Math.max(4.5, size * 0.24),
+          font: fonts.bold,
+          color: rgb(1, 1, 1)
+        });
+      } else if (type === 'colision') {
+        pg.drawSvgPath(`M 0 ${r * 0.85} L ${r * 0.65} ${-r * 0.62} L ${-r * 0.65} ${-r * 0.62} Z`, {
+          x: cx,
+          y: cy,
+          color: rgb(0.97, 0.45, 0.09),
+          borderColor: rgb(1, 1, 1),
+          borderWidth: 0.8
+        });
+        pg.drawRectangle({ x: cx - r * 0.36, y: cy - r * 0.08, width: r * 0.72, height: r * 0.22, color: rgb(1, 1, 1) });
+        pg.drawRectangle({ x: cx - r * 0.82, y: cy - r * 0.8, width: r * 1.64, height: r * 0.22, color: rgb(0.92, 0.35, 0.05) });
+      } else {
+        // manifestaciones
+        pg.drawCircle({ x: cx, y: cy, size: r * 0.82, color: rgb(0.31, 0.27, 0.9), borderColor: rgb(1, 1, 1), borderWidth: 1 });
+        pg.drawCircle({ x: cx - r * 0.3, y: cy + r * 0.18, size: r * 0.16, color: rgb(1, 1, 1) });
+        pg.drawCircle({ x: cx + r * 0.3, y: cy + r * 0.18, size: r * 0.16, color: rgb(1, 1, 1) });
+        pg.drawCircle({ x: cx, y: cy + r * 0.28, size: r * 0.2, color: rgb(0.99, 0.88, 0.28) });
+        pg.drawRectangle({ x: cx - r * 0.52, y: cy - r * 0.36, width: r * 1.04, height: r * 0.34, color: rgb(1, 1, 1) });
+      }
+    };
+
+    // Columna izquierda: tarjeta de SIMBOLOGÍA
+    const legX = 44;
+    const legW = 166;
+    const mapX = legX + legW + 14;
+    const mapW = 524 - legW - 14; // 344
+    const mapH = 340;
+    const boxTop = ref.y - 6;
+    const boxBot = boxTop - mapH;
+
+    ref.page.drawRectangle({
+      x: legX,
+      y: boxBot,
+      width: legW,
+      height: mapH,
+      color: BANAMEX_CARD_BG,
+      borderColor: BANAMEX_TEAL,
+      borderWidth: 0.8
+    });
+    ref.page.drawRectangle({ x: legX, y: boxTop - 22, width: legW, height: 22, color: BANAMEX_TEAL });
+    ref.page.drawText('SIMBOLOGÍA', { x: legX + 10, y: boxTop - 15, size: 8.5, font: fonts.bold, color: rgb(1, 1, 1) });
+
+    const legendDefs: { type: string; text: string }[] = [
+      { type: 'pin_sucursal', text: `UBICACIÓN ${cleanPdfText(data.sucursal || 'SUCURSAL').toUpperCase()}` },
+      { type: 'riesgo_electrico', text: 'RIESGO ELÉCTRICO POR POSTES DE LUZ QUE PUEDEN CAER' },
+      { type: 'manifestaciones', text: 'RIESGO DE MANIFESTACIONES POR INCONFORMIDADES' },
+      { type: 'gas_lp', text: 'RIESGO FUGA / EXPLOSIÓN DE GAS LP' },
+      { type: 'colision', text: 'RIESGO COLISIÓN EN CALLES CON TRÁNSITO FRECUENTE' }
+    ];
+
+    let ly = boxTop - 52;
+    for (const def of legendDefs) {
+      drawVectorHazardIcon(ref.page, def.type, legX + 24, ly, 26);
+      const tLines = wrapTextLines(def.text, fonts.bold, 7, legW - 50).slice(0, 3);
+      let ty = ly + ((tLines.length - 1) * 8) / 2 - 2;
+      for (const tl of tLines) {
+        ref.page.drawText(tl, { x: legX + 44, y: ty, size: 7, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+        ty -= 8.5;
+      }
+      ly -= 58;
+    }
+
+    // Columna derecha: mapa satelital + marcadores vectoriales colocados por el usuario
+    ref.page.drawRectangle({
+      x: mapX,
+      y: boxBot,
+      width: mapW,
+      height: mapH,
+      color: rgb(1, 1, 1),
+      borderColor: BANAMEX_TEAL,
+      borderWidth: 0.8
+    });
+
+    const satUrl =
+      data.sateliteMapDataUrl ||
+      (ctx.mapsApiKey && data.lat && data.lng
+        ? `https://maps.googleapis.com/maps/api/staticmap?center=${data.lat},${data.lng}&zoom=${data.sateliteZoom || 18}&size=640x480&scale=2&maptype=satellite&key=${ctx.mapsApiKey}`
+        : undefined);
+    const satData = satUrl ? await tryFetchImageAsDataUrl(satUrl) : null;
+    const satIm = await embedImage(satData || undefined);
+    if (satIm) {
+      const sc = Math.min((mapW - 4) / satIm.width, (mapH - 4) / satIm.height);
+      const dw = satIm.width * sc;
+      const dh = satIm.height * sc;
+      const dx = mapX + (mapW - dw) / 2;
+      const dy = boxBot + (mapH - dh) / 2;
+      ref.page.drawImage(satIm, { x: dx, y: dy, width: dw, height: dh });
+
+      for (const m of hazardMarkers) {
+        const mx = dx + (m.xPct / 100) * dw;
+        const my = dy + dh - (m.yPct / 100) * dh;
+        drawVectorHazardIcon(ref.page, m.type, mx, my, 22);
+      }
+    } else {
+      const ph = 'Vista satelital pendiente en editor';
+      ref.page.drawText(ph, { x: mapX + 95, y: boxBot + mapH / 2, size: 8.5, font: fonts.regular, color: BANAMEX_MUTED });
+    }
+    ref.y = boxBot - 16;
   }
 
   return ref.pages;

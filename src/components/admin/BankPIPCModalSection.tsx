@@ -56,6 +56,7 @@ import {
 import PIPCBotiquinesPanel from './PIPCBotiquinesPanel';
 import { createEmptyBotiquinRecord } from '../../utils/pipcBotiquines';
 import BankAccessibilityEditor from './BankAccessibilityEditor';
+import BankExternalHazardsEditor from './BankExternalHazardsEditor';
 import BankPlanEditor from './BankPlanEditor';
 import BankImagePasteGrid from './BankImagePasteGrid';
 import BankDocumentsUploader from './BankDocumentsUploader';
@@ -1439,6 +1440,12 @@ export default function BankPIPCModalSection({
                 </p>
               </div>
             )}
+
+            <BankExternalHazardsEditor
+              data={data}
+              onChange={patch}
+              mapsApiKey={mapsApiKey}
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>

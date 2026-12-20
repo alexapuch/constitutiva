@@ -656,8 +656,9 @@ export async function generateCroquis250mDataUrl(params: {
   lng: number;
   places: RiskData[];
   mapsApiKey: string;
+  bareMapAndLegend?: boolean;
 }): Promise<string | null> {
-  const { lat, lng, places, mapsApiKey } = params;
+  const { lat, lng, places, mapsApiKey, bareMapAndLegend = false } = params;
   if (isNaN(lat) || isNaN(lng) || !mapsApiKey) return null;
 
   const W = 980;
@@ -1199,10 +1200,36 @@ export async function generateCroquis250mDataUrl(params: {
   ctx.strokeStyle = '#000000';
   ctx.strokeRect(0, 0, W, H);
 
-  const resultDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+  let outCanvas = canvas;
+  if (bareMapAndLegend) {
+    const cropped = document.createElement('canvas');
+    cropped.width = W * SCALE;
+    cropped.height = bodyH * SCALE;
+    const cCtx = cropped.getContext('2d');
+    if (cCtx) {
+      cCtx.drawImage(
+        canvas,
+        0,
+        bodyY * SCALE,
+        W * SCALE,
+        bodyH * SCALE,
+        0,
+        0,
+        W * SCALE,
+        bodyH * SCALE
+      );
+      outCanvas = cropped;
+    }
+  }
+
+  const resultDataUrl = outCanvas.toDataURL('image/jpeg', 0.9);
   try {
     canvas.width = 0;
     canvas.height = 0;
+    if (outCanvas !== canvas) {
+      outCanvas.width = 0;
+      outCanvas.height = 0;
+    }
   } catch {
     // ignore
   }
