@@ -2218,12 +2218,16 @@ async function drawLayerSymbologyBox(
   const uniqueTypes = Array.from(new Set(signalTypes.filter((t) => Boolean(SIGNAL_MEANINGS[t]))));
   if (uniqueTypes.length === 0) return;
 
-  const cols = uniqueTypes.length === 1 ? 1 : 2;
-  const rowH = 30;
+  const cols = uniqueTypes.length <= 3 ? 1 : 2;
+  const headerH = 24;
+  const rowH = cols === 1 ? 54 : 48;
+  const iconSize = cols === 1 ? 42 : 36;
+  const labelSize = cols === 1 ? 10.5 : 9.4;
+  const meaningSize = cols === 1 ? 9.2 : 8.0;
   const rowsCount = Math.ceil(uniqueTypes.length / cols);
-  const boxH = 18 + rowsCount * rowH;
+  const boxH = headerH + rowsCount * rowH;
 
-  if (ref.y - boxH < 56) {
+  if (ref.y - boxH < 52) {
     const next = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
     ref.pages.push(next.page);
     ref.page = next.page;
@@ -2232,11 +2236,11 @@ async function drawLayerSymbologyBox(
 
   const topY = ref.y;
   // Encabezado SIMBOLOGÍA
-  ref.page.drawRectangle({ x: 44, y: topY - 18, width: 524, height: 18, color: BANAMEX_TEAL });
+  ref.page.drawRectangle({ x: 44, y: topY - headerH, width: 524, height: headerH, color: BANAMEX_TEAL });
   ref.page.drawText('SIMBOLOGÍA', {
-    x: 52,
-    y: topY - 12.5,
-    size: 8.2,
+    x: 54,
+    y: topY - 16,
+    size: 10.5,
     font: fonts.bold,
     color: rgb(1, 1, 1)
   });
@@ -2248,7 +2252,7 @@ async function drawLayerSymbologyBox(
     const r = Math.floor(i / cols);
     const c = i % cols;
     const cellX = 44 + c * colW;
-    const cellTop = topY - 18 - r * rowH;
+    const cellTop = topY - headerH - r * rowH;
     const cellBot = cellTop - rowH;
 
     ref.page.drawRectangle({
@@ -2258,40 +2262,52 @@ async function drawLayerSymbologyBox(
       height: rowH,
       color: r % 2 === 0 ? rgb(1, 1, 1) : BANAMEX_CARD_BG,
       borderColor: BANAMEX_BORDER,
-      borderWidth: 0.5
+      borderWidth: 0.6
     });
 
     if (pal?.imgUrl) {
       const dataUrl = await tryFetchImageAsDataUrl(pal.imgUrl);
       const iconIm = await embedImage(dataUrl || undefined);
       if (iconIm) {
-        drawFittedImageInBox(ref.page, iconIm, cellX + 6, cellBot + 4, 22, 22);
+        const sc = Math.min(iconSize / iconIm.width, iconSize / iconIm.height);
+        const dw = iconIm.width * sc;
+        const dh = iconIm.height * sc;
+        ref.page.drawImage(iconIm, {
+          x: cellX + 8 + (iconSize - dw) / 2,
+          y: cellBot + (rowH - dh) / 2,
+          width: dw,
+          height: dh
+        });
       }
     }
 
     const label = cleanPdfText(pal?.label || st.toUpperCase());
     const meaning = cleanPdfText(SIGNAL_MEANINGS[st] || '');
-    const textMaxW = colW - 38;
+    const textX = cellX + iconSize + 16;
+    const textMaxW = colW - iconSize - 24;
+    const mLines = wrapTextLines(meaning, fonts.regular, meaningSize, textMaxW).slice(0, 2);
+    const totalTxtH = labelSize + 4 + mLines.length * (meaningSize + 2);
+    const txtTop = cellTop - (rowH - totalTxtH) / 2 - labelSize + 1.5;
+
     ref.page.drawText(label, {
-      x: cellX + 34,
-      y: cellTop - 11,
-      size: 7.4,
+      x: textX,
+      y: txtTop,
+      size: labelSize,
       font: fonts.bold,
       color: BANAMEX_TEAL
     });
-    const mLines = wrapTextLines(meaning, fonts.regular, 6.4, textMaxW).slice(0, 2);
     mLines.forEach((ml, li) => {
       ref.page.drawText(ml, {
-        x: cellX + 34,
-        y: cellTop - 20 - li * 7.2,
-        size: 6.4,
+        x: textX,
+        y: txtTop - (meaningSize + 4) - li * (meaningSize + 2),
+        size: meaningSize,
         font: fonts.regular,
         color: BANAMEX_DARK_TEXT
       });
     });
   }
 
-  ref.y = topY - boxH - 10;
+  ref.y = topY - boxH - 12;
 }
 
 /** Croquis genérico de capa (P66, P71, P74, P78, P79) */
@@ -2311,7 +2327,7 @@ export async function renderCroquisLayerPage(
 
   const im = await embedImage(layerImgUrl);
   if (im) {
-    const croqH = 310;
+    const croqH = 325;
     ref.page.drawRectangle({
       x: 44,
       y: ref.y - croqH,
@@ -2319,10 +2335,18 @@ export async function renderCroquisLayerPage(
       height: croqH,
       color: rgb(1, 1, 1),
       borderColor: BANAMEX_TEAL,
-      borderWidth: 0.7
+      borderWidth: 0.8
     });
-    drawFittedImageInBox(ref.page, im, 48, ref.y - croqH + 4, 516, croqH - 8);
-    ref.y -= croqH + 12;
+    const sc = Math.min(516 / im.width, (croqH - 8) / im.height);
+    const dw = im.width * sc;
+    const dh = im.height * sc;
+    ref.page.drawImage(im, {
+      x: 44 + (524 - dw) / 2,
+      y: ref.y - croqH + (croqH - dh) / 2,
+      width: dw,
+      height: dh
+    });
+    ref.y -= croqH + 14;
   } else {
     drawParagraphs(outDoc, ref, fonts, ['Croquis pendiente de exportación en el Editor de Planos.']);
   }
@@ -2342,7 +2366,7 @@ export async function renderCroquisLayerPage(
   if (extraTable && extraTable.rows.length > 0) {
     drawCorporateTable(outDoc, ref, fonts, extraTable.headers, extraTable.rows, extraTable.colWidths, {
       boldCol0: true,
-      fontSize: 8.5
+      fontSize: 9.8
     });
   }
 
@@ -3189,8 +3213,26 @@ export async function renderSalidasEvacuacionP74(ctx: DynamicRenderCtx): Promise
     data.planLevels[0]?.imageDataUrl;
   const im = await embedImage(liveSalidasUrl || undefined);
   if (im) {
-    drawFittedImageInBox(ref.page, im, 44, ref.y - 305, 524, 305);
-    ref.y -= 320;
+    const croqH = 345;
+    ref.page.drawRectangle({
+      x: 44,
+      y: ref.y - croqH,
+      width: 524,
+      height: croqH,
+      color: rgb(1, 1, 1),
+      borderColor: BANAMEX_TEAL,
+      borderWidth: 0.8
+    });
+    const sc = Math.min(516 / im.width, (croqH - 8) / im.height);
+    const dw = im.width * sc;
+    const dh = im.height * sc;
+    ref.page.drawImage(im, {
+      x: 44 + (524 - dw) / 2,
+      y: ref.y - croqH + (croqH - dh) / 2,
+      width: dw,
+      height: dh
+    });
+    ref.y -= croqH + 16;
   } else {
     drawParagraphs(outDoc, ref, fonts, [
       'Croquis de salidas de emergencia pendiente de exportación en el Editor de Planos (capa Salidas y rutas de evacuación).'
@@ -3213,8 +3255,8 @@ export async function renderSalidasEvacuacionP74(ctx: DynamicRenderCtx): Promise
     fonts,
     ['Salida', 'Zona / Ubicación', 'Medidas (Alto × Ancho)', 'Descripción'],
     rows,
-    [105, 115, 124, 180],
-    { boldCol0: true, fontSize: 8.3 }
+    [102, 114, 128, 180],
+    { boldCol0: true, fontSize: 9.8 }
   );
 
   return ref.pages;
