@@ -603,7 +603,7 @@ export async function generateBankPIPCPDF(
     finalPagesMeta.push({ page, isStaticV15: true, skipFrame: pNum === 1 });
 
     if (pNum === 1) {
-      drawMaskedText(page, `DOCUMENTO TÉCNICO / ${ejercicioClean}`, 44, 622.9, 240, 16, fontBold, 11, rgb(1, 1, 1), -3, undefined, BANAMEX_TEAL);
+      drawMaskedText(page, ejercicioClean, 44, 622.9, 260, 22, fontBold, 18, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
       drawMaskedText(page, sucursalClean, 44, 430.3, 520, 24, fontBold, 19, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
       drawMaskedText(page, `SIRH ${sirhClean}`, 44, 398.3, 300, 22, fontBold, 16, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
       drawMaskedText(page, data.domicilio || '', 57, 269, 490, 14, fontRegular, 10, BANAMEX_DARK_TEXT, -3, 490, BANAMEX_CARD_BG);
