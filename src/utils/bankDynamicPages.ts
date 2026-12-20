@@ -2438,7 +2438,8 @@ export async function renderCroquisLayerPage(
   }
 
   if (extraPhotos && extraPhotos.images && extraPhotos.images.length > 0) {
-    const customH = compact ? Math.max(150, Math.min(230, Math.floor(ref.y - 84))) : undefined;
+    // Reservar headerH (22 pt) + margen de pie (72 pt) + separación (12 pt) para no disparar salto de página
+    const customH = compact ? Math.max(120, Math.min(230, Math.floor(ref.y - 108))) : undefined;
     await drawTwoColumnPhotoEvidenceTable(
       outDoc,
       ref,
