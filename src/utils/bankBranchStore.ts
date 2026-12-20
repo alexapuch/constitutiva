@@ -8,6 +8,11 @@ import {
   duplicateBankPIPCForNewYear
 } from './pipcBankTypes';
 import { computeWorkspaceProgress } from './bankPIPCProgress';
+import {
+  idbDeleteBranchMedia,
+  idbLoadBranchMediaMap,
+  idbSaveBranchMediaBatch
+} from './bankMediaIDB';
 
 export interface BankBranchRecord {
   id: string;
@@ -36,6 +41,8 @@ export function clearSessionDocumentBinaries(docIds?: string[]) {
           !k.startsWith('risk_') &&
           k !== 'satelite_map' &&
           k !== 'acc_satelite' &&
+          k !== 'facade_photo' &&
+          k !== 'surroundings_photo' &&
           k !== 'croquis_200m'
         ) {
           branchFiles.delete(k);
@@ -66,9 +73,16 @@ export function stripHeavyDocBinaries(
       branchFiles.set(doc.id, doc.dataUrl);
     }
   }
+  const idbEntries: [string, string][] = [];
+  const cacheMedia = (key: string, val?: string) => {
+    if (val) {
+      branchFiles.set(key, val);
+      idbEntries.push([key, val]);
+    }
+  };
   const cacheArr = (arr?: { id: string; dataUrl?: string }[]) => {
     for (const it of arr || []) {
-      if (it.dataUrl) branchFiles.set(`img_${it.id}`, it.dataUrl);
+      if (it.dataUrl) cacheMedia(`img_${it.id}`, it.dataUrl);
     }
   };
   cacheArr(data.pastedEvidenceP38);
@@ -83,20 +97,26 @@ export function stripHeavyDocBinaries(
     if (v) branchFiles.set(`layer_${k}`, v);
   }
   for (const lvl of data.planLevels || []) {
-    if (lvl.imageDataUrl) branchFiles.set(`plan_${lvl.id}`, lvl.imageDataUrl);
+    if (lvl.imageDataUrl) cacheMedia(`plan_${lvl.id}`, lvl.imageDataUrl);
   }
-  if (data.sateliteMapDataUrl) branchFiles.set('satelite_map', data.sateliteMapDataUrl);
-  if (data.accessibilitySateliteExportUrl) branchFiles.set('acc_satelite', data.accessibilitySateliteExportUrl);
-  if (data.croquis200mDataUrl) branchFiles.set('croquis_200m', data.croquis200mDataUrl);
+  cacheMedia('satelite_map', data.sateliteMapDataUrl);
+  cacheMedia('acc_satelite', data.accessibilitySateliteExportUrl);
+  cacheMedia('facade_photo', data.facadePhotoDataUrl);
+  cacheMedia('surroundings_photo', data.surroundingsPhotoDataUrl);
+  cacheMedia('croquis_200m', data.croquis200mDataUrl);
   for (const b of data.botiquines?.items || []) {
-    if (b.photoDataUrl) branchFiles.set(`bot_${b.id}`, b.photoDataUrl);
-    if (b.recoveredPhotoDataUrl) branchFiles.set(`botrec_${b.id}`, b.recoveredPhotoDataUrl);
+    cacheMedia(`bot_${b.id}`, b.photoDataUrl);
+    cacheMedia(`botrec_${b.id}`, b.recoveredPhotoDataUrl);
   }
   for (let i = 0; i < (data.surroundingRisks || []).length; i++) {
     const rk = data.surroundingRisks[i];
     if (rk?.photoUri && rk.photoUri.startsWith('data:')) {
-      branchFiles.set(`risk_${i}_${rk.name || ''}`, rk.photoUri);
+      cacheMedia(`risk_${i}_${rk.name || ''}`, rk.photoUri);
     }
+  }
+  if (idbEntries.length > 0) {
+    // Persistir imágenes y planos en IndexedDB (sobrevive recargas y nuevos deploys)
+    void idbSaveBranchMediaBatch(branchId, idbEntries);
   }
 
   let candidate: BankPIPCData = {
@@ -180,6 +200,8 @@ export function hydrateSessionDocBinaries(branchId: string, data: BankPIPCData):
     exportedLayerImages: nextLayers,
     sateliteMapDataUrl: data.sateliteMapDataUrl || branchFiles.get('satelite_map'),
     accessibilitySateliteExportUrl: data.accessibilitySateliteExportUrl || branchFiles.get('acc_satelite'),
+    facadePhotoDataUrl: data.facadePhotoDataUrl || branchFiles.get('facade_photo'),
+    surroundingsPhotoDataUrl: data.surroundingsPhotoDataUrl || branchFiles.get('surroundings_photo'),
     croquis200mDataUrl: data.croquis200mDataUrl || branchFiles.get('croquis_200m'),
     planLevels: (data.planLevels || []).map((lvl) => ({
       ...lvl,
@@ -212,6 +234,24 @@ export function hydrateSessionDocBinaries(branchId: string, data: BankPIPCData):
       dataUrl: d.dataUrl || branchFiles.get(d.id)
     }))
   };
+}
+
+export async function hydrateBranchMediaFromIDB(
+  branchId: string,
+  data: BankPIPCData
+): Promise<BankPIPCData> {
+  const idbMap = await idbLoadBranchMediaMap(branchId);
+  if (idbMap.size === 0) return data;
+  if (!sessionDocFiles.has(branchId)) {
+    sessionDocFiles.set(branchId, new Map());
+  }
+  const branchFiles = sessionDocFiles.get(branchId)!;
+  for (const [k, v] of idbMap.entries()) {
+    if (!branchFiles.has(k)) {
+      branchFiles.set(k, v);
+    }
+  }
+  return hydrateSessionDocBinaries(branchId, data);
 }
 
 export function loadBranchesLocal(): BankBranchRecord[] {
@@ -274,6 +314,7 @@ export function saveBranchLocal(record: BankBranchRecord): BankBranchRecord[] {
 export function deleteBranchLocal(branchId: string): BankBranchRecord[] {
   const list = loadBranchesLocal().filter((r) => r.id !== branchId);
   sessionDocFiles.delete(branchId);
+  void idbDeleteBranchMedia(branchId);
   writeBranchesLocal(list);
   return list;
 }

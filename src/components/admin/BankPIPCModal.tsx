@@ -38,6 +38,8 @@ import {
   deleteBranchLocal,
   duplicateBranchRecord,
   fetchBranchesFromServer,
+  hydrateBranchMediaFromIDB,
+  hydrateSessionDocBinaries,
   loadBranchesLocal,
   saveBranchLocal,
   syncBranchToServer
@@ -253,6 +255,14 @@ export default function BankPIPCModal({
     setBankData(branch.data);
     setSaveState('idle');
     setMobileScreen('home');
+    // Recuperar automáticamente imágenes pegadas/subidas y planos guardados en IndexedDB
+    hydrateBranchMediaFromIDB(branch.id, branch.data)
+      .then(() => {
+        if (activeBranchIdRef.current === branch.id) {
+          setBankData((prev) => (prev ? hydrateSessionDocBinaries(branch.id, prev) : prev));
+        }
+      })
+      .catch(() => {});
     const lastStep = loadLastBankStep(branch.id);
     if (lastStep) {
       setActiveBlockId(lastStep.blockId);
