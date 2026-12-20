@@ -1900,11 +1900,43 @@ export default function BankPIPCModalSection({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200">
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Punto de reunión — Ubicación (Pág. 78)</label>
-                <input value={data.meetingPointLocation} onChange={(e) => patch({ meetingPointLocation: e.target.value })} placeholder="Ej. Estacionamiento exterior" className="w-full px-2 py-1 rounded border border-slate-200 text-xs" />
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200 dark:border-gray-700 space-y-3">
+              <div className="text-xs font-bold text-[#0f294a] dark:text-blue-200">
+                Punto de reunión (Pág. 78)
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold mb-1">Ubicación</label>
+                  <input
+                    value={data.meetingPointLocation}
+                    onChange={(e) => patch({ meetingPointLocation: e.target.value })}
+                    placeholder="Ej. Explanada o estacionamiento exterior"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold mb-1">Dimensiones / Medidas</label>
+                  <input
+                    value={data.meetingPointDimensions}
+                    onChange={(e) => patch({ meetingPointDimensions: e.target.value })}
+                    placeholder="Ej. 6.00 m x 4.00 m (24 m²)"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Características y función del punto de reunión</label>
+                <textarea
+                  rows={3}
+                  value={data.meetingPointCharacteristics}
+                  onChange={(e) => patch({ meetingPointCharacteristics: e.target.value })}
+                  placeholder="Zona segura exterior, previamente definida y señalizada, donde el personal, clientes y visitantes se concentran y resguardan tras una evacuación para realizar el conteo y verificar la integridad de todos los ocupantes, alejada de cables eléctricos, estructuras inestables, caída de objetos y tránsito vehicular."
+                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs resize-y"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200 dark:border-gray-700">
               <div>
                 <label className="block text-[11px] font-bold mb-1">Equipo de identificación — Ubicación (Pág. 83)</label>
                 <input value={data.idEquipmentLocation} onChange={(e) => patch({ idEquipmentLocation: e.target.value })} placeholder="Ej. Oficina de gerencia" className="w-full px-2 py-1 rounded border border-slate-200 text-xs" />

@@ -490,7 +490,8 @@ export async function generateBankPIPCPDF(
               [
                 data.meetingPointLocation || 'Exterior de la sucursal (zona segura)',
                 data.meetingPointDimensions || 'Por definir',
-                data.meetingPointCharacteristics || 'Área abierta libre de riesgos eléctricos o caída de objetos.'
+                data.meetingPointCharacteristics ||
+                  'Zona segura exterior, previamente definida y señalizada, donde el personal, clientes y visitantes se concentran y resguardan tras una evacuación para realizar el conteo y verificar la integridad de todos los ocupantes, alejada de cables eléctricos, estructuras inestables, caída de objetos y tránsito vehicular.'
               ]
             ],
             colWidths: [170, 114, 240]
