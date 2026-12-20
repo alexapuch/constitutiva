@@ -24,7 +24,7 @@ export const BANK_TOC_ENTRIES: BankTocEntry[] = [
   { title: 'Vista satelital', v15Page: 13, level: 'item' },
   { title: 'Ubicación fachada', v15Page: 14, level: 'item' },
   { title: 'Accesibilidad para servicios de rescate', v15Page: 15, level: 'item' },
-  { title: 'Condiciones del entorno, salidas y alarmas', v15Page: 16, level: 'item' },
+  { title: 'Entorno inmediato, niveles y escaleras', v15Page: 16, level: 'item' },
   { title: 'Ubicación zonas principales', v15Page: 17, level: 'item' },
   { title: 'Carta de responsabilidad', v15Page: 18, level: 'item' },
   { title: 'A. SUBPROGRAMA · Prevención', v15Page: 19, level: 'subprograma' },

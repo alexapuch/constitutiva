@@ -686,11 +686,11 @@ export async function renderAccesibilidadP15(ctx: DynamicRenderCtx): Promise<PDF
 /** Pág. 16 — Entorno, 6 establecimientos cercanos, salidas, alarmas, niveles y escaleras */
 export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
   const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Entorno y salidas', sucursalClean, ejercicioClean, v15HeaderEmbed);
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Entorno inmediato', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
-    'ENTORNO INMEDIATO, SALIDAS, ALARMAS, NIVELES Y ESCALERAS',
+    'ENTORNO INMEDIATO, NIVELES Y ESCALERAS',
     ref.y,
     'Seis establecimientos cercanos identificados y características operativas de evacuación.'
   );
@@ -708,7 +708,7 @@ export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PD
   const exitImg = await embedImage(data.exportedLayerImages.salidas_exterior);
   if (exitImg) {
     if (ref.y < 240) {
-      const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Entorno y salidas', sucursalClean, ejercicioClean, v15HeaderEmbed);
+      const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Entorno inmediato', sucursalClean, ejercicioClean, v15HeaderEmbed);
       ref.pages.push(p2);
       ref.page = p2;
       ref.y = 702;
