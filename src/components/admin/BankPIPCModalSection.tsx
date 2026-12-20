@@ -1027,10 +1027,18 @@ export default function BankPIPCModalSection({
                             const found = poolForSelect.find((r) => r.name === pickedName);
                             if (!found) return;
                             const nextCat = translatePlaceToSpanishCategory(found.types, undefined, found.name);
+                            const nextSix = data.nearbySixPlaces.map((x, i) =>
+                              i === idx ? { name: found.name, category: nextCat } : x
+                            );
+                            const nextRisks = [...(data.surroundingRisks || [])];
+                            if (idx < nextRisks.length) {
+                              nextRisks[idx] = found;
+                            } else {
+                              nextRisks.push(found);
+                            }
                             patch({
-                              nearbySixPlaces: data.nearbySixPlaces.map((x, i) =>
-                                i === idx ? { name: found.name, category: nextCat } : x
-                              )
+                              nearbySixPlaces: nextSix,
+                              surroundingRisks: nextRisks
                             });
                           }}
                           className="px-2 py-1 rounded border border-blue-200 dark:border-blue-800 bg-blue-50/40 dark:bg-gray-900 text-[11px] font-semibold text-[#0f294a] dark:text-blue-200"
@@ -1092,10 +1100,18 @@ export default function BankPIPCModalSection({
                           if (finalPool.length === 0) return;
                           const pick = finalPool[Math.floor(Math.random() * finalPool.length)];
                           const nextCat = translatePlaceToSpanishCategory(pick.types, undefined, pick.name);
+                          const nextSix = data.nearbySixPlaces.map((x, i) =>
+                            i === idx ? { name: pick.name, category: nextCat } : x
+                          );
+                          const nextRisks = [...(data.surroundingRisks || [])];
+                          if (idx < nextRisks.length) {
+                            nextRisks[idx] = pick;
+                          } else {
+                            nextRisks.push(pick);
+                          }
                           patch({
-                            nearbySixPlaces: data.nearbySixPlaces.map((x, i) =>
-                              i === idx ? { name: pick.name, category: nextCat } : x
-                            )
+                            nearbySixPlaces: nextSix,
+                            surroundingRisks: nextRisks
                           });
                         }}
                         className="px-2 py-1 rounded border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 hover:bg-slate-100 text-[11px] font-bold text-[#0f294a] dark:text-blue-200 disabled:opacity-50 touch-manipulation"
