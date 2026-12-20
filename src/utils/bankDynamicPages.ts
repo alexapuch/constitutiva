@@ -4040,3 +4040,112 @@ export function renderNormativaSenalizacionPage(ctx: DynamicRenderCtx): PDFPage[
 
   return ref.pages;
 }
+
+/** Pág. 21 — Presentación (reemplaza marcadores [Nombre comercial] y [Domicilio completo] con datos reales) */
+export function renderPresentacionP21(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, commercialName, domicilioFull, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Presentación', sucursalClean, ejercicioClean, v15HeaderEmbed);
+
+  ref.page.drawText('PREVENCIÓN', {
+    x: 44,
+    y: 678,
+    size: 8.5,
+    font: fonts.bold,
+    color: BANAMEX_RED
+  });
+  ref.page.drawText('Presentación', {
+    x: 44,
+    y: 646,
+    size: 20,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+  ref.page.drawLine({
+    start: { x: 44, y: 637 },
+    end: { x: 568, y: 637 },
+    thickness: 0.7,
+    color: BANAMEX_BORDER
+  });
+
+  let y = 618;
+  y = drawJustifiedBlock(
+    ref.page,
+    'El Programa Interno de Protección Civil refleja la cultura de prevención y seguridad de las instituciones y constituye una herramienta de planeación y operación. Permite organizar al personal, identificar riesgos, preparar la respuesta y coordinar acciones ante emergencias o desastres.',
+    44,
+    y,
+    524,
+    fonts.regular,
+    9.5,
+    13.8
+  );
+  y -= 10;
+
+  const drawBand = (label: string, topY: number) => {
+    ref.page.drawRectangle({ x: 44, y: topY - 22, width: 524, height: 22, color: BANAMEX_CARD_BG });
+    ref.page.drawRectangle({ x: 44, y: topY - 22, width: 4.5, height: 22, color: BANAMEX_TEAL });
+    ref.page.drawText(label, { x: 56, y: topY - 14.5, size: 10.2, font: fonts.bold, color: BANAMEX_TEAL });
+    return topY - 36;
+  };
+
+  // Finalidad y alcance
+  y = drawBand('Finalidad y alcance', y);
+  y = drawJustifiedBlock(
+    ref.page,
+    `El presente Programa corresponde a ${cleanPdfText(commercialName)}, ubicado en ${cleanPdfText(domicilioFull)}. Su finalidad es salvaguardar la integridad física del personal, clientes, proveedores, visitantes y demás usuarios, así como proteger los bienes, equipos, instalaciones y el entorno.`,
+    44,
+    y,
+    524,
+    fonts.regular,
+    9.5,
+    13.8
+  );
+  y -= 8;
+  y = drawJustifiedBlock(
+    ref.page,
+    'Es de observancia para propietarios, responsables y trabajadores, dentro del ámbito de sus respectivas funciones, y promueve la participación de todos en una cultura de autoprotección.',
+    44,
+    y,
+    524,
+    fonts.regular,
+    9.5,
+    13.8
+  );
+  y -= 14;
+
+  // Estructura del Programa Interno
+  y = drawBand('Estructura del Programa Interno', y);
+  const items = [
+    ['I. Plan operativo.', 'Establece la organización de protección civil, las brigadas, medidas preventivas, recursos y procedimientos de los subprogramas de prevención, auxilio y recuperación.'],
+    ['II. Plan de contingencias.', 'Identifica y valora riesgos por puesto y actividad, y establece medidas y acciones de autoprotección, difusión y socialización.'],
+    ['III. Plan de continuidad de operaciones.', 'Define las acciones para mantener o restablecer las actividades prioritarias del establecimiento después de una emergencia o desastre.']
+  ];
+  for (const [lead, body] of items) {
+    y = drawJustifiedBlock(
+      ref.page,
+      `${lead} ${body}`,
+      44,
+      y,
+      524,
+      fonts.regular,
+      9.5,
+      13.6
+    );
+    y -= 6;
+  }
+  y -= 10;
+
+  // Marco de elaboración
+  y = drawBand('Marco de elaboración', y);
+  drawJustifiedBlock(
+    ref.page,
+    'La metodología atiende la Ley General de Protección Civil y su Reglamento, la Ley de Protección Civil del Estado de Yucatán, el Reglamento de Protección Civil del Municipio de Mérida, las normas oficiales mexicanas y demás disposiciones aplicables. Se toma como referencia el esquema municipal para el registro del PIPC, actualizado el 23 de octubre de 2026.',
+    44,
+    y,
+    524,
+    fonts.regular,
+    9.5,
+    13.8
+  );
+
+  return ref.pages;
+}

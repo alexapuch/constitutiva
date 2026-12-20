@@ -47,6 +47,7 @@ import {
   renderMatricesRiesgos,
   renderNormativaSenalizacionPage,
   renderOrganigramaP24,
+  renderPresentacionP21,
   renderRecursosMaterialesP37,
   renderRiesgosCircundantes,
   renderRiesgosInternosP60,
@@ -527,6 +528,10 @@ export async function generateBankPIPCPDF(
     }
     if (pNum === 18) {
       pushDynamicPages(18, await renderCartaResponsabilidadP18(ctx));
+      continue;
+    }
+    if (pNum === 21) {
+      pushDynamicPages(21, renderPresentacionP21(ctx));
       continue;
     }
     if (pNum === 24) {
