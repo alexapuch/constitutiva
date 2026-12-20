@@ -1558,13 +1558,14 @@ function computeNextRechargeDMY(rechargeDate?: string, fallback?: string): strin
 export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
   const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos circundantes', sucursalClean, ejercicioClean, v15HeaderEmbed);
+  ref.y = 714;
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
     'ANÁLISIS Y CROQUIS DE RIESGOS CIRCUNDANTES (RADIO >= 200 M)',
     ref.y,
     'Identificación georreferenciada de establecimientos y factores de riesgo externos.'
-  );
+  ) + 6;
 
   // Generar siempre el croquis satelital recortado (solo mapa + lista de establecimientos + simbología, sin franjas negras)
   let croqDataUrl = data.croquis200mDataUrl;
@@ -1594,13 +1595,14 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
   }
 
   const croqIm = await embedImage(croqDataUrl);
-  // Proporción exacta 980:640 para llenar todo el recuadro sin bandas blancas laterales
-  const croqBoxW = 524;
-  const croqBoxH = 342;
+  // Ajustado para que croquis + tabla completa (hasta 6 lugares) quepan en una sola página
+  const croqBoxH = 302;
+  const croqBoxW = croqIm ? Math.min(524, Math.round(croqBoxH * (croqIm.width / Math.max(1, croqIm.height)))) : 464;
+  const croqBoxX = 44 + (524 - croqBoxW) / 2;
   const croqBoxTop = ref.y;
   const croqBoxBot = croqBoxTop - croqBoxH;
   ref.page.drawRectangle({
-    x: 44,
+    x: croqBoxX,
     y: croqBoxBot,
     width: croqBoxW,
     height: croqBoxH,
@@ -1613,7 +1615,7 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
     const dw = croqIm.width * scale;
     const dh = croqIm.height * scale;
     ref.page.drawImage(croqIm, {
-      x: 44 + (croqBoxW - dw) / 2,
+      x: croqBoxX + (croqBoxW - dw) / 2,
       y: croqBoxBot + (croqBoxH - dh) / 2,
       width: dw,
       height: dh
@@ -1633,13 +1635,13 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
     `Mapa satelital georreferenciado de riesgos circundantes (${data.lat.toFixed(6)}, ${data.lng.toFixed(6)}) — Radio de referencia >= 200 m.`,
     {
       x: 44,
-      y: croqBoxBot - 11,
-      size: 7.5,
+      y: croqBoxBot - 10,
+      size: 7.2,
       font: fonts.regular,
       color: BANAMEX_MUTED
     }
   );
-  ref.y = croqBoxBot - 22;
+  ref.y = croqBoxBot - 17;
 
   const rows =
     data.surroundingRisks.length > 0
@@ -1661,9 +1663,9 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
         })
       : [['—', 'Sin riesgos circundantes registrados en el radio consultado', '—', '—', '—']];
 
-  drawCorporateTable(outDoc, ref, fonts, ['#', 'Establecimiento / Factor', 'Categoría y descripción', 'Distancia', 'Nivel'], rows, [24, 138, 240, 62, 60], {
+  drawCorporateTable(outDoc, ref, fonts, ['#', 'Establecimiento / Factor', 'Categoría y descripción', 'Distancia', 'Nivel'], rows, [22, 122, 276, 54, 50], {
     boldCol0: true,
-    fontSize: 8
+    fontSize: 7.0
   });
 
   // Evidencia fotográfica de establecimientos circundantes
