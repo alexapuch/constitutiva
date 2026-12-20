@@ -151,7 +151,7 @@ export default function BankAccessibilityEditor({
   const pushArrows = (next: SatelliteArrow[]) => {
     setUndoStack((u) => [...u.slice(-14), data.accessibilityArrows]);
     setDraftArrows(null);
-    onChange({ accessibilityArrows: next });
+    onChange({ accessibilityArrows: next, accessibilitySateliteExportUrl: undefined });
     exportSatelliteWithArrows(next);
   };
 
@@ -190,7 +190,7 @@ export default function BankAccessibilityEditor({
       const finalArrows = draftArrows ?? data.accessibilityArrows;
       setDraggingHandle(null);
       setDraftArrows(null);
-      onChange({ accessibilityArrows: finalArrows });
+      onChange({ accessibilityArrows: finalArrows, accessibilitySateliteExportUrl: undefined });
       exportSatelliteWithArrows(finalArrows);
     }
   };
@@ -307,7 +307,7 @@ export default function BankAccessibilityEditor({
                 const prev = undoStack[undoStack.length - 1];
                 if (!prev) return;
                 setUndoStack((u) => u.slice(0, -1));
-                onChange({ accessibilityArrows: prev });
+                onChange({ accessibilityArrows: prev, accessibilitySateliteExportUrl: undefined });
                 exportSatelliteWithArrows(prev);
               }}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-gray-800 text-xs font-semibold disabled:opacity-40"

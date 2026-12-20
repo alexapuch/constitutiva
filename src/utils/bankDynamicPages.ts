@@ -1,4 +1,4 @@
-import { PDFDocument, PDFPage, PDFImage, PDFEmbeddedPage, rgb } from 'pdf-lib';
+import { PDFDocument, PDFPage, PDFImage, PDFEmbeddedPage, LineCapStyle, rgb } from 'pdf-lib';
 import {
   BANK_PROFILES,
   BankPIPCData,
@@ -596,7 +596,68 @@ export async function renderAccesibilidadP15(ctx: DynamicRenderCtx): Promise<PDF
 
     const im = await embedImage(r.imgUrl);
     if (im) {
-      drawFittedImageInBox(ref.page, im, 50, rowBot + 8, 240, rowH - 16);
+      const boxX = 50;
+      const boxY = rowBot + 8;
+      const boxW = 240;
+      const boxH = rowH - 16;
+      drawFittedImageInBox(ref.page, im, boxX, boxY, boxW, boxH);
+      // Si es la vista satelital y no hay imagen raster exportada con flechas,
+      // dibujar las flechas rojas vectoriales en vivo sobre la imagen para que nunca desaparezcan.
+      if (
+        i === 0 &&
+        !data.accessibilitySateliteExportUrl &&
+        Array.isArray(data.accessibilityArrows) &&
+        data.accessibilityArrows.length > 0
+      ) {
+        const scale = Math.min(boxW / im.width, boxH / im.height);
+        const drawW = im.width * scale;
+        const drawH = im.height * scale;
+        const drawX = boxX + (boxW - drawW) / 2;
+        const drawY = boxY + (boxH - drawH) / 2;
+        for (const arr of data.accessibilityArrows) {
+          const x1 = drawX + (arr.x1Pct / 100) * drawW;
+          const y1 = drawY + drawH - (arr.y1Pct / 100) * drawH;
+          const x2 = drawX + (arr.x2Pct / 100) * drawW;
+          const y2 = drawY + drawH - (arr.y2Pct / 100) * drawH;
+          const lw = Math.max(2.6, (arr.strokeWidth || 6) * 0.48);
+          const angle = Math.atan2(y2 - y1, x2 - x1);
+          const headLen = Math.max(7.5, lw * 2.5);
+          const hx1 = x2 - headLen * Math.cos(angle - Math.PI / 6);
+          const hy1 = y2 - headLen * Math.sin(angle - Math.PI / 6);
+          const hx2 = x2 - headLen * Math.cos(angle + Math.PI / 6);
+          const hy2 = y2 - headLen * Math.sin(angle + Math.PI / 6);
+
+          // Borde blanco para contraste sobre vista satelital
+          ref.page.drawLine({
+            start: { x: x1, y: y1 },
+            end: { x: x2, y: y2 },
+            thickness: lw + 1.4,
+            color: rgb(1, 1, 1),
+            lineCap: LineCapStyle.Round
+          });
+          // Trazo rojo principal
+          ref.page.drawLine({
+            start: { x: x1, y: y1 },
+            end: { x: x2, y: y2 },
+            thickness: lw,
+            color: rgb(0.86, 0.15, 0.15),
+            lineCap: LineCapStyle.Round
+          });
+          // Punta triangular roja con contorno blanco
+          const tipDx = x2 - (hx1 + hx2) / 2;
+          const tipDy = y2 - (hy1 + hy2) / 2;
+          const triPath = `M 0 0 L ${hx1 - x2} ${-(hy1 - y2)} L ${hx2 - x2} ${-(hy2 - y2)} Z`;
+          void tipDx;
+          void tipDy;
+          ref.page.drawSvgPath(triPath, {
+            x: x2,
+            y: y2,
+            color: rgb(0.86, 0.15, 0.15),
+            borderColor: rgb(1, 1, 1),
+            borderWidth: 0.7
+          });
+        }
+      }
     } else {
       ref.page.drawText('Imagen pendiente en editor', { x: 95, y: rowBot + rowH / 2, size: 8.5, font: fonts.regular, color: BANAMEX_MUTED });
     }
@@ -817,55 +878,92 @@ export async function renderZonasPrincipalesP17(ctx: DynamicRenderCtx): Promise<
 export function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): PDFPage[] {
   const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, v15HeaderEmbed } = ctx;
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Carta de responsabilidad', sucursalClean, ejercicioClean, v15HeaderEmbed);
-  ref.y = drawSectionHeading(ref.page, fonts, 'CARTA DE RESPONSABILIDAD Y BAJO PROTESTA', ref.y);
+  ref.y = drawSectionHeading(ref.page, fonts, 'CARTA DE RESPONSABILIDAD', ref.y);
 
-  ref.page.drawText(`Mérida, Yucatán, a ${cleanPdfText(data.fechaElaboracion)}.`, {
-    x: 340,
+  const fechaUpper = cleanPdfText(data.fechaElaboracion || '').toUpperCase();
+  const dateLine = `MÉRIDA, YUCATÁN, A ${fechaUpper}`;
+  const dw = fonts.bold.widthOfTextAtSize(dateLine, 9.5);
+  ref.page.drawText(dateLine, {
+    x: 568 - dw,
     y: ref.y - 6,
     size: 9.5,
     font: fonts.bold,
     color: BANAMEX_DARK_TEXT
   });
-  ref.y -= 30;
+  ref.y -= 32;
 
-  drawParagraphs(
-    outDoc,
-    ref,
-    fonts,
-    [
-      'A QUIEN CORRESPONDA / AUTORIDAD COMPETENTE DE PROTECCIÓN CIVIL:',
-      `Por medio de la presente, bajo protesta de decir verdad, se manifiesta que los datos asentados en el presente Programa Interno de Protección Civil correspondiente a ${data.razonSocial}, de nombre comercial ${commercialName}, cuyo giro comercial es servicios públicos de banca y crédito, con domicilio en ${domicilioFull}, son verídicos.`,
-      'Asimismo, la administración y la Unidad Interna de Protección Civil se comprometen a mantener actualizados los inventarios de equipos contra incendio, botiquines, señalización, capacitaciones y simulacros programados durante el ejercicio vigente, garantizando las condiciones de seguridad para usuarios y personal.'
-    ],
-    10,
-    15
-  );
+  // Destinatario
+  const addresseeLines = [
+    'MIGUEL DARÍO SOTO HERRERA',
+    'TITULAR DE LA COORDINACIÓN MUNICIPAL DE PROTECCIÓN CIVIL',
+    'PRESENTE'
+  ];
+  for (const ln of addresseeLines) {
+    ref.page.drawText(ln, {
+      x: 44,
+      y: ref.y,
+      size: 9.5,
+      font: fonts.bold,
+      color: BANAMEX_DARK_TEXT
+    });
+    ref.y -= 13.5;
+  }
+  ref.y -= 14;
 
-  ref.y -= 48;
-  const rep = cleanPdfText(data.representanteLegal);
-  const subRep = 'Representante Legal / Responsable del Establecimiento';
+  const razonUpper = cleanPdfText(data.razonSocial || 'BANCO NACIONAL DE MÉXICO, S.A., INTEGRANTE DEL GRUPO FINANCIERO BANAMEX').toUpperCase();
+  const commUpper = cleanPdfText(commercialName).toUpperCase();
+  const giroUpper = cleanPdfText(data.giro || 'SERVICIOS PÚBLICOS DE BANCA Y CRÉDITO').toUpperCase();
+  const domUpper = cleanPdfText(domicilioFull).toUpperCase();
+
+  const paragraphs = [
+    `POR MEDIO DE LA PRESENTE MANIFIESTO QUE LOS DATOS, INFORMES Y DOCUMENTACIÓN QUE INTEGRAN LA CARPETA DEL PROGRAMA INTERNO DE PROTECCIÓN CIVIL A NOMBRE DE "${razonUpper}" DE NOMBRE COMERCIAL "${commUpper}" Y GIRO COMERCIAL "${giroUpper}" Y CON DIRECCIÓN: ${domUpper}, SON VERÍDICOS.`,
+    'BASADAS EN LINEAMIENTOS DEL CENTRO NACIONAL DE PREVENCIÓN DE DESASTRES; NORMAS OFICIALES DE LA SECRETARÍA DE GOBERNACIÓN, DEL SISTEMA NACIONAL DE PROTECCIÓN CIVIL (NOM-002-STPS-2010, NOM-003-SEGOB-2011 Y GUÍA TÉCNICA PARA LA ELABORACIÓN E INSTRUMENTACIÓN DEL PROGRAMA INTERNO DE PROTECCIÓN CIVIL, EMITIDA POR LA SEGOB), NORMAS OFICIALES DE LA SECRETARÍA DEL TRABAJO Y PREVENCIÓN SOCIAL (NOM-001-STPS-2008, NOM-002-STPS-2010 Y NOM-026-STPS-2008), Y REGLAMENTO DE LA UNIDAD MUNICIPAL DE PROTECCIÓN CIVIL. INSTITUCIÓN QUE REQUIERE EL ESTUDIO: SISTEMA ESTATAL DE PROTECCIÓN CIVIL DEL ESTADO DE YUCATÁN.',
+    'POR LO QUE SE EXTIENDE ESTA CARTA DE RESPONSABILIDAD, CONOCIENDO LOS ALCANCES QUE PUDIERA TENER, EL DAR INFORMACIÓN FALSA O INEXACTA A UNA AUTORIDAD.',
+    'ANEXO DOCUMENTACIÓN, PARA DAR CUMPLIMIENTO PARA LOS TRÁMITES CORRESPONDIENTES.'
+  ];
+
+  for (const para of paragraphs) {
+    ref.y = drawJustifiedBlock(ref.page, para, 44, ref.y, 524, fonts.regular, 9.5, 14.2);
+    ref.y -= 10;
+  }
+
+  ref.y -= 28;
+  ref.page.drawText('ATENTAMENTE', {
+    x: 44,
+    y: ref.y,
+    size: 9.5,
+    font: fonts.bold,
+    color: BANAMEX_DARK_TEXT
+  });
+
+  ref.y -= 66;
+  const rep = cleanPdfText(data.representanteLegal || 'DAVID ALONSO FLORES MARES').toUpperCase();
+  const subRep = 'REPRESENTANTE LEGAL';
   if (data.incluirResponsableElaboracion) {
     // Dos firmas: Representante legal y Responsable de elaboración
-    ref.page.drawLine({ start: { x: 54, y: ref.y }, end: { x: 282, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
-    const rw = fonts.bold.widthOfTextAtSize(rep, 9.2);
-    ref.page.drawText(rep, { x: 168 - rw / 2, y: ref.y - 16, size: 9.2, font: fonts.bold, color: BANAMEX_TEAL });
-    const sw = fonts.regular.widthOfTextAtSize(subRep, 7.6);
-    ref.page.drawText(subRep, { x: 168 - sw / 2, y: ref.y - 29, size: 7.6, font: fonts.regular, color: BANAMEX_MUTED });
+    ref.page.drawLine({ start: { x: 54, y: ref.y }, end: { x: 274, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
+    const srw = fonts.bold.widthOfTextAtSize(subRep, 8.2);
+    ref.page.drawText(subRep, { x: 164 - srw / 2, y: ref.y - 14, size: 8.2, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+    const rw = fonts.regular.widthOfTextAtSize(rep, 8.4);
+    ref.page.drawText(rep, { x: 164 - rw / 2, y: ref.y - 26, size: 8.4, font: fonts.regular, color: BANAMEX_TEAL });
 
-    ref.page.drawLine({ start: { x: 330, y: ref.y }, end: { x: 558, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
-    const resp = cleanPdfText(data.responsableElaboracion || 'Jorge Humberto Meza Contreras');
-    const respW = fonts.bold.widthOfTextAtSize(resp, 9.2);
-    ref.page.drawText(resp, { x: 444 - respW / 2, y: ref.y - 16, size: 9.2, font: fonts.bold, color: BANAMEX_TEAL });
-    const subResp = 'Responsable de Elaboración del PIPC';
-    const subRespW = fonts.regular.widthOfTextAtSize(subResp, 7.6);
-    ref.page.drawText(subResp, { x: 444 - subRespW / 2, y: ref.y - 29, size: 7.6, font: fonts.regular, color: BANAMEX_MUTED });
+    ref.page.drawLine({ start: { x: 316, y: ref.y }, end: { x: 562, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
+    const subResp1 = 'RESPONSABLE DE LA COORDINACIÓN DE LA';
+    const subResp2 = 'ACTUALIZACIÓN/ELABORACIÓN DEL PROGRAMA INTERNO';
+    const resp = cleanPdfText(data.responsableElaboracion || 'JORGE HUMBERTO MEZA CONTRERAS').toUpperCase();
+    const s1w = fonts.bold.widthOfTextAtSize(subResp1, 7.6);
+    const s2w = fonts.bold.widthOfTextAtSize(subResp2, 7.4);
+    const respW = fonts.regular.widthOfTextAtSize(resp, 8.2);
+    ref.page.drawText(subResp1, { x: 439 - s1w / 2, y: ref.y - 14, size: 7.6, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+    ref.page.drawText(subResp2, { x: 439 - s2w / 2, y: ref.y - 24, size: 7.4, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+    ref.page.drawText(resp, { x: 439 - respW / 2, y: ref.y - 36, size: 8.2, font: fonts.regular, color: BANAMEX_TEAL });
   } else {
     // Solo Representante legal (ej. entrega en Protección Civil de Mérida)
-    ref.page.drawLine({ start: { x: 156, y: ref.y }, end: { x: 456, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
-    const rw = fonts.bold.widthOfTextAtSize(rep, 10);
-    ref.page.drawText(rep, { x: 306 - rw / 2, y: ref.y - 16, size: 10, font: fonts.bold, color: BANAMEX_TEAL });
-    const sw = fonts.regular.widthOfTextAtSize(subRep, 8.5);
-    ref.page.drawText(subRep, { x: 306 - sw / 2, y: ref.y - 30, size: 8.5, font: fonts.regular, color: BANAMEX_MUTED });
+    ref.page.drawLine({ start: { x: 176, y: ref.y }, end: { x: 436, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
+    const srw = fonts.bold.widthOfTextAtSize(subRep, 8.8);
+    ref.page.drawText(subRep, { x: 306 - srw / 2, y: ref.y - 15, size: 8.8, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+    const rw = fonts.regular.widthOfTextAtSize(rep, 9.2);
+    ref.page.drawText(rep, { x: 306 - rw / 2, y: ref.y - 28, size: 9.2, font: fonts.regular, color: BANAMEX_TEAL });
   }
 
   return ref.pages;
