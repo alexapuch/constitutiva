@@ -175,8 +175,11 @@ export async function generateBankPIPCPDF(
     Array.from({ length: srcPageCount }, (_, i) => i)
   );
 
-  // Detectar dinámicamente la página exacta de "Amenaza de bomba u objeto sospechoso" dentro de Auxilio (págs. 98–115)
+  // Detectar dinámicamente:
+  //  1) la página exacta de "Amenaza de bomba u objeto sospechoso" dentro de Auxilio (págs. 98–115)
+  //  2) la nota "Valoración inicial de referencia..." en páginas estáticas de riesgos circundantes (solo se oculta al descargar, no en vista previa)
   let bombThreatAfterPage = 109;
+  const disclaimerMaskTargets = new Map<number, { minY: number; maxY: number }>();
   try {
     const pdfjsLib = await import('pdfjs-dist');
     const scanDoc = await pdfjsLib.getDocument({ data: new Uint8Array(srcBytes.slice(0)) }).promise;
@@ -191,6 +194,40 @@ export async function generateBankPIPCPDF(
       }
     }
     if (foundPage > 0) bombThreatAfterPage = foundPage;
+
+    if (!options.preview) {
+      const rEnd = Math.min(scanDoc.numPages, 62);
+      for (let pn = 40; pn <= rEnd; pn++) {
+        const sp = await scanDoc.getPage(pn);
+        const tc = await sp.getTextContent();
+        const items: any[] = tc.items || [];
+        const fullTxt = items.map((it) => (it?.str ? String(it.str) : '')).join(' ').toUpperCase();
+        if (fullTxt.includes('VALORACIÓN INICIAL DE REFERENCIA') || fullTxt.includes('VALORACION INICIAL DE REFERENCIA')) {
+          let startIdx = -1;
+          for (let k = 0; k < items.length; k++) {
+            const s = String(items[k]?.str || '').toUpperCase();
+            if (s.includes('VALORACIÓN INICIAL') || s.includes('VALORACION INICIAL')) {
+              startIdx = k;
+              break;
+            }
+          }
+          if (startIdx >= 0) {
+            const anchorY = items[startIdx]?.transform?.[5] ?? 120;
+            // Recolectar las líneas del párrafo inmediatamente debajo (misma nota, por encima del pie azul y > 48)
+            let minY = anchorY - 4;
+            let maxY = anchorY + 13;
+            for (let k = startIdx; k < items.length; k++) {
+              const iy = items[k]?.transform?.[5];
+              if (typeof iy === 'number' && iy <= anchorY + 4 && iy >= Math.max(48, anchorY - 58)) {
+                minY = Math.min(minY, iy - 4);
+                maxY = Math.max(maxY, iy + 12);
+              }
+            }
+            disclaimerMaskTargets.set(pn, { minY, maxY });
+          }
+        }
+      }
+    }
     await scanDoc.destroy();
   } catch {
     // fallback seguro: 109
@@ -850,6 +887,18 @@ export async function generateBankPIPCPDF(
       drawMaskedText(page, `CRONOGRAMA DE ACTIVIDADES ${ejercicioClean}`, 44, 629, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
     } else if (pNum === 93) {
       drawMaskedText(page, `Calendario de simulacros ${ejercicioClean}`, 44, 681, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
+    }
+
+    // Ocultar la nota "Valoración inicial de referencia..." únicamente al descargar el PDF final
+    const discMask = disclaimerMaskTargets.get(pNum);
+    if (discMask) {
+      page.drawRectangle({
+        x: 34,
+        y: discMask.minY,
+        width: 544,
+        height: Math.max(16, discMask.maxY - discMask.minY),
+        color: rgb(1, 1, 1)
+      });
     }
 
     // Insertar las 2 tarjetas amarillas imprimibles (anverso y reverso) inmediatamente después
