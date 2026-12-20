@@ -2970,13 +2970,14 @@ export function renderAnalisisIncendioP54(ctx: DynamicRenderCtx): PDFPage[] {
   ref.y -= headerH;
 
   const evalP54 = computeBankFireRiskEvaluation(data);
-  const tablaA1Rows: Array<[string, string, string, 'ord' | 'alto']> = [
+  // En bancos/sucursales no aplican gases inflamables, líquidos combustibles ni pirofóricos/explosivos (sin recuadro rojo)
+  const tablaA1Rows: Array<[string, string, string, 'ord' | 'alto' | null]> = [
     ['Superficie construida (m²)', 'Menor de 3,000', 'Igual o mayor de 3,000', evalP54.m2 >= 3000 ? 'alto' : 'ord'],
-    ['Inventario de gases inflamables (litros)', 'Menor de 3,000', 'Igual o mayor de 3,000', evalP54.gas >= 3000 ? 'alto' : 'ord'],
+    ['Inventario de gases inflamables (litros)', 'Menor de 3,000', 'Igual o mayor de 3,000', null],
     ['Inventario de líquidos inflamables (litros)', 'Menor de 1,400', 'Igual o mayor de 1,400', evalP54.flamm >= 1400 ? 'alto' : 'ord'],
-    ['Inventario de líquidos combustibles (litros)', 'Menor de 2,000', 'Igual o mayor de 2,000', evalP54.comb >= 2000 ? 'alto' : 'ord'],
+    ['Inventario de líquidos combustibles (litros)', 'Menor de 2,000', 'Igual o mayor de 2,000', null],
     ['Inventario de sólidos combustibles, incluido el mobiliario del centro de trabajo (kg)', 'Menor de 15,000', 'Igual o mayor de 15,000', evalP54.solids >= 15000 ? 'alto' : 'ord'],
-    ['Materiales pirofóricos y explosivos (kg)', 'No aplica', 'Cualquier cantidad', evalP54.pyro > 0 ? 'alto' : 'ord']
+    ['Materiales pirofóricos y explosivos (kg)', 'No aplica', 'Cualquier cantidad', null]
   ];
 
   for (const [concepto, ordTxt, altoTxt, matchCol] of tablaA1Rows) {
@@ -3010,17 +3011,19 @@ export function renderAnalisisIncendioP54(ctx: DynamicRenderCtx): PDFPage[] {
       borderColor: BANAMEX_BORDER,
       borderWidth: 0.6
     });
-    // Contorno rojo nítido alrededor de la celda que corresponde al inmueble
-    const hiX = matchCol === 'ord' ? x0 + colWidths[0] : x0 + colWidths[0] + colWidths[1];
-    const hiW = matchCol === 'ord' ? colWidths[1] : colWidths[2];
-    ref.page.drawRectangle({
-      x: hiX + 1.5,
-      y: ref.y - rowH + 1.5,
-      width: hiW - 3,
-      height: rowH - 3,
-      borderColor: rgb(0.84, 0.12, 0.12),
-      borderWidth: 2.0
-    });
+    // Contorno rojo nítido únicamente en los conceptos que aplican al inmueble
+    if (matchCol) {
+      const hiX = matchCol === 'ord' ? x0 + colWidths[0] : x0 + colWidths[0] + colWidths[1];
+      const hiW = matchCol === 'ord' ? colWidths[1] : colWidths[2];
+      ref.page.drawRectangle({
+        x: hiX + 1.5,
+        y: ref.y - rowH + 1.5,
+        width: hiW - 3,
+        height: rowH - 3,
+        borderColor: rgb(0.84, 0.12, 0.12),
+        borderWidth: 2.0
+      });
+    }
 
     let ty = ref.y - 14;
     for (const ln of cLines) {
