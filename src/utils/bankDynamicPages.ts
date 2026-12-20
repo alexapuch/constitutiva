@@ -3285,9 +3285,23 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
     ? data.fireConstructiveNote.trim()
     : 'Inmueble de uso bancario y atención a clientes (sin dictamen específico de resistencia al fuego adjunto en esta evaluación).';
 
+  const hasSirhInName = sirhClean ? /\bSIRH\b/i.test(commercialName) || commercialName.includes(sirhClean) : true;
+  const branchLabel = hasSirhInName ? commercialName : `${commercialName} (SIRH ${sirhClean})`;
+
+  const fmtKg = (n: number) =>
+    n.toLocaleString('es-MX', {
+      minimumFractionDigits: Number.isInteger(Number(n.toFixed(2))) ? 0 : 2,
+      maximumFractionDigits: 2
+    });
+  const solidsDisplay = fmtKg(evalRes.solids);
+  const gasDisplay = evalRes.gas.toLocaleString('es-MX', { maximumFractionDigits: 2 });
+  const flammDisplay = evalRes.flamm.toLocaleString('es-MX', { maximumFractionDigits: 2 });
+  const combDisplay = evalRes.comb.toLocaleString('es-MX', { maximumFractionDigits: 2 });
+  const pyroDisplay = evalRes.pyro.toLocaleString('es-MX', { maximumFractionDigits: 2 });
+
   ref.y = drawJustifiedBlock(
     ref.page,
-    `Para la sucursal ${commercialName} (SIRH ${sirhClean}), ubicada en ${domicilioFull}, se registró una superficie construida de ${m2Str}. Características constructivas: ${constructiveDesc}`,
+    `Para la sucursal ${branchLabel}, ubicada en ${domicilioFull}, se registró una superficie construida de ${m2Str}. Características constructivas: ${constructiveDesc}`,
     44,
     ref.y,
     524,
@@ -3297,29 +3311,32 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
   );
   ref.y -= 5;
 
+  const baseMaterialsText =
+    'Para la determinación del riesgo de incendio se consideran los materiales combustibles asociados a las actividades propias del establecimiento bancario, incluyendo mobiliario administrativo y de atención al público, archivo documental, papelería, materiales plásticos, textiles, componentes combustibles de equipos electrónicos, insumos de limpieza y mantenimiento, así como el combustible destinado a la operación de la planta de emergencia.';
+
   let solidsExplanation = '';
   if (evalRes.solidsMethod === 'confirmado') {
-    solidsExplanation = `El inventario de sólidos combustibles (${evalRes.solids.toLocaleString('es-MX')} kg) corresponde a valores verificados directamente para el inmueble.`;
+    solidsExplanation = ` El inventario de sólidos combustibles (${solidsDisplay} kg) procede del inventario documentado registrado en el apartado correspondiente del programa.`;
   } else if (evalRes.solidsMethod === 'desglose_personal') {
-    solidsExplanation = `El inventario de sólidos combustibles (${evalRes.solids.toLocaleString('es-MX')} kg) corresponde a una estimación desglosada que considera 60 kg por trabajador (${regWorkers} trabajador(es), ref. NOM-002-STPS-2010 para oficinas, sin duplicar) más mobiliario de atención, archivos, papelería, embalajes, equipo electrónico, cableado y acabados.`;
+    solidsExplanation = ` El inventario de sólidos combustibles (${solidsDisplay} kg) corresponde a una estimación desglosada que considera ${regWorkers} trabajador(es) junto con mobiliario de atención, archivos, papelería, embalajes, equipo electrónico, cableado y acabados, sin duplicar conceptos.`;
   } else {
-    solidsExplanation = `El inventario de sólidos combustibles (${evalRes.solids.toLocaleString('es-MX')} kg) corresponde a un escenario preliminar de estimación global de 20 kg/m² (referencia técnica preliminar: Baldwin et al., 1970; Culver, 1976; Ding et al., 2024), sin constituir un factor normativo de la NOM ni un inventario máximo verificado.`;
+    solidsExplanation = ` Para los sólidos combustibles (${solidsDisplay} kg) se aplicó una metodología interna de estimación global de 12 kg/m² sobre la superficie construida, la cual contempla mobiliario, archivo, papelería y equipos sin constituir un inventario físicamente verificado ni un coeficiente normativo.`;
   }
   const liquidsNote = evalRes.liquidsConfirmed
-    ? ' Los líquidos inflamables y combustibles se encuentran confirmados conforme a HDS y existencias máximas de limpieza y mantenimiento.'
-    : ' Los inventarios de líquidos y demás materiales quedan sujetos a confirmación documental con Hojas de Datos de Seguridad (HDS).';
+    ? ` Los inventarios de líquidos inflamables (${flammDisplay} L) y combustibles (${combDisplay} L) corresponden a los registros documentados en el programa y sus Hojas de Datos de Seguridad (HDS).`
+    : ` Los líquidos inflamables (${flammDisplay} L de referencia para insumos de limpieza, desinfección y mantenimiento) y combustibles (${combDisplay} L de referencia para planta de emergencia diésel) corresponden a parámetros internos de estimación del perfil bancario, sujetos a verificación documental con Hojas de Datos de Seguridad (HDS).`;
 
   ref.y = drawJustifiedBlock(
     ref.page,
-    `${solidsExplanation}${liquidsNote}`,
+    `${baseMaterialsText}${solidsExplanation}${liquidsNote}`,
     44,
     ref.y,
     524,
     fonts.regular,
-    9,
-    12.5
+    8.7,
+    12.1
   );
-  ref.y -= 10;
+  ref.y -= 9;
 
   const colW = [42, 332, 150];
   const x0 = 44;
@@ -3342,35 +3359,35 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
     {
       id: 'B',
       label: 'Gases inflamables',
-      qty: missingSet.has('Gases inflamables') ? 'Pendiente' : `${evalRes.gas.toLocaleString('es-MX')} L`,
+      qty: missingSet.has('Gases inflamables') ? 'Pendiente' : `${gasDisplay} L`,
       isHigh: evalRes.gas >= 3000,
       isPending: missingSet.has('Gases inflamables')
     },
     {
       id: 'C',
       label: 'Líquidos inflamables',
-      qty: missingSet.has('Líquidos inflamables') ? 'Pendiente' : `${evalRes.flamm.toLocaleString('es-MX')} L`,
+      qty: missingSet.has('Líquidos inflamables') ? 'Pendiente' : `${flammDisplay} L`,
       isHigh: evalRes.flamm >= 1400,
       isPending: missingSet.has('Líquidos inflamables')
     },
     {
       id: 'D',
       label: 'Líquidos combustibles',
-      qty: missingSet.has('Líquidos combustibles') ? 'Pendiente' : `${evalRes.comb.toLocaleString('es-MX')} L`,
+      qty: missingSet.has('Líquidos combustibles') ? 'Pendiente' : `${combDisplay} L`,
       isHigh: evalRes.comb >= 2000,
       isPending: missingSet.has('Líquidos combustibles')
     },
     {
       id: 'E',
       label: 'Sólidos combustibles (incluye mobiliario)',
-      qty: missingSet.has('Sólidos combustibles') ? 'Pendiente' : `${evalRes.solids.toLocaleString('es-MX')} kg`,
+      qty: missingSet.has('Sólidos combustibles') ? 'Pendiente' : `${solidsDisplay} kg`,
       isHigh: evalRes.solids >= 15000,
       isPending: missingSet.has('Sólidos combustibles')
     },
     {
       id: 'F',
       label: 'Materiales pirofóricos y explosivos',
-      qty: missingSet.has('Materiales pirofóricos y explosivos') ? 'Pendiente' : `${evalRes.pyro.toLocaleString('es-MX')} kg`,
+      qty: missingSet.has('Materiales pirofóricos y explosivos') ? 'Pendiente' : `${pyroDisplay} kg`,
       isHigh: evalRes.pyro > 0,
       isPending: missingSet.has('Materiales pirofóricos y explosivos')
     }
@@ -3402,8 +3419,8 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
   });
   ref.y -= 16;
 
-  const expr1 = `R = (${evalRes.gas} / 3,000) + (${evalRes.flamm} / 1,400) + (${evalRes.comb} / 2,000) + (${evalRes.solids} / 15,000)`;
-  const expr2 = `R = ${evalRes.ratioGas.toFixed(4)} + ${evalRes.ratioFlamm.toFixed(4)} + ${evalRes.ratioComb.toFixed(4)} + ${evalRes.ratioSolids.toFixed(4)} = ${evalRes.formulaResult.toFixed(6)}`;
+  const expr1 = `R = (${gasDisplay} / 3,000) + (${flammDisplay} / 1,400) + (${combDisplay} / 2,000) + (${solidsDisplay} / 15,000)`;
+  const expr2 = `R = ${evalRes.ratioGas.toFixed(6)} + ${evalRes.ratioFlamm.toFixed(6)} + ${evalRes.ratioComb.toFixed(6)} + ${evalRes.ratioSolids.toFixed(6)} = ${evalRes.formulaResult.toFixed(6)}`;
   const e1w = fonts.regular.widthOfTextAtSize(expr1, 9.5);
   const e2w = fonts.bold.widthOfTextAtSize(expr2, 10);
   ref.page.drawText(expr1, { x: Math.max(44, (612 - e1w) / 2), y: ref.y, size: 9.5, font: fonts.regular, color: BANAMEX_DARK_TEXT });
@@ -3483,17 +3500,21 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
   });
   ref.y -= 14;
 
-  const densityTxt = `Densidad de carga combustible registrada: ${evalRes.densidadCombustibles.toFixed(2)} kg/m².`;
+  const densityTxt = `Densidad de carga combustible aplicada: ${evalRes.densidadCombustibles.toFixed(2)} kg/m².`;
+  const inventoriesSummary = `gases inflamables: ${gasDisplay} L; líquidos inflamables: ${flammDisplay} L; líquidos combustibles: ${combDisplay} L; sólidos combustibles: ${solidsDisplay} kg; materiales pirofóricos y explosivos: ${pyroDisplay} kg`;
   const prevNotesTxt = data.firePreventiveNotes?.trim() ? ` Condiciones preventivas registradas: ${data.firePreventiveNotes.trim()}` : '';
 
   let conclusion = '';
   if (evalRes.status === 'Pendiente') {
-    conclusion = `La evaluación de riesgo de incendio de ${commercialName} permanece PENDIENTE DE EVALUACIÓN debido a que faltan datos por confirmar (${evalRes.missingFields.join(', ')}). ${densityTxt}${prevNotesTxt}`;
+    conclusion = `La evaluación de riesgo de incendio de ${branchLabel} permanece PENDIENTE DE EVALUACIÓN debido a que faltan datos por confirmar (${evalRes.missingFields.join(', ')}). ${densityTxt}${prevNotesTxt}`;
   } else if (evalRes.status === 'Alto') {
-    conclusion = `Con base en el Apéndice A de la NOM-002-STPS-2010, la sucursal ${commercialName} cuenta con ${m2Str} construidos y R = ${evalRes.formulaResult.toFixed(6)}, clasificándose como RIESGO DE INCENDIO ALTO (${evalRes.reasons.join('; ')}). ${densityTxt}${prevNotesTxt}`;
+    conclusion = `Con base en el Apéndice A de la NOM-002-STPS-2010, la sucursal ${branchLabel} cuenta con ${m2Str} construidos y los siguientes inventarios evaluados (${inventoriesSummary}), obteniendo R = ${evalRes.formulaResult.toFixed(6)}, por lo que se clasifica como RIESGO DE INCENDIO ALTO (${evalRes.reasons.join('; ')}). ${densityTxt}${prevNotesTxt}`;
   } else {
-    const subjNote = evalRes.isEstimateSolids || !evalRes.liquidsConfirmed ? ' (sujeto a confirmación final de inventarios reales)' : '';
-    conclusion = `Con base en el Apéndice A de la NOM-002-STPS-2010, la sucursal ${commercialName} presenta ${m2Str} construidos (< 3,000 m²), sin materiales pirofóricos o explosivos y R = ${evalRes.formulaResult.toFixed(6)} (< 1.0000), clasificándose como RIESGO DE INCENDIO ORDINARIO${subjNote}. ${densityTxt}${prevNotesTxt}`;
+    const subjNote =
+      !evalRes.isEstimateSolids && evalRes.liquidsConfirmed
+        ? ', respaldada por los inventarios documentados del programa'
+        : ' (escenario estimado sujeto a verificación documental de inventarios reales)';
+    conclusion = `Con base en el Apéndice A de la NOM-002-STPS-2010, la sucursal ${branchLabel} presenta ${m2Str} construidos (< 3,000 m²) y los siguientes inventarios evaluados (${inventoriesSummary}), obteniendo R = ${evalRes.formulaResult.toFixed(6)} (< 1.000000), por lo que se clasifica como RIESGO DE INCENDIO ORDINARIO${subjNote}. ${densityTxt}${prevNotesTxt}`;
   }
 
   drawJustifiedBlock(ref.page, conclusion, 44, ref.y, 524, fonts.regular, 9, 12.4);
