@@ -1,4 +1,4 @@
-import { PDFDocument, PDFPage, PDFImage, PDFEmbeddedPage, LineCapStyle, rgb } from 'pdf-lib';
+import { PDFDocument, PDFPage, PDFImage, PDFEmbeddedPage, LineCapStyle, degrees, rgb } from 'pdf-lib';
 import {
   BANK_PROFILES,
   BankPIPCData,
@@ -947,13 +947,25 @@ export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Prom
   const davidSigUrl = await tryFetchImageAsDataUrl('/firmas/firma_david.png');
   const davidSigIm = await embedImage(davidSigUrl || undefined);
 
+  const drawTransparentSig = (img: PDFImage, x: number, y: number, maxW: number, maxH: number) => {
+    const scale = Math.min(maxW / img.width, maxH / img.height);
+    const dw = img.width * scale;
+    const dh = img.height * scale;
+    ref.page.drawImage(img, {
+      x: x + (maxW - dw) / 2,
+      y: y + (maxH - dh) / 2,
+      width: dw,
+      height: dh
+    });
+  };
+
   if (data.incluirResponsableElaboracion) {
     const jorgeSigUrl = await tryFetchImageAsDataUrl('/firmas/firma_jorge.png');
     const jorgeSigIm = await embedImage(jorgeSigUrl || undefined);
 
-    // Dos firmas: Representante legal (izq.) y Responsable de elaboración (der.)
+    // Dos firmas sin recuadro ni borde: Representante legal (izq.) y Responsable de elaboración (der.)
     if (davidSigIm) {
-      drawFittedImageInBox(ref.page, davidSigIm, 84, ref.y + 2, 160, 56);
+      drawTransparentSig(davidSigIm, 84, ref.y + 1, 160, 56);
     }
     ref.page.drawLine({ start: { x: 54, y: ref.y }, end: { x: 274, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
     const srw = fonts.bold.widthOfTextAtSize(subRep, 8.2);
@@ -962,7 +974,7 @@ export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Prom
     ref.page.drawText(rep, { x: 164 - rw / 2, y: ref.y - 26, size: 8.4, font: fonts.regular, color: BANAMEX_TEAL });
 
     if (jorgeSigIm) {
-      drawFittedImageInBox(ref.page, jorgeSigIm, 359, ref.y + 2, 160, 68);
+      drawTransparentSig(jorgeSigIm, 359, ref.y + 1, 160, 68);
     }
     ref.page.drawLine({ start: { x: 316, y: ref.y }, end: { x: 562, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
     const subResp1 = 'RESPONSABLE DE LA COORDINACIÓN DE LA';
@@ -975,15 +987,240 @@ export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Prom
     ref.page.drawText(subResp2, { x: 439 - s2w / 2, y: ref.y - 24, size: 7.4, font: fonts.bold, color: BANAMEX_DARK_TEXT });
     ref.page.drawText(resp, { x: 439 - respW / 2, y: ref.y - 36, size: 8.2, font: fonts.regular, color: BANAMEX_TEAL });
   } else {
-    // Solo Representante legal (sin nombre ni firma de Jorge Humberto)
+    // Solo Representante legal (sin nombre ni firma de Jorge Humberto, sin recuadro)
     if (davidSigIm) {
-      drawFittedImageInBox(ref.page, davidSigIm, 221, ref.y + 2, 170, 60);
+      drawTransparentSig(davidSigIm, 221, ref.y + 1, 170, 60);
     }
     ref.page.drawLine({ start: { x: 176, y: ref.y }, end: { x: 436, y: ref.y }, thickness: 1, color: BANAMEX_DARK_TEXT });
     const srw = fonts.bold.widthOfTextAtSize(subRep, 8.8);
     ref.page.drawText(subRep, { x: 306 - srw / 2, y: ref.y - 15, size: 8.8, font: fonts.bold, color: BANAMEX_DARK_TEXT });
     const rw = fonts.regular.widthOfTextAtSize(rep, 9.2);
     ref.page.drawText(rep, { x: 306 - rw / 2, y: ref.y - 28, size: 9.2, font: fonts.regular, color: BANAMEX_TEAL });
+  }
+
+  return ref.pages;
+}
+
+/** Pág. 34 — Cronograma Anual de Actividades (prellenado) */
+export function renderCronogramaP34(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Cronograma de actividades', sucursalClean, ejercicioClean, v15HeaderEmbed);
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    `CRONOGRAMA DE ACTIVIDADES ${ejercicioClean}`,
+    ref.y,
+    `Programación anual de actividades de prevención, capacitación, mantenimiento y simulacros de ${commercialName}.`
+  );
+
+  const months = [
+    'ENERO',
+    'FEBRERO',
+    'MARZO',
+    'ABRIL',
+    'MAYO',
+    'JUNIO',
+    'JULIO',
+    'AGOSTO',
+    'SEPTIEMBRE',
+    'OCTUBRE',
+    'NOVIEMBRE',
+    'DICIEMBRE'
+  ];
+  const allMonths = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const bimonthly = [0, 2, 4, 6, 8, 10];
+  const semestral = [2, 8];
+
+  const rows: { activity: string; active: number[]; evidence: string }[] = [
+    { activity: 'INTEGRACIÓN DEL COMITÉ INTERNO DE PROTECCIÓN CIVIL', active: [4], evidence: 'REPORTE' },
+    { activity: 'REVISIÓN DEL PROGRAMA INTERNO DE PROTECCIÓN CIVIL (CADA EJERCICIO DE SIMULACRO)', active: [4], evidence: 'REPORTE' },
+    { activity: 'PLÁTICAS Y ACCIONES DE DIFUSIÓN REFERENTES A LA PROTECCIÓN CIVIL', active: bimonthly, evidence: 'EVIDENCIA FOTOGRÁFICA' },
+    { activity: 'REVISIÓN DE LA INTEGRIDAD DEL INMUEBLE (1 VEZ AL AÑO)', active: [4], evidence: 'REPORTE' },
+    { activity: 'REVISIÓN DE LA INSTALACIÓN ELÉCTRICA, INCLUYENDO LUCES DE EMERGENCIA (MENSUAL)', active: allMonths, evidence: 'REPORTE' },
+    { activity: 'REVISIÓN DE RUTAS DE EVACUACIÓN Y SALIDAS DE EMERGENCIA (DIARIO)', active: allMonths, evidence: 'REPORTE' },
+    { activity: 'REVISIÓN INSTALACIÓN SANITARIA (MENSUAL)', active: allMonths, evidence: 'REPORTE' },
+    { activity: 'REVISIÓN DE EXTINTORES (MENSUAL)', active: allMonths, evidence: 'REPORTE' },
+    { activity: 'REVISIÓN DE EQUIPO CONTRA INCENDIO Y PRIMEROS AUXILIOS (MENSUAL)', active: allMonths, evidence: 'REPORTE' },
+    { activity: 'MANTENIMIENTO Y RECARGA DEL EQUIPO CONTRA INCENDIOS (ANUAL)', active: [5], evidence: 'REPORTE' },
+    { activity: 'RECORRIDO DE SEGURIDAD EN EL INMUEBLE (BIMESTRAL)', active: bimonthly, evidence: 'REPORTE' },
+    { activity: 'CAPACITACIÓN EN MATERIA DE PROTECCIÓN CIVIL A TODO EL PERSONAL (ANUAL)', active: [8], evidence: 'REPORTE' },
+    { activity: 'CURSO DE PREVENCIÓN Y PROTECCIÓN CONTRA INCENDIO (ANUAL)', active: [8], evidence: 'CONSTANCIAS' },
+    { activity: 'CURSO DE PRIMEROS AUXILIOS (ANUAL)', active: [8], evidence: 'CONSTANCIAS' },
+    { activity: 'CURSO DE EVACUACIÓN, BÚSQUEDA Y RESCATE (ANUAL)', active: [8], evidence: 'CONSTANCIAS' },
+    { activity: 'PLÁTICAS DE SEGURIDAD Y PROTECCIÓN CIVIL (ANUAL)', active: [8], evidence: 'REPORTE' },
+    { activity: 'SIMULACRO DE EMERGENCIA EN EL CENTRO DE TRABAJO, MANEJO DE LA EMERGENCIA Y EVACUACIÓN (SEMESTRAL)', active: semestral, evidence: 'REPORTE' },
+    { activity: 'REVISIÓN DE SEÑALES Y AVISOS (MENSUAL)', active: allMonths, evidence: 'REPORTE' },
+    { activity: 'ACTUALIZACIÓN DE DIRECTORIO E INVENTARIO (SEMESTRAL)', active: semestral, evidence: 'REPORTE' },
+    { activity: 'RENOVACIÓN PÓLIZA DE SEGURO', active: [11], evidence: 'REPORTE' },
+    { activity: 'MANTENIMIENTO DETECTORES DE HUMO (MENSUAL)', active: allMonths, evidence: 'REPORTE' }
+  ];
+
+  // Geometría de tabla (ancho total = 540 pt, x = 36)
+  const startX = 36;
+  const actW = 196;
+  const mW = 18; // 12 * 18 = 216
+  const respW = 62;
+  const evidW = 66;
+  const headerH = 58;
+  const topY = ref.y - 4;
+  const activeBlue = rgb(0.55, 0.72, 0.87);
+  const borderGray = rgb(0.28, 0.34, 0.39);
+  const zebraBg = rgb(0.95, 0.97, 0.98);
+
+  // Fondo encabezado corporativo
+  ref.page.drawRectangle({
+    x: startX,
+    y: topY - headerH,
+    width: actW + mW * 12 + respW + evidW,
+    height: headerH,
+    color: BANAMEX_TEAL,
+    borderColor: borderGray,
+    borderWidth: 0.6
+  });
+
+  // Título ACTIVIDAD
+  const actHdrW = fonts.bold.widthOfTextAtSize('ACTIVIDAD', 7.2);
+  ref.page.drawText('ACTIVIDAD', {
+    x: startX + (actW - actHdrW) / 2,
+    y: topY - headerH / 2 - 2.5,
+    size: 7.2,
+    font: fonts.bold,
+    color: rgb(1, 1, 1)
+  });
+
+  // Encabezados de meses rotados 90°
+  for (let m = 0; m < 12; m++) {
+    const mx = startX + actW + m * mW;
+    ref.page.drawLine({
+      start: { x: mx, y: topY },
+      end: { x: mx, y: topY - headerH },
+      thickness: 0.45,
+      color: rgb(1, 1, 1)
+    });
+    const label = months[m];
+    const lw = fonts.bold.widthOfTextAtSize(label, 5.7);
+    ref.page.drawText(label, {
+      x: mx + mW / 2 + 2.1,
+      y: topY - headerH + Math.max(4, (headerH - lw) / 2),
+      size: 5.7,
+      font: fonts.bold,
+      color: rgb(1, 1, 1),
+      rotate: degrees(90)
+    });
+  }
+
+  // Encabezados RESPONSABLE y EVIDENCIA DOCUMENTAL
+  const respX = startX + actW + mW * 12;
+  const evidX = respX + respW;
+  ref.page.drawLine({ start: { x: respX, y: topY }, end: { x: respX, y: topY - headerH }, thickness: 0.5, color: rgb(1, 1, 1) });
+  ref.page.drawLine({ start: { x: evidX, y: topY }, end: { x: evidX, y: topY - headerH }, thickness: 0.5, color: rgb(1, 1, 1) });
+  const rwHdr = fonts.bold.widthOfTextAtSize('RESPONSABLE', 6);
+  ref.page.drawText('RESPONSABLE', {
+    x: respX + (respW - rwHdr) / 2,
+    y: topY - headerH / 2 - 2,
+    size: 6,
+    font: fonts.bold,
+    color: rgb(1, 1, 1)
+  });
+  const e1 = 'EVIDENCIA';
+  const e2 = 'DOCUMENTAL';
+  ref.page.drawText(e1, {
+    x: evidX + (evidW - fonts.bold.widthOfTextAtSize(e1, 6)) / 2,
+    y: topY - headerH / 2 + 2.5,
+    size: 6,
+    font: fonts.bold,
+    color: rgb(1, 1, 1)
+  });
+  ref.page.drawText(e2, {
+    x: evidX + (evidW - fonts.bold.widthOfTextAtSize(e2, 6)) / 2,
+    y: topY - headerH / 2 - 6.5,
+    size: 6,
+    font: fonts.bold,
+    color: rgb(1, 1, 1)
+  });
+
+  // Filas de actividades
+  let curY = topY - headerH;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const actLines = wrapTextLines(cleanPdfText(r.activity), fonts.regular, 5.8, actW - 8);
+    const evLines = wrapTextLines(cleanPdfText(r.evidence), fonts.regular, 5.5, evidW - 6);
+    const rowH = Math.max(22, Math.max(actLines.length, evLines.length) * 7.6 + 6);
+    const rowBg = i % 2 === 0 ? rgb(1, 1, 1) : zebraBg;
+
+    // Celda ACTIVIDAD
+    ref.page.drawRectangle({
+      x: startX,
+      y: curY - rowH,
+      width: actW,
+      height: rowH,
+      color: rowBg,
+      borderColor: borderGray,
+      borderWidth: 0.45
+    });
+    const actBlockH = actLines.length * 7;
+    let ay = curY - (rowH - actBlockH) / 2 - 5.2;
+    for (const al of actLines) {
+      ref.page.drawText(al, {
+        x: startX + 4,
+        y: ay,
+        size: 5.8,
+        font: fonts.regular,
+        color: BANAMEX_DARK_TEXT
+      });
+      ay -= 7;
+    }
+
+    // 12 celdas de meses
+    const activeSet = new Set(r.active);
+    for (let m = 0; m < 12; m++) {
+      ref.page.drawRectangle({
+        x: startX + actW + m * mW,
+        y: curY - rowH,
+        width: mW,
+        height: rowH,
+        color: activeSet.has(m) ? activeBlue : rgb(1, 1, 1),
+        borderColor: borderGray,
+        borderWidth: 0.45
+      });
+    }
+
+    // Celda RESPONSABLE
+    ref.page.drawRectangle({
+      x: respX,
+      y: curY - rowH,
+      width: respW,
+      height: rowH,
+      color: rowBg,
+      borderColor: borderGray,
+      borderWidth: 0.45
+    });
+
+    // Celda EVIDENCIA DOCUMENTAL
+    ref.page.drawRectangle({
+      x: evidX,
+      y: curY - rowH,
+      width: evidW,
+      height: rowH,
+      color: rowBg,
+      borderColor: borderGray,
+      borderWidth: 0.45
+    });
+    const evBlockH = evLines.length * 6.8;
+    let ey = curY - (rowH - evBlockH) / 2 - 5;
+    for (const el of evLines) {
+      const ew = fonts.bold.widthOfTextAtSize(el, 5.4);
+      ref.page.drawText(el, {
+        x: evidX + (evidW - ew) / 2,
+        y: ey,
+        size: 5.4,
+        font: fonts.bold,
+        color: BANAMEX_DARK_TEXT
+      });
+      ey -= 6.8;
+    }
+
+    curY -= rowH;
   }
 
   return ref.pages;

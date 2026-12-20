@@ -33,6 +33,7 @@ import {
   renderCartografiaP41,
   renderCartografiaRegionalP47,
   renderContinuidadP126,
+  renderCronogramaP34,
   renderCroquisLayerPage,
   renderDatosGeneralesYAreas,
   renderDiagnosticoInmueble,
@@ -516,6 +517,10 @@ export async function generateBankPIPCPDF(
     }
     if (pNum === 24) {
       pushDynamicPages(24, renderOrganigramaP24(ctx));
+      continue;
+    }
+    if (pNum === 34) {
+      pushDynamicPages(34, renderCronogramaP34(ctx));
       continue;
     }
     if (pNum === 36) {
