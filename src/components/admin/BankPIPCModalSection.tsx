@@ -1979,7 +1979,8 @@ export default function BankPIPCModalSection({
         {activeSec === 10 && (
           <div className="p-4 border-t border-slate-200 dark:border-gray-700 space-y-3">
             {(() => {
-              const loadedDocs = (data.documents || []).filter((d) => Boolean(d.dataUrl));
+              const allDocs = data.documents || [];
+              const loadedDocs = allDocs.filter((d) => Boolean(d.dataUrl));
               const totalMb =
                 loadedDocs.reduce((acc, d) => acc + (d.sizeBytes || 0), 0) / (1024 * 1024);
               return (
@@ -1987,33 +1988,30 @@ export default function BankPIPCModalSection({
                   <span className="text-slate-600 dark:text-gray-300">
                     {loadedDocs.length > 0
                       ? `Archivos cargados en memoria RAM: ${loadedDocs.length} (${totalMb.toFixed(1)} MB) — no se guardan en Supabase.`
-                      : 'No hay archivos pesados ocupando memoria RAM actualmente.'}
+                      : allDocs.length > 0
+                        ? `${allDocs.length} registro(s) de archivos anteriores (sin binario en memoria RAM).`
+                        : 'No hay archivos pesados ocupando memoria RAM actualmente.'}
                   </span>
                   <button
                     type="button"
-                    disabled={loadedDocs.length === 0}
+                    disabled={allDocs.length === 0}
                     onClick={async () => {
                       const res = await Swal.fire({
                         icon: 'warning',
                         title: '¿Liberar anexos de memoria?',
-                        text: `Se liberarán ${loadedDocs.length} archivo(s) temporal(es) (${totalMb.toFixed(1)} MB). Tus datos y carpetas se conservan; solo tendrías que volver a subirlos si regeneras el PDF.`,
+                        text: `Se quitarán ${allDocs.length} archivo(s) de la lista y de la memoria RAM${loadedDocs.length > 0 ? ` (${totalMb.toFixed(1)} MB)` : ''}. Tus datos, croquis y carpetas activas se conservan.`,
                         showCancelButton: true,
-                        confirmButtonText: 'Sí, liberar memoria',
+                        confirmButtonText: 'Sí, liberar y limpiar',
                         cancelButtonText: 'Cancelar',
                         confirmButtonColor: '#dc2626'
                       });
                       if (!res.isConfirmed) return;
-                      clearSessionDocumentBinaries(loadedDocs.map((d) => d.id));
-                      patch({
-                        documents: (data.documents || []).map((d) => ({
-                          ...d,
-                          dataUrl: undefined
-                        }))
-                      });
+                      clearSessionDocumentBinaries(allDocs.map((d) => d.id));
+                      patch({ documents: [] });
                       Swal.fire({
                         icon: 'success',
                         title: 'Memoria liberada',
-                        text: 'Los archivos temporales de anexos fueron eliminados de la memoria RAM.',
+                        text: 'Los archivos anexos se eliminaron de la lista y de la memoria RAM.',
                         timer: 2000,
                         showConfirmButton: false
                       });
