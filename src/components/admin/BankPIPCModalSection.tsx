@@ -1010,26 +1010,69 @@ export default function BankPIPCModalSection({
                         <div className="text-[10px] text-slate-500 truncate">
                           {rk.distance || '—'} · {rk.riskLevel || 'Bajo'}
                         </div>
-                        <label className="inline-flex items-center justify-center gap-1 w-full px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-[10px] font-bold text-slate-700 dark:text-gray-200 cursor-pointer">
-                          <Upload className="w-3 h-3" />
-                          <span>{rk.photoUri ? 'Cambiar foto' : 'Subir foto'}</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={async (e) => {
-                              const file = e.target.files?.[0];
-                              if (!file) return;
-                              const dataUrl = await onCompressFile(file);
-                              patch({
-                                surroundingRisks: data.surroundingRisks.map((x, i) =>
-                                  i === idx ? { ...x, photoUri: dataUrl } : x
-                                )
-                              });
-                              e.target.value = '';
+                        <div className="flex items-center gap-1.5">
+                          <label className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-[10px] font-bold text-slate-700 dark:text-gray-200 cursor-pointer touch-manipulation">
+                            <Upload className="w-3 h-3" />
+                            <span>{rk.photoUri ? 'Cambiar' : 'Subir'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const dataUrl = await onCompressFile(file);
+                                patch({
+                                  surroundingRisks: data.surroundingRisks.map((x, i) =>
+                                    i === idx ? { ...x, photoUri: dataUrl } : x
+                                  )
+                                });
+                                e.target.value = '';
+                              }}
+                              className="hidden"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const clipItems = await navigator.clipboard.read();
+                                for (const ci of clipItems) {
+                                  const imgType = ci.types.find((t) => t.startsWith('image/'));
+                                  if (imgType) {
+                                    const blob = await ci.getType(imgType);
+                                    const file = new File([blob], `riesgo-${idx}-${Date.now()}.png`, { type: imgType });
+                                    const dataUrl = await onCompressFile(file);
+                                    patch({
+                                      surroundingRisks: data.surroundingRisks.map((x, i) =>
+                                        i === idx ? { ...x, photoUri: dataUrl } : x
+                                      )
+                                    });
+                                    return;
+                                  }
+                                }
+                                Swal.fire({
+                                  icon: 'info',
+                                  title: 'Sin imagen en portapapeles',
+                                  text: 'Copia una imagen primero y vuelve a presionar Pegar.',
+                                  timer: 2200,
+                                  showConfirmButton: false
+                                });
+                              } catch {
+                                Swal.fire({
+                                  icon: 'info',
+                                  title: 'Usa Ctrl+V / Cmd+V',
+                                  text: 'Haz clic en la tarjeta de este establecimiento y presiona Ctrl+V (o Cmd+V) para pegar la imagen.',
+                                  timer: 2600,
+                                  showConfirmButton: false
+                                });
+                              }
                             }}
-                            className="hidden"
-                          />
-                        </label>
+                            className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded bg-[#004650] hover:bg-[#00353d] text-[10px] font-bold text-white touch-manipulation"
+                            title="Pegar imagen desde el portapapeles"
+                          >
+                            <span>Pegar</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ))}
