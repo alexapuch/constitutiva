@@ -224,24 +224,167 @@ export async function generateBankPIPCPDF(
     }
   };
 
+  // Clasificación visual: solo los últimos 4 son ANEXOS; los demás son separadores internos (subtítulos)
+  const ANNEX_SLOT_IDS = new Set<BankDocSlotId>([
+    'recarga_extintores',
+    'planos_arquitectonicos',
+    'poliza_seguro',
+    'reporte_fotografico'
+  ]);
+  const SLOT_EYEBROW: Partial<Record<BankDocSlotId, string>> = {
+    acta_constitutiva: 'DOCUMENTACIÓN LEGAL',
+    dictamen_electrico: 'DOCUMENTACIÓN TÉCNICA',
+    dictamen_estructural: 'DOCUMENTACIÓN TÉCNICA',
+    constancias_capacitacion: 'CAPACITACIÓN Y ADIESTRAMIENTO',
+    registro_estatal: 'REGISTRO ANTE AUTORIDAD',
+    cedula_simulacro_autoridad: 'EVALUACIÓN Y SIMULACROS',
+    cedula_simulacro_interno: 'EVALUACIÓN Y SIMULACROS',
+    evidencias_simulacro_interno: 'EVALUACIÓN Y SIMULACROS',
+    constancia_simulacro_nacional: 'EVALUACIÓN Y SIMULACROS',
+    recarga_extintores: 'ANEXO',
+    planos_arquitectonicos: 'ANEXO',
+    poliza_seguro: 'ANEXO',
+    reporte_fotografico: 'ANEXO'
+  };
+  const SLOT_SUBTITLE: Partial<Record<BankDocSlotId, string>> = {
+    acta_constitutiva: 'Instrumento constitutivo y acreditación legal del inmueble y la institución.',
+    dictamen_electrico: 'Dictamen y verificación técnica de las instalaciones eléctricas.',
+    dictamen_estructural: 'Dictamen técnico de seguridad estructural del inmueble.',
+    constancias_capacitacion: 'Constancias y acreditaciones de capacitación de brigadas y personal.',
+    registro_estatal: 'Registro oficial vigente ante la autoridad de Protección Civil.',
+    cedula_simulacro_autoridad: 'Cédula e informe de simulacro presentado ante la autoridad competente.',
+    cedula_simulacro_interno: 'Registro y evaluación de simulacro interno de evacuación.',
+    evidencias_simulacro_interno: 'Memoria fotográfica y comprobantes del simulacro interno.',
+    constancia_simulacro_nacional: 'Comprobante oficial de participación en el Simulacro Nacional.',
+    recarga_extintores: 'Comprobantes y certificados de mantenimiento y recarga de extintores.',
+    planos_arquitectonicos: 'Planos arquitectónicos y de referencia de la sucursal.',
+    poliza_seguro: 'Póliza de seguro vigente aplicable al inmueble y operaciones.',
+    reporte_fotografico: 'Reporte fotográfico complementario de la sucursal.'
+  };
+
+  /** Inserta una portada separadora con el mismo diseño corporativo de tarjeta de los Apartados */
+  const pushApartadoDividerPage = (
+    topLabel: string,
+    eyebrow: string,
+    title: string,
+    subtitle: string
+  ) => {
+    const divPage = createBanamexPage(outDoc, fonts, topLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
+
+    // Subtítulo superior rojo (igual que "SUBPROGRAMA DE PREVENCIÓN")
+    divPage.drawText(cleanPdfText(topLabel).toUpperCase(), {
+      x: 47,
+      y: 668,
+      size: 9.2,
+      font: fonts.bold,
+      color: BANAMEX_RED
+    });
+
+    // Tarjeta gris-azulada con barra vertical teal izquierda
+    const cardX = 47;
+    const cardY = 195;
+    const cardW = 524;
+    const cardH = 355;
+    divPage.drawRectangle({
+      x: cardX,
+      y: cardY,
+      width: cardW,
+      height: cardH,
+      color: rgb(0.92, 0.945, 0.955)
+    });
+    divPage.drawRectangle({
+      x: cardX,
+      y: cardY,
+      width: 7,
+      height: cardH,
+      color: BANAMEX_TEAL
+    });
+
+    // Barra corta roja superior izquierda
+    divPage.drawRectangle({
+      x: cardX + 23,
+      y: cardY + cardH - 36,
+      width: 58,
+      height: 5.5,
+      color: BANAMEX_RED
+    });
+
+    // Eyebrow en rojo mayúsculas (ej. "ANEXO" o "DOCUMENTACIÓN TÉCNICA")
+    divPage.drawText(cleanPdfText(eyebrow).toUpperCase(), {
+      x: cardX + 23,
+      y: cardY + cardH - 66,
+      size: 11.5,
+      font: fonts.bold,
+      color: BANAMEX_RED
+    });
+
+    // Título grande en teal (con salto de línea automático si es largo)
+    const titleLines = wrapTextLines(cleanPdfText(title), fonts.bold, 25, cardW - 50).slice(0, 2);
+    let ty = cardY + cardH - 110;
+    for (const ln of titleLines) {
+      divPage.drawText(ln, {
+        x: cardX + 23,
+        y: ty,
+        size: 25,
+        font: fonts.bold,
+        color: BANAMEX_TEAL
+      });
+      ty -= 30;
+    }
+
+    // Línea divisoria fina
+    const ruleY = ty + 8;
+    divPage.drawLine({
+      start: { x: cardX + 23, y: ruleY },
+      end: { x: cardX + cardW - 23, y: ruleY },
+      thickness: 0.7,
+      color: rgb(0.79, 0.84, 0.86)
+    });
+
+    // Descripción breve
+    const subLines = wrapTextLines(cleanPdfText(subtitle), fonts.regular, 10, cardW - 50).slice(0, 3);
+    let sy = ruleY - 24;
+    for (const sl of subLines) {
+      divPage.drawText(sl, {
+        x: cardX + 23,
+        y: sy,
+        size: 10,
+        font: fonts.regular,
+        color: BANAMEX_DARK_TEXT
+      });
+      sy -= 14;
+    }
+
+    // Pie interno de la tarjeta
+    divPage.drawText(cleanPdfText(`${sucursalClean} · SIRH ${sirhClean} · ${ejercicioClean}`), {
+      x: cardX + 23,
+      y: cardY + 26,
+      size: 8.8,
+      font: fonts.bold,
+      color: BANAMEX_MUTED
+    });
+
+    finalPagesMeta.push({ page: divPage, isStaticV15: false, skipFrame: false });
+  };
+
   const appendUploadedSlotDocs = async (slotId: BankDocSlotId) => {
-    const slotDocs = docsBySlot.get(slotId) || [];
-    const slotLabel = BANK_DOCUMENT_SLOTS.find((s) => s.id === slotId)?.label || 'Documentación anexa';
-    const sectionLabel = `ANEXO | ${slotLabel}`;
-    let drewSlotHeading = false;
+    const slotDocs = (docsBySlot.get(slotId) || []).filter((it) => Boolean(it.dataUrl));
+    if (slotDocs.length === 0) return;
+
+    const slotLabel = BANK_DOCUMENT_SLOTS.find((s) => s.id === slotId)?.label || 'Documentación';
+    const isAnnex = ANNEX_SLOT_IDS.has(slotId);
+    const eyebrow = SLOT_EYEBROW[slotId] || (isAnnex ? 'ANEXO' : 'DOCUMENTACIÓN DE REFERENCIA');
+    const topBarLabel = isAnnex ? 'ANEXOS | Documentación complementaria' : `DOCUMENTACIÓN | ${slotLabel}`;
+    const sectionLabel = isAnnex ? `ANEXO | ${slotLabel}` : `PREVENCIÓN | ${slotLabel}`;
+    const subtitle =
+      SLOT_SUBTITLE[slotId] ||
+      'Documentación oficial incorporada íntegramente al expediente del Programa Interno.';
+
+    // Insertar carátula separadora estilo tarjeta de Apartado antes de los documentos de este slot
+    pushApartadoDividerPage(topBarLabel, eyebrow, slotLabel, subtitle);
+
     const addPageWithOptionalHeading = () => {
       const pg = createBanamexPage(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
-      if (!drewSlotHeading) {
-        drewSlotHeading = true;
-        const endY = drawSectionHeading(
-          pg,
-          fonts,
-          `ANEXO: ${slotLabel.toUpperCase()}`,
-          706,
-          'Documentación oficial incorporada íntegramente al expediente del Programa Interno.'
-        );
-        return { pg, boxX: 36, boxY: 54, boxW: 540, boxH: Math.max(480, endY - 58) };
-      }
       return { pg, boxX: 36, boxY: 54, boxW: 540, boxH: 660 };
     };
     for (const item of slotDocs) {
