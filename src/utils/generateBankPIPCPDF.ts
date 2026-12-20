@@ -265,12 +265,14 @@ export async function generateBankPIPCPDF(
     reporte_fotografico: 'Reporte fotográfico complementario de la sucursal.'
   };
 
-  /** Inserta una portada separadora con el mismo diseño corporativo de tarjeta de los Apartados */
+  /** Inserta una portada separadora con el mismo diseño corporativo de tarjeta de los Apartados.
+   *  Cuando `isMajorChapter` es true (Anexo I, Anexo II), se renderiza más grande y con mayor jerarquía visual. */
   const pushApartadoDividerPage = (
     topLabel: string,
     eyebrow: string,
     title: string,
-    subtitle: string
+    subtitle: string,
+    isMajorChapter = false
   ) => {
     const divPage = createBanamexPage(outDoc, fonts, topLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
 
@@ -285,84 +287,93 @@ export async function generateBankPIPCPDF(
 
     // Tarjeta gris-azulada con barra vertical teal izquierda
     const cardX = 47;
-    const cardY = 195;
     const cardW = 524;
-    const cardH = 355;
+    const cardH = isMajorChapter ? 395 : 275;
+    const cardY = isMajorChapter ? 175 : 235;
+    const leftBarW = isMajorChapter ? 10 : 6;
+    const accentW = isMajorChapter ? 74 : 46;
+    const eyebrowSize = isMajorChapter ? 11.5 : 9.8;
+    const titleSize = isMajorChapter ? 34 : 20;
+    const subSize = isMajorChapter ? 13 : 9.5;
+
     divPage.drawRectangle({
       x: cardX,
       y: cardY,
       width: cardW,
       height: cardH,
-      color: rgb(0.92, 0.945, 0.955)
+      color: isMajorChapter ? rgb(0.90, 0.935, 0.95) : rgb(0.93, 0.955, 0.965)
     });
     divPage.drawRectangle({
       x: cardX,
       y: cardY,
-      width: 7,
+      width: leftBarW,
       height: cardH,
       color: BANAMEX_TEAL
     });
 
     // Barra corta roja superior izquierda
     divPage.drawRectangle({
-      x: cardX + 23,
+      x: cardX + 26,
       y: cardY + cardH - 36,
-      width: 58,
-      height: 5.5,
+      width: accentW,
+      height: isMajorChapter ? 6.5 : 4.5,
       color: BANAMEX_RED
     });
 
-    // Eyebrow en rojo mayúsculas (ej. "ANEXO" o "DOCUMENTACIÓN TÉCNICA")
+    // Eyebrow en rojo mayúsculas (ej. "DOCUMENTACIÓN COMPLEMENTARIA" o "ANEXO")
     divPage.drawText(cleanPdfText(eyebrow).toUpperCase(), {
-      x: cardX + 23,
-      y: cardY + cardH - 66,
-      size: 11.5,
+      x: cardX + 26,
+      y: cardY + cardH - (isMajorChapter ? 68 : 58),
+      size: eyebrowSize,
       font: fonts.bold,
       color: BANAMEX_RED
     });
 
-    // Título grande en teal (con salto de línea automático si es largo)
-    const titleLines = wrapTextLines(cleanPdfText(title), fonts.bold, 25, cardW - 50).slice(0, 2);
-    let ty = cardY + cardH - 110;
+    // Título principal en teal (mucho mayor en Anexo I / Anexo II para clara jerarquía visual)
+    const titleLines = wrapTextLines(cleanPdfText(title), fonts.bold, titleSize, cardW - 56).slice(0, 2);
+    let ty = cardY + cardH - (isMajorChapter ? 120 : 94);
     for (const ln of titleLines) {
       divPage.drawText(ln, {
-        x: cardX + 23,
+        x: cardX + 26,
         y: ty,
-        size: 25,
+        size: titleSize,
         font: fonts.bold,
         color: BANAMEX_TEAL
       });
-      ty -= 30;
+      ty -= titleSize + 6;
     }
 
     // Línea divisoria fina
     const ruleY = ty + 8;
     divPage.drawLine({
-      start: { x: cardX + 23, y: ruleY },
-      end: { x: cardX + cardW - 23, y: ruleY },
-      thickness: 0.7,
-      color: rgb(0.79, 0.84, 0.86)
+      start: { x: cardX + 26, y: ruleY },
+      end: { x: cardX + cardW - 26, y: ruleY },
+      thickness: isMajorChapter ? 0.9 : 0.65,
+      color: rgb(0.77, 0.83, 0.85)
     });
 
     // Descripción breve
-    const subLines = wrapTextLines(cleanPdfText(subtitle), fonts.regular, 10, cardW - 50).slice(0, 3);
-    let sy = ruleY - 24;
+    const subLines = wrapTextLines(cleanPdfText(subtitle), fonts.regular, subSize, cardW - 56).slice(0, 3);
+    let sy = ruleY - (isMajorChapter ? 28 : 22);
     for (const sl of subLines) {
       divPage.drawText(sl, {
-        x: cardX + 23,
+        x: cardX + 26,
         y: sy,
-        size: 10,
-        font: fonts.regular,
+        size: subSize,
+        font: isMajorChapter ? fonts.bold : fonts.regular,
         color: BANAMEX_DARK_TEXT
       });
-      sy -= 14;
+      sy -= subSize + 6;
     }
 
     // Pie interno de la tarjeta
-    divPage.drawText(cleanPdfText(`${sucursalClean} · SIRH ${sirhClean} · ${ejercicioClean}`), {
-      x: cardX + 23,
+    const footText = isMajorChapter
+      ? cleanPdfText(`${data.razonSocial}  ·  ${commercialName}`)
+      : cleanPdfText(`${sucursalClean} · SIRH ${sirhClean} · ${ejercicioClean}`);
+    divPage.drawText(footText.slice(0, 92), {
+      x: cardX + 26,
       y: cardY + 26,
-      size: 8.8,
+      size: isMajorChapter ? 8.2 : 8.5,
       font: fonts.bold,
       color: BANAMEX_MUTED
     });
@@ -769,6 +780,29 @@ export async function generateBankPIPCPDF(
       }
     }
 
+    if (pNum === 130) {
+      v15ToFinalPage.set(130, finalPagesMeta.length + 1);
+      pushApartadoDividerPage(
+        'ANEXOS | Documentación complementaria',
+        'DOCUMENTACIÓN COMPLEMENTARIA',
+        'ANEXO I',
+        'Recarga de extintores y mantenimiento del equipo contra incendio.',
+        true
+      );
+      continue;
+    }
+    if (pNum === 132) {
+      v15ToFinalPage.set(132, finalPagesMeta.length + 1);
+      pushApartadoDividerPage(
+        'ANEXOS | Documentación complementaria',
+        'DOCUMENTACIÓN COMPLEMENTARIA',
+        'ANEXO II',
+        'Documentación fiscal, planos arquitectónicos, póliza de seguro y otros documentos.',
+        true
+      );
+      continue;
+    }
+
     // Categoría A — Página original del V15 (con su logo Banamex y diseño exacto) + inserción de datos en coordenadas exactas
     const page = copiedPages[srcIdx];
     outDoc.addPage(page);
@@ -787,8 +821,6 @@ export async function generateBankPIPCPDF(
       drawMaskedText(page, `CRONOGRAMA DE ACTIVIDADES ${ejercicioClean}`, 44, 629, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
     } else if (pNum === 93) {
       drawMaskedText(page, `Calendario de simulacros ${ejercicioClean}`, 44, 681, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
-    } else if (pNum === 130 || pNum === 132) {
-      drawMaskedText(page, commercialName, 44, 615, 490, 18, fontBold, 11, BANAMEX_DARK_TEXT, -3, undefined, rgb(1, 1, 1));
     }
   }
 
