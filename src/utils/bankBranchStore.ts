@@ -33,6 +33,7 @@ export function clearSessionDocumentBinaries(docIds?: string[]) {
           !k.startsWith('plan_') &&
           !k.startsWith('bot_') &&
           !k.startsWith('botrec_') &&
+          !k.startsWith('risk_') &&
           k !== 'satelite_map' &&
           k !== 'acc_satelite' &&
           k !== 'croquis_200m'
@@ -91,6 +92,12 @@ export function stripHeavyDocBinaries(
     if (b.photoDataUrl) branchFiles.set(`bot_${b.id}`, b.photoDataUrl);
     if (b.recoveredPhotoDataUrl) branchFiles.set(`botrec_${b.id}`, b.recoveredPhotoDataUrl);
   }
+  for (let i = 0; i < (data.surroundingRisks || []).length; i++) {
+    const rk = data.surroundingRisks[i];
+    if (rk?.photoUri && rk.photoUri.startsWith('data:')) {
+      branchFiles.set(`risk_${i}_${rk.name || ''}`, rk.photoUri);
+    }
+  }
 
   let candidate: BankPIPCData = {
     ...data,
@@ -119,6 +126,11 @@ export function stripHeavyDocBinaries(
     exitPhotos: stripImgs(candidate.exitPhotos || []),
     smokeDetectorPhotos: stripImgs(candidate.smokeDetectorPhotos || []),
     extinguisherPhotos: stripImgs(candidate.extinguisherPhotos || []),
+    surroundingRisks: (candidate.surroundingRisks || []).map((rk) =>
+      rk?.photoUri && rk.photoUri.startsWith('data:')
+        ? { ...rk, photoUri: '' }
+        : rk
+    ),
     botiquines: candidate.botiquines
       ? {
           ...candidate.botiquines,
@@ -191,6 +203,10 @@ export function hydrateSessionDocBinaries(branchId: string, data: BankPIPCData):
     exitPhotos: rehydrateArr(data.exitPhotos || []),
     smokeDetectorPhotos: rehydrateArr(data.smokeDetectorPhotos || []),
     extinguisherPhotos: rehydrateArr(data.extinguisherPhotos || []),
+    surroundingRisks: (data.surroundingRisks || []).map((rk, i) => ({
+      ...rk,
+      photoUri: rk?.photoUri || branchFiles.get(`risk_${i}_${rk?.name || ''}`) || ''
+    })),
     documents: (data.documents || []).map((d) => ({
       ...d,
       dataUrl: d.dataUrl || branchFiles.get(d.id)

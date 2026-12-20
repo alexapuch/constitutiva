@@ -292,7 +292,7 @@ export async function renderEvidenciaGeneral(ctx: DynamicRenderCtx): Promise<PDF
 
   ref.y = drawJustifiedBlock(
     ref.page,
-    `La sucursal ${commercialName} (${data.razonSocial}) opera como institución de banca múltiple dedicada a la prestación de servicios financieros, atención a clientes, asesoría comercial, recepción y entrega de efectivo y trámites administrativos. Por disposiciones internas de seguridad bancaria que restringen la captura de imágenes en áreas restringidas o de resguardo de valores, la evidencia fotográfica interior se limita a las áreas autorizadas de acceso público: Sala de espera (espacio destinado para que los usuarios aguarden su turno de atención) y Cajeros (módulos de ventanilla donde el personal atiende operaciones bancarias, depósitos, retiros y servicios al público).`,
+    `La sucursal ${commercialName} (${data.razonSocial}) opera como institución de banca múltiple dedicada a la prestación de servicios financieros, atención a clientes, asesoría comercial, recepción y entrega de efectivo y trámites administrativos. Por disposiciones internas de seguridad bancaria que restringen la captura de imágenes en áreas restringidas o de resguardo de valores, la evidencia fotográfica interior se enfoca en las áreas autorizadas de atención: Entrada principal, Sala de espera, Ejecutivos y Cajas.`,
     44,
     ref.y,
     524,
@@ -321,17 +321,21 @@ export async function renderEvidenciaGeneral(ctx: DynamicRenderCtx): Promise<PDF
     for (const item of items) {
       const im = await embedImage(item.dataUrl);
       if (im) {
-        drawFittedImageInBox(ref.page, im, 44, cy - 200, 524, 200);
+        drawFittedImageInBox(ref.page, im, 44, cy - 196, 524, 196);
       }
-      const caption = `${cleanPdfText(item.area || 'Sala de espera / Cajeros')} — ${cleanPdfText(item.description || 'Área de atención al público de la sucursal bancaria')}`;
-      ref.page.drawText(caption.slice(0, 95), {
-        x: 44,
-        y: cy - 214,
-        size: 8.5,
-        font: fonts.bold,
-        color: BANAMEX_DARK_TEXT
+      const areaLabel = cleanPdfText(item.area || 'Área general');
+      const descText = cleanPdfText(item.description || 'Área de atención al público de la sucursal bancaria.');
+      const capLines = wrapTextLines(`${areaLabel} — ${descText}`, fonts.bold, 8.2, 524).slice(0, 2);
+      capLines.forEach((ln, li) => {
+        ref.page.drawText(ln, {
+          x: 44,
+          y: cy - 210 - li * 10.5,
+          size: 8.2,
+          font: li === 0 ? fonts.bold : fonts.regular,
+          color: BANAMEX_DARK_TEXT
+        });
       });
-      cy -= 242;
+      cy -= 244;
     }
   }
   return ref.pages;

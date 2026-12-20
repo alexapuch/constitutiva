@@ -1865,14 +1865,13 @@ export async function findNearestAlternateBankBranch(
         const distM = haversineMeters(lat, lng, pLat, pLng);
         const name = String(p?.displayName?.text || '').trim();
         const types: string[] = Array.isArray(p?.types) ? p.types : [];
-        const isAtmOnly = /cajero|atm/i.test(name) && !/sucursal|banco|banamex/i.test(name);
-        return { name, distM, types, isAtmOnly };
+        const hasAtmKeyword = /cajero|atm|practicaja/i.test(name);
+        const isAtmOnlyType = types.includes('atm') && !types.includes('bank') && !/sucursal/i.test(name);
+        if (hasAtmKeyword || isAtmOnlyType) return null;
+        return { name, distM, types };
       })
       .filter((c): c is NonNullable<typeof c> => Boolean(c && c.name && c.distM >= 80))
-      .sort((a, b) => {
-        if (a.isAtmOnly !== b.isAtmOnly) return a.isAtmOnly ? 1 : -1;
-        return a.distM - b.distM;
-      });
+      .sort((a, b) => a.distM - b.distM);
 
     if (candidates.length === 0) return null;
     const best = candidates[0];

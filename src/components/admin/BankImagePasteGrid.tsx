@@ -2,6 +2,11 @@ import React, { useRef } from 'react';
 import { ClipboardPaste, Upload, Trash2, ArrowLeft, ArrowRight, Image as ImageIcon } from 'lucide-react';
 import { PastedEvidenceImage } from '../../utils/pipcBankTypes';
 
+export interface AreaPresetOption {
+  label: string;
+  description: string;
+}
+
 interface BankImagePasteGridProps {
   title: string;
   subtitle?: string;
@@ -9,6 +14,7 @@ interface BankImagePasteGridProps {
   onChange: (next: PastedEvidenceImage[]) => void;
   onCompressFile: (file: File) => Promise<string>;
   showAreaFields?: boolean;
+  areaPresets?: AreaPresetOption[];
   maxImages?: number;
 }
 
@@ -19,6 +25,7 @@ export default function BankImagePasteGrid({
   onChange,
   onCompressFile,
   showAreaFields = false,
+  areaPresets,
   maxImages = 40
 }: BankImagePasteGridProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -144,6 +151,28 @@ export default function BankImagePasteGrid({
 
               {showAreaFields && (
                 <div className="space-y-1.5">
+                  {areaPresets && areaPresets.length > 0 && (
+                    <select
+                      value={areaPresets.some((p) => p.label === img.area) ? img.area : ''}
+                      onChange={(e) => {
+                        const preset = areaPresets.find((p) => p.label === e.target.value);
+                        if (preset) {
+                          updateMeta(img.id, {
+                            area: preset.label,
+                            description: preset.description
+                          });
+                        }
+                      }}
+                      className="w-full px-2 py-1 text-xs font-semibold rounded border border-[#004650]/30 dark:border-teal-700 bg-teal-50/50 dark:bg-gray-800 text-[#0f294a] dark:text-teal-200"
+                    >
+                      <option value="">Selecciona un área (autocompleta)...</option>
+                      {areaPresets.map((p) => (
+                        <option key={p.label} value={p.label}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <input
                     type="text"
                     value={img.area || ''}
@@ -151,12 +180,12 @@ export default function BankImagePasteGrid({
                     placeholder="Área (ej. Sala de espera, Cajas)"
                     className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
                   />
-                  <input
-                    type="text"
+                  <textarea
+                    rows={2}
                     value={img.description || ''}
                     onChange={(e) => updateMeta(img.id, { description: e.target.value })}
                     placeholder="Descripción breve..."
-                    className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
+                    className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 resize-y"
                   />
                 </div>
               )}

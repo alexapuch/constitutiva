@@ -226,9 +226,12 @@ export default function BankPIPCModalSection({
         places: risks,
         mapsApiKey
       });
-      // Fallback: sucursal Banamex en el radio de 250 m si Places Text Search no devolvió resultado
+      // Fallback: sucursal Banamex en el radio de 250 m si Places Text Search no devolvió resultado (excluyendo cajeros/ATM)
       const altMatch250 = risks.find(
-        (r) => /banamex|citibanamex/i.test(r.name) && parseInt(String(r.distance || '0'), 10) > 80
+        (r) =>
+          /banamex|citibanamex/i.test(r.name) &&
+          !/cajero|atm|practicaja/i.test(r.name) &&
+          parseInt(String(r.distance || '0'), 10) > 80
       );
       const altName =
         nearestAlt?.name ||
@@ -1458,11 +1461,33 @@ export default function BankPIPCModalSection({
             />
             <BankImagePasteGrid
               title="Evidencia general del establecimiento (Pág. 10)"
-              subtitle="Fotografía general del inmueble y áreas representativas."
+              subtitle="Fotografía general del inmueble y áreas representativas. Selecciona el área para autocompletar su descripción."
               images={data.generalEvidenceImages}
               onChange={(imgs) => patch({ generalEvidenceImages: imgs })}
               onCompressFile={onCompressFile}
               showAreaFields
+              areaPresets={[
+                {
+                  label: 'Entrada principal',
+                  description:
+                    'Acceso peatonal principal de la sucursal, con puerta de cristal, señalización preventiva y control de ingreso para clientes y personal.'
+                },
+                {
+                  label: 'Sala de espera',
+                  description:
+                    'Área destinada a la permanencia temporal de clientes previo a su atención en ventanilla o con ejecutivos, equipada con sillería y señalización de seguridad.'
+                },
+                {
+                  label: 'Ejecutivos',
+                  description:
+                    'Módulos de atención personalizada donde los ejecutivos atienden trámites bancarios, aperturas de cuenta, créditos y asesoría financiera.'
+                },
+                {
+                  label: 'Cajas',
+                  description:
+                    'Área operativa de ventanillas donde se realizan depósitos, retiros, pagos y operaciones en efectivo bajo medidas de seguridad bancaria.'
+                }
+              ]}
             />
           </div>
         )}
