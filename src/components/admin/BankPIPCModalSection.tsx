@@ -38,6 +38,7 @@ import {
   duplicateBankPIPCForNewYear,
   findNearestAlternateBankBranch,
   getRegisteredFixedPopulation,
+  searchCustomSurroundingPlace,
   syncInventoriesFromPlanElements,
   syncPlanFromInventoryEdits,
   translatePlaceToSpanishCategory,
@@ -117,6 +118,9 @@ export default function BankPIPCModalSection({
   const [openSec, setOpenSec] = useState<number>(1);
   const [busyGeo, setBusyGeo] = useState(false);
   const [showSolidsBreakdown, setShowSolidsBreakdown] = useState(false);
+  const [riskSearchQuery, setRiskSearchQuery] = useState('');
+  const [riskSearchResults, setRiskSearchResults] = useState<BankPIPCData['surroundingRisks']>([]);
+  const [riskSearching, setRiskSearching] = useState(false);
   const isControlled = typeof controlledSubSection === 'number';
   const activeSec = controlledSubSection ?? openSec;
 
@@ -964,9 +968,154 @@ export default function BankPIPCModalSection({
 
             {data.surroundingRisks && data.surroundingRisks.length > 0 && (
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200 dark:border-gray-700 space-y-2.5">
-                <div className="text-xs font-bold text-[#0f294a] dark:text-blue-200">
-                  Evidencia fotográfica de riesgos circundantes (puedes cambiar o subir tu propia foto)
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#0f294a] dark:text-blue-200">
+                    Evidencia fotográfica de riesgos circundantes (cambia foto, agrega o rerollea)
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busyGeo || !data.lat || !data.lng}
+                      onClick={async () => {
+                        if (!mapsApiKey) return;
+                        setBusyGeo(true);
+                        try {
+                          const fresh = await discoverSurroundingRisksForCoords(data.lat, data.lng, mapsApiKey);
+                          if (fresh.length > 0) {
+                            // Rotar / barajar resultados para ofrecer alternativas distintas
+                            const shuffled = [...fresh].sort(() => Math.random() - 0.5);
+                            const six = shuffled.slice(0, 6).map((r) => ({
+                              name: r.name,
+                              category: translatePlaceToSpanishCategory(r.types, undefined, r.name)
+                            }));
+                            patch({ surroundingRisks: shuffled, nearbySixPlaces: six });
+                            Swal.fire({
+                              icon: 'success',
+                              title: 'Reroll listo',
+                              text: `Se reordenaron y actualizaron ${shuffled.length} establecimientos cercanos.`,
+                              timer: 1800,
+                              showConfirmButton: false
+                            });
+                          }
+                        } finally {
+                          setBusyGeo(false);
+                        }
+                      }}
+                      className="px-2 py-1 rounded bg-white dark:bg-gray-900 border border-slate-300 dark:border-gray-600 text-[10px] font-bold text-[#0f294a] dark:text-blue-200 hover:bg-slate-100 disabled:opacity-50 touch-manipulation"
+                    >
+                      Reroll / Otros lugares
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const six = data.surroundingRisks.slice(0, 6).map((r) => ({
+                          name: r.name,
+                          category: translatePlaceToSpanishCategory(r.types, undefined, r.name)
+                        }));
+                        patch({ nearbySixPlaces: six });
+                        Swal.fire({
+                          icon: 'success',
+                          title: 'Actualizado',
+                          text: 'Se copiaron los primeros 6 establecimientos a la tabla de la Pág. 16.',
+                          timer: 1600,
+                          showConfirmButton: false
+                        });
+                      }}
+                      className="px-2 py-1 rounded bg-[#004650] text-white text-[10px] font-bold hover:bg-[#00353d] touch-manipulation"
+                    >
+                      Usar estos en Pág. 16
+                    </button>
+                  </div>
                 </div>
+
+                {/* Buscador manual de establecimiento cercano */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={riskSearchQuery}
+                    onChange={(e) => setRiskSearchQuery(e.target.value)}
+                    onKeyDown={async (e) => {
+                      if (e.key !== 'Enter' || !riskSearchQuery.trim() || !mapsApiKey) return;
+                      e.preventDefault();
+                      setRiskSearching(true);
+                      try {
+                        const found = await searchCustomSurroundingPlace(data.lat, data.lng, riskSearchQuery, mapsApiKey);
+                        setRiskSearchResults(found);
+                      } finally {
+                        setRiskSearching(false);
+                      }
+                    }}
+                    placeholder="Buscar lugar cercano (ej. Oxxo, Gasolinera, Starbucks, Farmacia...)"
+                    className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={riskSearching || !riskSearchQuery.trim() || !mapsApiKey}
+                    onClick={async () => {
+                      setRiskSearching(true);
+                      try {
+                        const found = await searchCustomSurroundingPlace(data.lat, data.lng, riskSearchQuery, mapsApiKey);
+                        setRiskSearchResults(found);
+                      } finally {
+                        setRiskSearching(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#0f294a] text-white text-xs font-bold disabled:opacity-50 touch-manipulation"
+                  >
+                    {riskSearching ? 'Buscando...' : 'Buscar'}
+                  </button>
+                </div>
+
+                {riskSearchResults.length > 0 && (
+                  <div className="p-2 rounded-lg bg-white dark:bg-gray-900 border border-blue-200 dark:border-blue-800 space-y-1.5 max-h-56 overflow-y-auto">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-500">
+                      <span>Resultados encontrados ({riskSearchResults.length}) — elige cuál agregar:</span>
+                      <button
+                        type="button"
+                        onClick={() => setRiskSearchResults([])}
+                        className="text-red-600 hover:underline"
+                      >
+                        Cerrar
+                      </button>
+                    </div>
+                    {riskSearchResults.map((cand, ci) => {
+                      const already = data.surroundingRisks.some(
+                        (r) => (r.name || '').toLowerCase() === (cand.name || '').toLowerCase()
+                      );
+                      return (
+                        <div
+                          key={`${cand.name}-${ci}`}
+                          className="flex items-center justify-between gap-2 p-1.5 rounded border border-slate-100 dark:border-gray-800 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-800 dark:text-gray-100 truncate">{cand.name}</div>
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {translatePlaceToSpanishCategory(cand.types, undefined, cand.name).split('—')[0].trim()} · {cand.distance} · Riesgo {cand.riskLevel}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={already}
+                            onClick={() => {
+                              patch({ surroundingRisks: [cand, ...data.surroundingRisks] });
+                              Swal.fire({
+                                icon: 'success',
+                                title: 'Agregado',
+                                text: `${cand.name} se añadió a riesgos circundantes.`,
+                                timer: 1400,
+                                showConfirmButton: false
+                              });
+                            }}
+                            className="shrink-0 px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold disabled:opacity-40"
+                          >
+                            {already ? 'Agregado' : '+ Agregar'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   {data.surroundingRisks.map((rk, idx) => (
                     <div
@@ -990,8 +1139,20 @@ export default function BankPIPCModalSection({
                           }
                         }
                       }}
-                      className="rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden focus:border-[#004650] focus:outline-none"
+                      className="relative rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden focus:border-[#004650] focus:outline-none"
                     >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          patch({
+                            surroundingRisks: data.surroundingRisks.filter((_, i) => i !== idx)
+                          })
+                        }
+                        title="Quitar este establecimiento"
+                        className="absolute top-1.5 right-1.5 z-10 w-5 h-5 rounded-full bg-red-600/90 hover:bg-red-700 text-white flex items-center justify-center shadow"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
                       <div className="aspect-[16/10] bg-slate-100 dark:bg-gray-800 flex items-center justify-center overflow-hidden">
                         {rk.photoUri ? (
                           <img
