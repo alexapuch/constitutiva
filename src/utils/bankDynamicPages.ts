@@ -1336,6 +1336,20 @@ export function renderCronogramaP34(ctx: DynamicRenderCtx): PDFPage[] {
   return ref.pages;
 }
 
+const BRIGADE_SPECIALTY_LABELS: Record<string, string> = {
+  evacuacion: 'Evacuación de Inmuebles',
+  busqueda_rescate: 'Búsqueda y Rescate',
+  primeros_auxilios: 'Primeros Auxilios',
+  incendios: 'Prevención y Combate de Incendios'
+};
+
+const BRIGADE_SPECIALTY_SHORT: Record<string, string> = {
+  evacuacion: 'Enc. Evacuación',
+  busqueda_rescate: 'Enc. Búsqueda y Rescate',
+  primeros_auxilios: 'Enc. Primeros Auxilios',
+  incendios: 'Enc. Incendios'
+};
+
 /** Pág. 24 — Organigrama UIPC y Conformación de Brigadas */
 export function renderOrganigramaP24(ctx: DynamicRenderCtx): PDFPage[] {
   const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
@@ -1356,11 +1370,48 @@ export function renderOrganigramaP24(ctx: DynamicRenderCtx): PDFPage[] {
       .map((p) => p.name)
       .filter(Boolean)
       .join(', ') || 'Por asignar';
+
+  const hasAnySpecialty = data.personnel.some(
+    (p) => p.specialtyBrigade && p.specialtyBrigade !== 'ninguna'
+  );
+
+  const formatMultiBrigadeRow = (targetSpecialties: string[]) => {
+    const multiPool = data.personnel.filter((p) => p.brigadeRole === 'multifuncional' && p.name.trim());
+    const leads = data.personnel.filter(
+      (p) => p.name.trim() && p.specialtyBrigade && targetSpecialties.includes(p.specialtyBrigade)
+    );
+    if (leads.length === 0) {
+      return multiPool.map((p) => p.name.trim()).join(', ') || 'Por asignar';
+    }
+    const leadIds = new Set(leads.map((l) => l.id));
+    const leadLabels = leads.map((l) => {
+      const sp = l.specialtyBrigade || '';
+      const tag = targetSpecialties.length > 1
+        ? BRIGADE_SPECIALTY_SHORT[sp] || 'Encargado'
+        : 'Encargado';
+      return `${l.name.trim()} (${tag})`;
+    });
+    const supportNames = multiPool
+      .filter((p) => !leadIds.has(p.id))
+      .map((p) => p.name.trim());
+    if (supportNames.length === 0) return leadLabels.join(', ');
+    return `${leadLabels.join(', ')}\nApoyo multibrigada: ${supportNames.join(', ')}`;
+  };
+
   const titularName = (data.titularNombre || '').trim() || byRole('titular');
   const suplenteName = (data.suplenteNombre || '').trim() || byRole('suplente');
-  const evacMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('evacuacion');
-  const auxMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('primeros_auxilios');
-  const fireMembers = data.brigadeMode === 'multifuncional' ? byRole('multifuncional') : byRole('incendios');
+  const evacMembers =
+    data.brigadeMode === 'multifuncional'
+      ? formatMultiBrigadeRow(['evacuacion', 'busqueda_rescate'])
+      : byRole('evacuacion');
+  const auxMembers =
+    data.brigadeMode === 'multifuncional'
+      ? formatMultiBrigadeRow(['primeros_auxilios'])
+      : byRole('primeros_auxilios');
+  const fireMembers =
+    data.brigadeMode === 'multifuncional'
+      ? formatMultiBrigadeRow(['incendios'])
+      : byRole('incendios');
 
   drawCorporateTable(
     outDoc,
@@ -1378,6 +1429,14 @@ export function renderOrganigramaP24(ctx: DynamicRenderCtx): PDFPage[] {
     { boldCol0: true, fontSize: 8.5 }
   );
 
+  if (data.brigadeMode === 'multifuncional' && hasAnySpecialty) {
+    ref.page.drawText(
+      '*Todos los integrantes participan como brigada multifuncional; se destaca al encargado asignado de cada función.',
+      { x: 44, y: ref.y - 2, size: 7, font: fonts.regular, color: BANAMEX_MUTED }
+    );
+    ref.y -= 12;
+  }
+
   // Árbol visual del organigrama
   if (ref.y < 310) {
     const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Organigrama UIPC', sucursalClean, ejercicioClean);
@@ -1392,7 +1451,7 @@ export function renderOrganigramaP24(ctx: DynamicRenderCtx): PDFPage[] {
     w: number,
     h: number,
     title: string,
-    body: string,
+    linesInput: string[],
     fillCol: ReturnType<typeof rgb>
   ) => {
     const left = cx - w / 2;
@@ -1406,49 +1465,77 @@ export function renderOrganigramaP24(ctx: DynamicRenderCtx): PDFPage[] {
       borderWidth: 1.4
     });
     ref.page.drawRectangle({ x: left, y: topY - 17, width: w, height: 17, color: fillCol });
-    const tw = fonts.bold.widthOfTextAtSize(title, 7.5);
+    let tSize = 7.4;
+    while (tSize > 5.8 && fonts.bold.widthOfTextAtSize(title, tSize) > w - 10) tSize -= 0.3;
+    const tw = fonts.bold.widthOfTextAtSize(title, tSize);
     ref.page.drawText(title, {
-      x: cx - Math.min(tw, w - 8) / 2,
+      x: cx - tw / 2,
       y: topY - 11.5,
-      size: 7.5,
+      size: tSize,
       font: fonts.bold,
       color: rgb(1, 1, 1)
     });
-    const lines = (body || 'Por asignar').split(/,\s*/).filter(Boolean).slice(0, 6);
+    const lines = linesInput.filter(Boolean);
+    const bodyLines = lines.length > 0 ? lines : ['Por asignar'];
     let ly = topY - 29;
-    for (const ln of lines) {
-      const clipped = ln.length > 32 ? `${ln.slice(0, 30)}…` : ln;
-      const lw = fonts.regular.widthOfTextAtSize(clipped, 7.4);
-      ref.page.drawText(clipped, {
-        x: cx - Math.min(lw, w - 8) / 2,
+    for (const ln of bodyLines) {
+      let lSize = 7.4;
+      while (lSize > 5.6 && fonts.regular.widthOfTextAtSize(ln, lSize) > w - 14) lSize -= 0.25;
+      const lw = fonts.regular.widthOfTextAtSize(ln, lSize);
+      ref.page.drawText(ln, {
+        x: cx - lw / 2,
         y: ly,
-        size: 7.4,
+        size: lSize,
         font: fonts.regular,
         color: BANAMEX_DARK_TEXT
       });
-      ly -= 10.5;
+      ly -= 10.8;
     }
   };
 
+  const splitNames = (s: string) => (s || 'Por asignar').split(/,\s*/).filter(Boolean).slice(0, 6);
+
   const topY = ref.y - 10;
-  drawNode(306, topY, 240, 44, 'JEFE DE INMUEBLE / TITULAR UIPC', titularName, BANAMEX_TEAL);
-  ref.page.drawLine({ start: { x: 306, y: topY - 44 }, end: { x: 306, y: topY - 60 }, thickness: 1.3, color: BANAMEX_TEAL });
-  drawNode(306, topY - 60, 240, 42, 'SUPLENTE DEL JEFE DE INMUEBLE', suplenteName, rgb(0.15, 0.25, 0.3));
-  ref.page.drawLine({ start: { x: 306, y: topY - 102 }, end: { x: 306, y: topY - 122 }, thickness: 1.3, color: BANAMEX_TEAL });
+  drawNode(306, topY, 290, 42, 'JEFE DE INMUEBLE / TITULAR UIPC', [titularName], BANAMEX_TEAL);
+  ref.page.drawLine({ start: { x: 306, y: topY - 42 }, end: { x: 306, y: topY - 58 }, thickness: 1.3, color: BANAMEX_TEAL });
+  drawNode(306, topY - 58, 290, 42, 'SUPLENTE DEL JEFE DE INMUEBLE', [suplenteName], rgb(0.15, 0.25, 0.3));
+  ref.page.drawLine({ start: { x: 306, y: topY - 100 }, end: { x: 306, y: topY - 120 }, thickness: 1.3, color: BANAMEX_TEAL });
 
   if (data.brigadeMode === 'multifuncional') {
-    const multiList = byRole('multifuncional');
-    drawNode(306, topY - 122, 370, 96, 'BRIGADA MULTIFUNCIONAL (EVACUACIÓN · AUXILIOS · INCENDIOS)', multiList, BANAMEX_RED);
+    const multiMembers = data.personnel.filter(
+      (p) =>
+        p.name.trim() &&
+        (p.brigadeRole === 'multifuncional' ||
+          (p.specialtyBrigade && p.specialtyBrigade !== 'ninguna'))
+    );
+    const multiLines = multiMembers.map((p) => {
+      const sp = p.specialtyBrigade;
+      if (sp && sp !== 'ninguna' && BRIGADE_SPECIALTY_LABELS[sp]) {
+        return `${p.name.trim()} — Enc. ${BRIGADE_SPECIALTY_LABELS[sp]}`;
+      }
+      return p.name.trim();
+    });
+    const boxLines = multiLines.length > 0 ? multiLines : ['Por asignar'];
+    const boxH = Math.max(82, 24 + boxLines.length * 10.8 + 10);
+    drawNode(
+      306,
+      topY - 120,
+      440,
+      boxH,
+      'BRIGADA MULTIFUNCIONAL (EVACUACIÓN · AUXILIOS · INCENDIOS)',
+      boxLines,
+      BANAMEX_RED
+    );
   } else {
-    ref.page.drawLine({ start: { x: 132, y: topY - 122 }, end: { x: 480, y: topY - 122 }, thickness: 1.3, color: BANAMEX_TEAL });
+    ref.page.drawLine({ start: { x: 132, y: topY - 120 }, end: { x: 480, y: topY - 120 }, thickness: 1.3, color: BANAMEX_TEAL });
     const branches = [
-      { cx: 132, title: 'EVACUACIÓN, BÚSQ. Y RESCATE', body: evacMembers, col: rgb(0.09, 0.52, 0.28) },
-      { cx: 306, title: 'PRIMEROS AUXILIOS', body: auxMembers, col: rgb(0.08, 0.35, 0.65) },
-      { cx: 480, title: 'PREVENCIÓN DE INCENDIOS', body: fireMembers, col: BANAMEX_RED }
+      { cx: 132, title: 'EVACUACIÓN, BÚSQ. Y RESCATE', body: splitNames(evacMembers), col: rgb(0.09, 0.52, 0.28) },
+      { cx: 306, title: 'PRIMEROS AUXILIOS', body: splitNames(auxMembers), col: rgb(0.08, 0.35, 0.65) },
+      { cx: 480, title: 'PREVENCIÓN DE INCENDIOS', body: splitNames(fireMembers), col: BANAMEX_RED }
     ];
     for (const b of branches) {
-      ref.page.drawLine({ start: { x: b.cx, y: topY - 122 }, end: { x: b.cx, y: topY - 138 }, thickness: 1.3, color: BANAMEX_TEAL });
-      drawNode(b.cx, topY - 138, 154, 98, b.title, b.body, b.col);
+      ref.page.drawLine({ start: { x: b.cx, y: topY - 120 }, end: { x: b.cx, y: topY - 136 }, thickness: 1.3, color: BANAMEX_TEAL });
+      drawNode(b.cx, topY - 136, 154, 98, b.title, b.body, b.col);
     }
   }
 
@@ -1485,8 +1572,16 @@ export function renderDirectorioP36(ctx: DynamicRenderCtx): PDFPage[] {
     ]);
   }
   for (const per of data.personnel) {
+    const spLabel =
+      per.specialtyBrigade && per.specialtyBrigade !== 'ninguna'
+        ? BRIGADE_SPECIALTY_LABELS[per.specialtyBrigade]
+        : '';
+    const baseRole = per.puesto || 'Brigadista';
+    const roleCell = spLabel
+      ? `${baseRole}\nMultibrigada asignada a ${spLabel}`
+      : baseRole;
     directoryRows.push([
-      per.puesto || 'Brigadista',
+      roleCell,
       per.name || 'Por asignar',
       per.officePhone || data.telefonoInstitucional,
       per.authorizedPhone || data.telefonoInstitucional
@@ -1502,7 +1597,7 @@ export function renderDirectorioP36(ctx: DynamicRenderCtx): PDFPage[] {
     fonts,
     ['Puesto / Rol', 'Nombre completo', 'Tel. oficina', 'Tel. autorizado'],
     directoryRows,
-    [140, 204, 90, 90],
+    [168, 176, 90, 90],
     { boldCol0: true, fontSize: 8.5 }
   );
   return ref.pages;

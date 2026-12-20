@@ -339,6 +339,7 @@ export interface BankPersonnelMember {
   name: string;
   puesto: string;
   brigadeRole: 'titular' | 'suplente' | 'evacuacion' | 'primeros_auxilios' | 'incendios' | 'multifuncional' | 'complementaria';
+  specialtyBrigade?: 'ninguna' | 'evacuacion' | 'busqueda_rescate' | 'primeros_auxilios' | 'incendios';
   officePhone: string;
   authorizedPhone: string;
   sourceEmployeeId?: number;

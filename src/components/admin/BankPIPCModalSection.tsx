@@ -1623,71 +1623,97 @@ export default function BankPIPCModalSection({
 
             <div className="space-y-2">
               {data.personnel.map((person) => (
-                <div key={person.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 rounded border border-slate-200 dark:border-gray-700 text-xs">
-                  <input
-                    type="text"
-                    value={person.name}
-                    onChange={(e) =>
-                      patch({
-                        personnel: data.personnel.map((p) =>
-                          p.id === person.id ? { ...p, name: e.target.value } : p
-                        )
-                      })
-                    }
-                    placeholder="Nombre completo"
-                    className="sm:col-span-4 px-2 py-1 rounded border border-slate-200"
-                  />
-                  <input
-                    type="text"
-                    value={person.puesto}
-                    onChange={(e) =>
-                      patch({
-                        personnel: data.personnel.map((p) =>
-                          p.id === person.id ? { ...p, puesto: e.target.value } : p
-                        )
-                      })
-                    }
-                    placeholder="Puesto"
-                    className="sm:col-span-3 px-2 py-1 rounded border border-slate-200"
-                  />
-                  <select
-                    value={person.brigadeRole}
-                    onChange={(e) =>
-                      patch({
-                        personnel: data.personnel.map((p) =>
-                          p.id === person.id ? { ...p, brigadeRole: e.target.value as any } : p
-                        )
-                      })
-                    }
-                    className="sm:col-span-2 px-2 py-1 rounded border border-slate-200"
-                  >
-                    <option value="titular">Titular / Jefe</option>
-                    <option value="suplente">Suplencia</option>
-                    <option value="multifuncional">Multifuncional</option>
-                    <option value="evacuacion">Evacuación</option>
-                    <option value="primeros_auxilios">Primeros auxilios</option>
-                    <option value="incendios">Combate incendios</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={person.authorizedPhone}
-                    onChange={(e) =>
-                      patch({
-                        personnel: data.personnel.map((p) =>
-                          p.id === person.id ? { ...p, authorizedPhone: e.target.value } : p
-                        )
-                      })
-                    }
-                    placeholder="Tel. autorizado"
-                    className="sm:col-span-2 px-2 py-1 rounded border border-slate-200"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => patch({ personnel: data.personnel.filter((p) => p.id !== person.id) })}
-                    className="sm:col-span-1 text-red-600 p-1 justify-self-center"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                <div key={person.id} className="p-2 rounded-lg border border-slate-200 dark:border-gray-700 text-xs space-y-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                    <input
+                      type="text"
+                      value={person.name}
+                      onChange={(e) =>
+                        patch({
+                          personnel: data.personnel.map((p) =>
+                            p.id === person.id ? { ...p, name: e.target.value } : p
+                          )
+                        })
+                      }
+                      placeholder="Nombre completo"
+                      className="sm:col-span-4 px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
+                    />
+                    <input
+                      type="text"
+                      value={person.puesto}
+                      onChange={(e) =>
+                        patch({
+                          personnel: data.personnel.map((p) =>
+                            p.id === person.id ? { ...p, puesto: e.target.value } : p
+                          )
+                        })
+                      }
+                      placeholder="Puesto"
+                      className="sm:col-span-3 px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
+                    />
+                    <select
+                      value={person.brigadeRole}
+                      onChange={(e) =>
+                        patch({
+                          personnel: data.personnel.map((p) =>
+                            p.id === person.id ? { ...p, brigadeRole: e.target.value as any } : p
+                          )
+                        })
+                      }
+                      className="sm:col-span-2 px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
+                    >
+                      <option value="titular">Titular / Jefe</option>
+                      <option value="suplente">Suplencia</option>
+                      <option value="multifuncional">Multifuncional</option>
+                      <option value="evacuacion">Evacuación</option>
+                      <option value="primeros_auxilios">Primeros auxilios</option>
+                      <option value="incendios">Combate incendios</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={person.authorizedPhone}
+                      onChange={(e) =>
+                        patch({
+                          personnel: data.personnel.map((p) =>
+                            p.id === person.id ? { ...p, authorizedPhone: e.target.value } : p
+                          )
+                        })
+                      }
+                      placeholder="Tel. autorizado"
+                      className="sm:col-span-2 px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => patch({ personnel: data.personnel.filter((p) => p.id !== person.id) })}
+                      className="sm:col-span-1 text-red-600 p-1 justify-self-center"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pl-0.5">
+                    <span className="text-[10px] font-bold text-[#004650] dark:text-teal-300 uppercase tracking-wide">
+                      Encargado / Especialidad asignada:
+                    </span>
+                    <select
+                      value={person.specialtyBrigade || 'ninguna'}
+                      onChange={(e) =>
+                        patch({
+                          personnel: data.personnel.map((p) =>
+                            p.id === person.id
+                              ? { ...p, specialtyBrigade: e.target.value as any }
+                              : p
+                          )
+                        })
+                      }
+                      className="px-2 py-1 rounded border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/30 text-[11px] font-semibold text-slate-800 dark:text-gray-100"
+                    >
+                      <option value="ninguna">Sin especialidad específica (Multibrigada general)</option>
+                      <option value="evacuacion">Encargado de Evacuación de Inmuebles</option>
+                      <option value="busqueda_rescate">Encargado de Búsqueda y Rescate</option>
+                      <option value="primeros_auxilios">Encargado de Primeros Auxilios</option>
+                      <option value="incendios">Encargado de Prevención y Combate de Incendios</option>
+                    </select>
+                  </div>
                 </div>
               ))}
             </div>
