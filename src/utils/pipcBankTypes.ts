@@ -1885,6 +1885,110 @@ export async function findNearestAlternateBankBranch(
 }
 
 /**
+ * Obtiene un catálogo amplio (hasta 20) de establecimientos reales cercanos alrededor de (lat, lng)
+ * usando Google Places Nearby Search (New), para poder hacer reroll real o elegir desde lista.
+ */
+export async function discoverNearbyPoolForPicker(
+  lat: number,
+  lng: number,
+  mapsApiKey: string
+): Promise<RiskData[]> {
+  if (!mapsApiKey || isNaN(lat) || isNaN(lng)) return [];
+  try {
+    const res = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': mapsApiKey,
+        'X-Goog-FieldMask': 'places.displayName,places.location,places.types,places.photos'
+      },
+      body: JSON.stringify({
+        languageCode: 'es',
+        maxResultCount: 20,
+        locationRestriction: {
+          circle: {
+            center: { latitude: lat, longitude: lng },
+            radius: 350
+          }
+        },
+        includedTypes: [
+          'restaurant',
+          'cafe',
+          'coffee_shop',
+          'bakery',
+          'bank',
+          'pharmacy',
+          'supermarket',
+          'convenience_store',
+          'shopping_mall',
+          'department_store',
+          'clothing_store',
+          'shoe_store',
+          'gas_station',
+          'hotel',
+          'school',
+          'hospital',
+          'church',
+          'parking',
+          'hardware_store',
+          'store'
+        ]
+      })
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    const places: any[] = Array.isArray(json?.places) ? json.places : [];
+    const seen = new Set<string>();
+    const results: RiskData[] = [];
+    for (const p of places) {
+      const pLat = p?.location?.latitude;
+      const pLng = p?.location?.longitude;
+      const name = String(p?.displayName?.text || '').trim();
+      if (!name || typeof pLat !== 'number' || typeof pLng !== 'number') continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const distM = Math.round(haversineMeters(lat, lng, pLat, pLng));
+      if (distM < 8) continue;
+      const types: string[] = Array.isArray(p?.types) ? p.types : [];
+      const photoName = p?.photos?.[0]?.name;
+      const photoUri = photoName
+        ? `https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=640&key=${mapsApiKey}`
+        : undefined;
+      const combined = `${types.join(' ')} ${key}`;
+      const isHigh = /gas_station|gasolin|pemex|combustible|gas\s*l\.?p|taller|car_repair|hardware/.test(combined);
+      const isMed =
+        !isHigh &&
+        /restaurant|cafe|coffee|bakery|fast_food|supermarket|shopping_mall|department_store|school|hospital|convenience|oxxo|bar/.test(
+          combined
+        );
+      const riskLevel: 'Alto' | 'Medio' | 'Bajo' = isHigh ? 'Alto' : isMed ? 'Medio' : 'Bajo';
+      const catEs = translatePlaceToSpanishCategory(types, undefined, name).split('—')[0].trim().toLowerCase();
+      const riskDescription = isHigh
+        ? `Riesgo químico-tecnológico o de incendio a ${distM} metros por presencia de ${catEs} con combustibles o materiales inflamables.`
+        : isMed
+          ? `Riesgo socio-organizativo y/o de incendio a ${distM} metros por operación de ${catEs} con afluencia de personas o equipos térmicos.`
+          : `Establecimiento tipo ${catEs} ubicado a ${distM} metros; riesgo bajo de afectación directa.`;
+      results.push({
+        name,
+        distance: `${distM} MTS`,
+        types,
+        lat: pLat,
+        lng: pLng,
+        photoUri,
+        riskLevel,
+        riskDescription
+      } as RiskData);
+    }
+    return results.sort(
+      (a, b) => parseInt(String(a.distance), 10) - parseInt(String(b.distance), 10)
+    );
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Busca establecimientos cercanos por nombre o giro alrededor de (lat, lng)
  * usando Google Places Text Search (New) para que el usuario pueda elegir
  * exactamente qué riesgos circundantes o establecimientos cercanos incluir.

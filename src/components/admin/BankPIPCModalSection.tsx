@@ -35,6 +35,7 @@ import {
   computeBankFireRiskFromM2,
   computeBankSolidsEstimate,
   computeBankSolidsGlobalEstimate,
+  discoverNearbyPoolForPicker,
   duplicateBankPIPCForNewYear,
   findNearestAlternateBankBranch,
   getRegisteredFixedPopulation,
@@ -121,6 +122,30 @@ export default function BankPIPCModalSection({
   const [riskSearchQuery, setRiskSearchQuery] = useState('');
   const [riskSearchResults, setRiskSearchResults] = useState<BankPIPCData['surroundingRisks']>([]);
   const [riskSearching, setRiskSearching] = useState(false);
+  const [nearbyPool, setNearbyPool] = useState<BankPIPCData['surroundingRisks']>([]);
+  const [loadingPool, setLoadingPool] = useState(false);
+
+  const ensureNearbyPool = async (): Promise<BankPIPCData['surroundingRisks']> => {
+    if (nearbyPool.length > 0) return nearbyPool;
+    if (!mapsApiKey || !data.lat || !data.lng) return data.surroundingRisks || [];
+    setLoadingPool(true);
+    try {
+      const pool = await discoverNearbyPoolForPicker(data.lat, data.lng, mapsApiKey);
+      // Unir sin duplicar con los riesgos actuales
+      const merged: BankPIPCData['surroundingRisks'] = [];
+      const seen = new Set<string>();
+      for (const item of [...(data.surroundingRisks || []), ...pool]) {
+        const k = (item.name || '').toLowerCase().trim();
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        merged.push(item);
+      }
+      setNearbyPool(merged);
+      return merged;
+    } finally {
+      setLoadingPool(false);
+    }
+  };
   const isControlled = typeof controlledSubSection === 'number';
   const activeSec = controlledSubSection ?? openSec;
 
@@ -936,44 +961,70 @@ export default function BankPIPCModalSection({
               <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 text-xs space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="font-bold">6 establecimientos cercanos (Pág. 16, nombre y categoría):</div>
-                  {data.nearbySixPlaces.length < 6 && data.surroundingRisks.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => {
-                        const used = new Set(data.nearbySixPlaces.map((p) => (p.name || '').toLowerCase()));
-                        const nextCandidate =
-                          data.surroundingRisks.find((r) => !used.has((r.name || '').toLowerCase())) ||
-                          data.surroundingRisks[0];
-                        if (!nextCandidate) return;
-                        patch({
-                          nearbySixPlaces: [
-                            ...data.nearbySixPlaces,
-                            {
-                              name: nextCandidate.name,
-                              category: translatePlaceToSpanishCategory(nextCandidate.types, undefined, nextCandidate.name)
-                            }
-                          ]
+                      disabled={loadingPool || !mapsApiKey || !data.lat || !data.lng}
+                      onClick={async () => {
+                        const pool = await ensureNearbyPool();
+                        Swal.fire({
+                          icon: 'success',
+                          title: 'Lista cargada',
+                          text: `Ahora puedes elegir entre ${pool.length} establecimientos reales cercanos en cada menú desplegable o con el botón ↻.`,
+                          timer: 2000,
+                          showConfirmButton: false
                         });
                       }}
-                      className="px-2 py-0.5 rounded bg-white dark:bg-gray-900 border border-slate-300 dark:border-gray-600 text-[10px] font-bold text-[#004650] dark:text-teal-300 hover:bg-teal-50"
+                      className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-900/40 border border-blue-300 dark:border-blue-700 text-[10px] font-bold text-[#0f294a] dark:text-blue-200 hover:bg-blue-100 disabled:opacity-50"
                     >
-                      + Agregar espacio ({data.nearbySixPlaces.length}/6)
+                      {loadingPool ? 'Cargando opciones...' : `Cargar más opciones (${Math.max(nearbyPool.length, data.surroundingRisks.length)})`}
                     </button>
-                  )}
+                    {data.nearbySixPlaces.length < 6 && (nearbyPool.length > 0 || data.surroundingRisks.length > 0) && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const pool = nearbyPool.length > 0 ? nearbyPool : data.surroundingRisks;
+                          const used = new Set(data.nearbySixPlaces.map((p) => (p.name || '').toLowerCase()));
+                          const nextCandidate =
+                            pool.find((r) => !used.has((r.name || '').toLowerCase())) || pool[0];
+                          if (!nextCandidate) return;
+                          patch({
+                            nearbySixPlaces: [
+                              ...data.nearbySixPlaces,
+                              {
+                                name: nextCandidate.name,
+                                category: translatePlaceToSpanishCategory(nextCandidate.types, undefined, nextCandidate.name)
+                              }
+                            ]
+                          });
+                        }}
+                        className="px-2 py-0.5 rounded bg-white dark:bg-gray-900 border border-slate-300 dark:border-gray-600 text-[10px] font-bold text-[#004650] dark:text-teal-300 hover:bg-teal-50"
+                      >
+                        + Agregar espacio ({data.nearbySixPlaces.length}/6)
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {data.nearbySixPlaces.map((pl, idx) => (
+                {(() => {
+                  const poolForSelect = nearbyPool.length > 0 ? nearbyPool : data.surroundingRisks;
+                  return data.nearbySixPlaces.map((pl, idx) => (
                   <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
                     <div className="flex flex-col gap-1">
-                      {data.surroundingRisks.length > 0 && (
+                      {poolForSelect.length > 0 && (
                         <select
                           aria-label={`Elegir establecimiento ${idx + 1}`}
+                          onFocus={() => {
+                            if (nearbyPool.length === 0 && !loadingPool) {
+                              ensureNearbyPool();
+                            }
+                          }}
                           value={
-                            data.surroundingRisks.some((r) => r.name === pl.name) ? pl.name : ''
+                            poolForSelect.some((r) => r.name === pl.name) ? pl.name : ''
                           }
                           onChange={(e) => {
                             const pickedName = e.target.value;
                             if (!pickedName) return;
-                            const found = data.surroundingRisks.find((r) => r.name === pickedName);
+                            const found = poolForSelect.find((r) => r.name === pickedName);
                             if (!found) return;
                             const nextCat = translatePlaceToSpanishCategory(found.types, undefined, found.name);
                             patch({
@@ -984,8 +1035,8 @@ export default function BankPIPCModalSection({
                           }}
                           className="px-2 py-1 rounded border border-blue-200 dark:border-blue-800 bg-blue-50/40 dark:bg-gray-900 text-[11px] font-semibold text-[#0f294a] dark:text-blue-200"
                         >
-                          <option value="">Elegir de la lista...</option>
-                          {data.surroundingRisks.map((rk, ri) => (
+                          <option value="">Elegir de la lista ({poolForSelect.length} lugares)...</option>
+                          {poolForSelect.map((rk, ri) => (
                             <option key={`${rk.name}-${ri}`} value={rk.name}>
                               {rk.name} ({rk.distance || '—'})
                             </option>
@@ -1020,40 +1071,41 @@ export default function BankPIPCModalSection({
                       className="px-2 py-1 rounded border border-slate-200 bg-white dark:bg-gray-900 text-[11px] h-fit self-end"
                     />
                     <div className="flex items-center gap-1 self-end">
-                      {data.surroundingRisks.length > 1 && (
-                        <button
-                          type="button"
-                          title="Cambiar este establecimiento por otro distinto (Reroll individual)"
-                          onClick={() => {
-                            const used = new Set(
-                              data.nearbySixPlaces
-                                .filter((_, i) => i !== idx)
-                                .map((x) => (x.name || '').toLowerCase())
-                            );
-                            const candidates = data.surroundingRisks.filter(
-                              (r) => !used.has((r.name || '').toLowerCase()) && r.name !== pl.name
-                            );
-                            const pool =
-                              candidates.length > 0
-                                ? candidates
-                                : data.surroundingRisks.filter((r) => r.name !== pl.name);
-                            if (pool.length === 0) return;
-                            const pick = pool[Math.floor(Math.random() * pool.length)];
-                            const nextCat = translatePlaceToSpanishCategory(pick.types, undefined, pick.name);
-                            patch({
-                              nearbySixPlaces: data.nearbySixPlaces.map((x, i) =>
-                                i === idx ? { name: pick.name, category: nextCat } : x
-                              )
-                            });
-                          }}
-                          className="px-2 py-1 rounded border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 hover:bg-slate-100 text-[11px] font-bold text-[#0f294a] dark:text-blue-200 touch-manipulation"
-                        >
-                          ↻
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        disabled={loadingPool}
+                        title="Cambiar este establecimiento por otro nuevo de Google Maps (Reroll individual)"
+                        onClick={async () => {
+                          const pool = await ensureNearbyPool();
+                          const used = new Set(
+                            data.nearbySixPlaces
+                              .filter((_, i) => i !== idx)
+                              .map((x) => (x.name || '').toLowerCase())
+                          );
+                          const candidates = pool.filter(
+                            (r) => !used.has((r.name || '').toLowerCase()) && r.name !== pl.name
+                          );
+                          const finalPool =
+                            candidates.length > 0
+                              ? candidates
+                              : pool.filter((r) => r.name !== pl.name);
+                          if (finalPool.length === 0) return;
+                          const pick = finalPool[Math.floor(Math.random() * finalPool.length)];
+                          const nextCat = translatePlaceToSpanishCategory(pick.types, undefined, pick.name);
+                          patch({
+                            nearbySixPlaces: data.nearbySixPlaces.map((x, i) =>
+                              i === idx ? { name: pick.name, category: nextCat } : x
+                            )
+                          });
+                        }}
+                        className="px-2 py-1 rounded border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 hover:bg-slate-100 text-[11px] font-bold text-[#0f294a] dark:text-blue-200 disabled:opacity-50 touch-manipulation"
+                      >
+                        {loadingPool ? '...' : '↻'}
+                      </button>
                     </div>
                   </div>
-                ))}
+                ));
+                })()}
               </div>
             )}
 
@@ -1071,11 +1123,15 @@ export default function BankPIPCModalSection({
                         if (!mapsApiKey) return;
                         setBusyGeo(true);
                         try {
-                          const fresh = await discoverSurroundingRisksForCoords(data.lat, data.lng, mapsApiKey);
-                          if (fresh.length > 0) {
-                            // Rotar / barajar resultados para ofrecer alternativas distintas
-                            const shuffled = [...fresh].sort(() => Math.random() - 0.5);
-                            const six = shuffled.slice(0, 6).map((r) => ({
+                          const pool = await ensureNearbyPool();
+                          if (pool.length > 0) {
+                            const currentNames = new Set(
+                              (data.surroundingRisks || []).map((r) => (r.name || '').toLowerCase())
+                            );
+                            const unused = pool.filter((r) => !currentNames.has((r.name || '').toLowerCase()));
+                            const base = unused.length >= 6 ? unused : pool;
+                            const shuffled = [...base].sort(() => Math.random() - 0.5).slice(0, 6);
+                            const six = shuffled.map((r) => ({
                               name: r.name,
                               category: translatePlaceToSpanishCategory(r.types, undefined, r.name)
                             }));
@@ -1083,8 +1139,8 @@ export default function BankPIPCModalSection({
                             Swal.fire({
                               icon: 'success',
                               title: 'Reroll listo',
-                              text: `Se reordenaron y actualizaron ${shuffled.length} establecimientos cercanos.`,
-                              timer: 1800,
+                              text: `Se eligieron ${shuffled.length} establecimientos distintos de un catálogo de ${pool.length} lugares cercanos.`,
+                              timer: 1900,
                               showConfirmButton: false
                             });
                           }
