@@ -22,6 +22,7 @@ import {
   wrapTextLines
 } from './bankPdfPrimitives';
 import { renderPlanLayerToDataUrl } from './bankPlanRenderer';
+import { buildInteractiveBankIndex } from './bankIndexBuilder';
 import {
   DynamicRenderCtx,
   renderAccesibilidadP15,
@@ -330,6 +331,8 @@ export async function generateBankPIPCPDF(
     }
 
     if (absorbedPages.has(pNum)) continue;
+    // Omitir índice estático V15 (págs. 2–7): se reconstruye dinámicamente con enlaces y paginación real
+    if (pNum >= 2 && pNum <= 7) continue;
 
     // Páginas reconstruidas dinámicamente (sin parches con fondo blanco sobre el machote)
     if (pNum === 8) {
@@ -616,6 +619,18 @@ export async function generateBankPIPCPDF(
     }
   }
 
+  // Reconstruir Índice interactivo con números de página REALES y enlaces clicables
+  report('Construyendo índice interactivo con paginación real...', 86);
+  buildInteractiveBankIndex({
+    outDoc,
+    fonts,
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed,
+    v15ToFinalPage,
+    finalPagesMeta
+  });
+
   // Estampar encabezados, pies dinámicos y numeración real corrida
   report('Actualizando encabezados, pies y numeración...', 88);
   const totalFinal = finalPagesMeta.length;
@@ -642,19 +657,6 @@ export async function generateBankPIPCPDF(
     }
 
     stampBanamexFooterAndPageNum(pg, fonts, sucursalClean, sirhClean, i + 1, totalFinal);
-  }
-
-  // Actualizar aviso de paginación real en Índice (Pág. 2)
-  if (finalPagesMeta[1]) {
-    const idxPg = finalPagesMeta[1].page;
-    idxPg.drawRectangle({ x: 42, y: 630, width: 490, height: 16, color: rgb(1, 1, 1) });
-    idxPg.drawText(`Índice actualizado automáticamente · Total de páginas del programa: ${totalFinal}`, {
-      x: 44,
-      y: 634,
-      size: 9,
-      font: fontRegular,
-      color: BANAMEX_MUTED
-    });
   }
 
   report('Generando archivo PDF final...', 96);
