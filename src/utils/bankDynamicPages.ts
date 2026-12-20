@@ -2647,14 +2647,14 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
 
 /** Pág. 83 — Equipo de Identificación */
 export async function renderEquipoIdentificacionP83(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
-  const { outDoc, fonts, data, sucursalClean, ejercicioClean, embedImage } = ctx;
-  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Equipo de identificación', sucursalClean, ejercicioClean);
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
+  const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Equipo de identificación', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
-    'UBICACIÓN Y EVIDENCIA DEL EQUIPO DE IDENTIFICACIÓN',
+    'UBICACIÓN, INVENTARIO Y EVIDENCIA DEL EQUIPO DE IDENTIFICACIÓN',
     ref.y,
-    'Chalecos, brazaletes o distintivos de los integrantes de la Unidad Interna de Protección Civil.'
+    'Chalecos, brazaletes, silbatos o distintivos de los integrantes de la Unidad Interna de Protección Civil.'
   );
 
   drawCorporateTable(
@@ -2664,12 +2664,41 @@ export async function renderEquipoIdentificacionP83(ctx: DynamicRenderCtx): Prom
     ['Ubicación registrada'],
     [[data.idEquipmentLocation || 'Resguardado en área administrativa / acceso de brigadistas.']],
     [524],
-    { fontSize: 9 }
+    { fontSize: 9.2 }
   );
 
-  const im = await embedImage(data.idEquipmentPhotos?.[0]?.dataUrl);
-  if (im) {
-    drawFittedImageInBox(ref.page, im, 44, ref.y - 290, 524, 290);
+  const items = (data.idEquipmentItems || []).filter((it) => Boolean(it.item?.trim()));
+  if (items.length > 0) {
+    const rows = items.map((it, i) => [
+      String(i + 1),
+      it.item.trim(),
+      it.quantity || '1',
+      it.status || 'Buen estado'
+    ]);
+    drawCorporateTable(
+      outDoc,
+      ref,
+      fonts,
+      ['#', 'Equipo / Artículo', 'Cantidad', 'Estado'],
+      rows,
+      [34, 280, 90, 120],
+      { boldCol0: true, fontSize: 9 }
+    );
+  }
+
+  if (data.idEquipmentPhotos && data.idEquipmentPhotos.length > 0) {
+    await drawTwoColumnPhotoEvidenceTable(
+      outDoc,
+      ref,
+      fonts,
+      'PREVENCIÓN | Equipo de identificación',
+      sucursalClean,
+      ejercicioClean,
+      v15HeaderEmbed,
+      'EVIDENCIA FOTOGRÁFICA DEL EQUIPO DE IDENTIFICACIÓN',
+      data.idEquipmentPhotos,
+      embedImage
+    );
   }
   return ref.pages;
 }

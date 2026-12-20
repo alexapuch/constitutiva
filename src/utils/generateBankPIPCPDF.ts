@@ -39,6 +39,7 @@ import {
   renderDiagnosticoInmueble,
   renderDirectorioP36,
   renderEntornoSalidasP16,
+  renderEquipoIdentificacionP83,
   renderEvidenciaGeneral,
   renderExtintoresP72,
   renderFachadaExterior,
@@ -697,6 +698,10 @@ export async function generateBankPIPCPDF(
           { layerId: 'detectores_humo', symbologyTypes: ['detector_humo'] }
         )
       );
+      continue;
+    }
+    if (pNum === 83) {
+      pushDynamicPages(83, await renderEquipoIdentificacionP83(ctx));
       continue;
     }
     if (pNum === 126) {

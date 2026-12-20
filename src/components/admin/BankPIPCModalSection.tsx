@@ -1952,11 +1952,124 @@ export default function BankPIPCModalSection({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200 dark:border-gray-700">
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Equipo de identificación — Ubicación (Pág. 83)</label>
-                <input value={data.idEquipmentLocation} onChange={(e) => patch({ idEquipmentLocation: e.target.value })} placeholder="Ej. Oficina de gerencia" className="w-full px-2 py-1 rounded border border-slate-200 text-xs" />
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200 dark:border-gray-700 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-[#0f294a] dark:text-blue-200">
+                  Equipo de identificación de la UIPC (Pág. 83)
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    patch({
+                      idEquipmentItems: [
+                        ...(data.idEquipmentItems || []),
+                        {
+                          id: `ideq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                          item: '',
+                          quantity: '1',
+                          status: 'Buen estado'
+                        }
+                      ]
+                    })
+                  }
+                  className="px-2.5 py-1 rounded bg-[#0f294a] hover:bg-[#1a3d6b] text-white text-[11px] font-bold"
+                >
+                  + Agregar equipo
+                </button>
               </div>
+
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Ubicación donde se resguarda</label>
+                <input
+                  value={data.idEquipmentLocation}
+                  onChange={(e) => patch({ idEquipmentLocation: e.target.value })}
+                  placeholder="Ej. Oficina de gerencia / Casillero de brigadas"
+                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs"
+                />
+              </div>
+
+              {(data.idEquipmentItems || []).length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="hidden sm:grid sm:grid-cols-[1fr_90px_130px_60px] gap-2 text-[10px] font-bold text-slate-500 px-1">
+                    <span>Equipo / Artículo</span>
+                    <span>Cantidad</span>
+                    <span>Estado</span>
+                    <span />
+                  </div>
+                  {(data.idEquipmentItems || []).map((eq) => (
+                    <div
+                      key={eq.id}
+                      className="grid grid-cols-1 sm:grid-cols-[1fr_90px_130px_60px] gap-2 items-center p-2 rounded-lg bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700"
+                    >
+                      <input
+                        type="text"
+                        value={eq.item}
+                        onChange={(e) =>
+                          patch({
+                            idEquipmentItems: (data.idEquipmentItems || []).map((x) =>
+                              x.id === eq.id ? { ...x, item: e.target.value } : x
+                            )
+                          })
+                        }
+                        placeholder="Ej. Chalecos reflejantes, silbatos, brazaletes..."
+                        className="px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={eq.quantity}
+                        onChange={(e) =>
+                          patch({
+                            idEquipmentItems: (data.idEquipmentItems || []).map((x) =>
+                              x.id === eq.id ? { ...x, quantity: e.target.value } : x
+                            )
+                          })
+                        }
+                        placeholder="Ej. 4"
+                        className="px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
+                      />
+                      <select
+                        value={eq.status || 'Buen estado'}
+                        onChange={(e) =>
+                          patch({
+                            idEquipmentItems: (data.idEquipmentItems || []).map((x) =>
+                              x.id === eq.id ? { ...x, status: e.target.value } : x
+                            )
+                          })
+                        }
+                        className="px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
+                      >
+                        <option value="Buen estado">Buen estado</option>
+                        <option value="Regular">Regular</option>
+                        <option value="Requiere reposición">Requiere reposición</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          patch({
+                            idEquipmentItems: (data.idEquipmentItems || []).filter((x) => x.id !== eq.id)
+                          })
+                        }
+                        className="text-red-600 hover:text-red-700 text-[11px] font-bold"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="pt-1">
+                <BankImagePasteGrid
+                  title="Fotografías del equipo de identificación (Pág. 83)"
+                  subtitle="Pega (Ctrl+V) o sube fotografías de chalecos, silbatos, gafetes, brazaletes u otros distintivos de la UIPC."
+                  images={data.idEquipmentPhotos || []}
+                  onChange={(idEquipmentPhotos) => patch({ idEquipmentPhotos })}
+                  onCompressFile={onCompressFile}
+                />
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200 dark:border-gray-700">
               <div>
                 <label className="block text-[11px] font-bold mb-1">Detectores de humo (cantidad)</label>
                 <button

@@ -519,6 +519,7 @@ export interface BankPIPCData {
   extinguisherPhotos?: PastedEvidenceImage[];
   extinguisherProvider?: string;
   idEquipmentLocation: string;
+  idEquipmentItems?: { id: string; item: string; quantity: string; status?: string }[];
   idEquipmentPhotos: PastedEvidenceImage[];
 
   // Matrices y riesgo incendio (P45-46, P54-55, P60)
@@ -761,6 +762,7 @@ export function createDefaultBankPIPCData(
     extinguisherPhotos: [],
     extinguisherProvider: '',
     idEquipmentLocation: '',
+    idEquipmentItems: [],
     idEquipmentPhotos: [],
 
     naturalMatrices: DEFAULT_NATURAL_MATRICES.map((r) => ({ ...r })),
