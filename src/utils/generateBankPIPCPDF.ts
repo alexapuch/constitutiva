@@ -573,7 +573,11 @@ export async function generateBankPIPCPDF(
       continue;
     }
     if (pNum === 65) {
-      pushDynamicPages(65, await renderSenalizacionP65(ctx));
+      // Criterios normativos de señalización (NOM-026-STPS-2008) al inicio de la sección, antes de inventario y croquis
+      pushDynamicPages(65, [
+        ...renderNormativaSenalizacionPage(ctx),
+        ...(await renderSenalizacionP65(ctx))
+      ]);
       continue;
     }
     if (pNum === 66) {
@@ -583,19 +587,16 @@ export async function generateBankPIPCPDF(
         data.planLevels[0]?.imageDataUrl;
       pushDynamicPages(
         66,
-        [
-          ...(await renderCroquisLayerPage(
-            ctx,
-            'PREVENCIÓN | Señalización',
-            'CROQUIS DE SEÑALÉTICA',
-            'Ubicación en plano de la señalización informativa, preventiva, prohibitiva y de evacuación.',
-            senalUrl || undefined,
-            undefined,
-            undefined,
-            { layerId: 'senalizacion' }
-          )),
-          ...renderNormativaSenalizacionPage(ctx)
-        ]
+        await renderCroquisLayerPage(
+          ctx,
+          'PREVENCIÓN | Señalización',
+          'CROQUIS DE SEÑALÉTICA',
+          'Ubicación en plano de la señalización informativa, preventiva, prohibitiva y de evacuación.',
+          senalUrl || undefined,
+          undefined,
+          undefined,
+          { layerId: 'senalizacion' }
+        )
       );
       continue;
     }

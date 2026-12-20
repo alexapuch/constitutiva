@@ -1907,58 +1907,7 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
       }
     };
 
-    // Columna izquierda: tarjeta de SIMBOLOGÍA
-    const legX = 44;
-    const legW = 166;
-    const mapX = legX + legW + 14;
-    const mapW = 524 - legW - 14; // 344
-    const mapH = 340;
-    const boxTop = ref.y - 6;
-    const boxBot = boxTop - mapH;
-
-    ref.page.drawRectangle({
-      x: legX,
-      y: boxBot,
-      width: legW,
-      height: mapH,
-      color: BANAMEX_CARD_BG,
-      borderColor: BANAMEX_TEAL,
-      borderWidth: 0.8
-    });
-    ref.page.drawRectangle({ x: legX, y: boxTop - 22, width: legW, height: 22, color: BANAMEX_TEAL });
-    ref.page.drawText('SIMBOLOGÍA', { x: legX + 10, y: boxTop - 15, size: 8.5, font: fonts.bold, color: rgb(1, 1, 1) });
-
-    const legendDefs: { type: string; text: string }[] = [
-      { type: 'pin_sucursal', text: `UBICACIÓN ${cleanPdfText(data.sucursal || 'SUCURSAL').toUpperCase()}` },
-      { type: 'riesgo_electrico', text: 'RIESGO ELÉCTRICO POR POSTES DE LUZ QUE PUEDEN CAER' },
-      { type: 'manifestaciones', text: 'RIESGO DE MANIFESTACIONES POR INCONFORMIDADES' },
-      { type: 'gas_lp', text: 'RIESGO FUGA / EXPLOSIÓN DE GAS LP' },
-      { type: 'colision', text: 'RIESGO COLISIÓN EN CALLES CON TRÁNSITO FRECUENTE' }
-    ];
-
-    let ly = boxTop - 52;
-    for (const def of legendDefs) {
-      drawVectorHazardIcon(ref.page, def.type, legX + 24, ly, 26);
-      const tLines = wrapTextLines(def.text, fonts.bold, 7, legW - 50).slice(0, 3);
-      let ty = ly + ((tLines.length - 1) * 8) / 2 - 2;
-      for (const tl of tLines) {
-        ref.page.drawText(tl, { x: legX + 44, y: ty, size: 7, font: fonts.bold, color: BANAMEX_DARK_TEXT });
-        ty -= 8.5;
-      }
-      ly -= 58;
-    }
-
-    // Columna derecha: mapa satelital + marcadores vectoriales colocados por el usuario
-    ref.page.drawRectangle({
-      x: mapX,
-      y: boxBot,
-      width: mapW,
-      height: mapH,
-      color: rgb(1, 1, 1),
-      borderColor: BANAMEX_TEAL,
-      borderWidth: 0.8
-    });
-
+    // Mapa satelital a todo lo ancho (4:3 exacto sin franjas blancas) + SIMBOLOGÍA de 2 columnas debajo
     const satUrl =
       data.sateliteMapDataUrl ||
       (ctx.mapsApiKey && data.lat && data.lng
@@ -1966,24 +1915,107 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
         : undefined);
     const satData = satUrl ? await tryFetchImageAsDataUrl(satUrl) : null;
     const satIm = await embedImage(satData || undefined);
+
+    const mapX = 44;
+    const mapW = 524;
+    const naturalRatio = satIm && satIm.width > 0 ? satIm.height / satIm.width : 0.75;
+    const mapH = Math.min(396, Math.max(260, Math.round(mapW * naturalRatio)));
+    const boxTop = ref.y - 4;
+    const boxBot = boxTop - mapH;
+
+    ref.page.drawRectangle({
+      x: mapX,
+      y: boxBot,
+      width: mapW,
+      height: mapH,
+      color: rgb(1, 1, 1),
+      borderColor: BANAMEX_TEAL,
+      borderWidth: 0.9
+    });
+
     if (satIm) {
-      const sc = Math.min((mapW - 4) / satIm.width, (mapH - 4) / satIm.height);
-      const dw = satIm.width * sc;
-      const dh = satIm.height * sc;
-      const dx = mapX + (mapW - dw) / 2;
-      const dy = boxBot + (mapH - dh) / 2;
-      ref.page.drawImage(satIm, { x: dx, y: dy, width: dw, height: dh });
+      // Llenar exactamente todo el recuadro de borde a borde
+      ref.page.drawImage(satIm, {
+        x: mapX + 2,
+        y: boxBot + 2,
+        width: mapW - 4,
+        height: mapH - 4
+      });
 
       for (const m of hazardMarkers) {
-        const mx = dx + (m.xPct / 100) * dw;
-        const my = dy + dh - (m.yPct / 100) * dh;
-        drawVectorHazardIcon(ref.page, m.type, mx, my, 22);
+        const mx = mapX + 2 + (m.xPct / 100) * (mapW - 4);
+        const my = boxBot + 2 + (mapH - 4) - (m.yPct / 100) * (mapH - 4);
+        drawVectorHazardIcon(ref.page, m.type, mx, my, 26);
       }
     } else {
       const ph = 'Vista satelital pendiente en editor';
-      ref.page.drawText(ph, { x: mapX + 95, y: boxBot + mapH / 2, size: 8.5, font: fonts.regular, color: BANAMEX_MUTED });
+      const phw = fonts.regular.widthOfTextAtSize(ph, 9);
+      ref.page.drawText(ph, { x: mapX + (mapW - phw) / 2, y: boxBot + mapH / 2, size: 9, font: fonts.regular, color: BANAMEX_MUTED });
     }
-    ref.y = boxBot - 16;
+
+    // Tarjeta de SIMBOLOGÍA horizontal de 2 columnas debajo del mapa
+    const legTop = boxBot - 12;
+    const legW = 524;
+    const hdrH = 22;
+    const rowH = 44;
+    const legendDefs: { type: string; text: string }[] = [
+      { type: 'pin_sucursal', text: `UBICACIÓN ${cleanPdfText(data.sucursal || 'SUCURSAL').toUpperCase()}` },
+      { type: 'riesgo_electrico', text: 'RIESGO ELÉCTRICO POR POSTES DE LUZ QUE PUEDEN CAER' },
+      { type: 'manifestaciones', text: 'RIESGO DE MANIFESTACIONES POR INCONFORMIDADES' },
+      { type: 'gas_lp', text: 'RIESGO FUGA / EXPLOSIÓN DE GAS LP' },
+      { type: 'colision', text: 'RIESGO COLISIÓN EN CALLES CON TRÁNSITO FRECUENTE' }
+    ];
+    const numRows = Math.ceil(legendDefs.length / 2);
+    const legH = hdrH + numRows * rowH;
+    const legBot = legTop - legH;
+
+    ref.page.drawRectangle({
+      x: mapX,
+      y: legBot,
+      width: legW,
+      height: legH,
+      color: BANAMEX_CARD_BG,
+      borderColor: BANAMEX_TEAL,
+      borderWidth: 0.8
+    });
+    ref.page.drawRectangle({ x: mapX, y: legTop - hdrH, width: legW, height: hdrH, color: BANAMEX_TEAL });
+    ref.page.drawText('SIMBOLOGÍA', { x: mapX + 12, y: legTop - 14.5, size: 9.5, font: fonts.bold, color: rgb(1, 1, 1) });
+
+    for (let i = 0; i < legendDefs.length; i++) {
+      const def = legendDefs[i];
+      const r = Math.floor(i / 2);
+      const isLastOdd = i === legendDefs.length - 1 && legendDefs.length % 2 === 1;
+      const c = i % 2;
+      const cw = isLastOdd ? legW : legW / 2;
+      const cx = mapX + (isLastOdd ? 0 : c * cw);
+      const cy = legTop - hdrH - r * rowH - rowH / 2;
+      if (r > 0 && c === 0) {
+        ref.page.drawLine({
+          start: { x: mapX, y: legTop - hdrH - r * rowH },
+          end: { x: mapX + legW, y: legTop - hdrH - r * rowH },
+          thickness: 0.5,
+          color: BANAMEX_BORDER
+        });
+      }
+      if (!isLastOdd && c === 1) {
+        ref.page.drawLine({
+          start: { x: cx, y: legTop - hdrH - r * rowH },
+          end: { x: cx, y: legTop - hdrH - (r + 1) * rowH },
+          thickness: 0.5,
+          color: BANAMEX_BORDER
+        });
+      }
+      const iconX = isLastOdd ? mapX + 125 : cx + 26;
+      drawVectorHazardIcon(ref.page, def.type, iconX, cy, 28);
+      const txtMaxW = isLastOdd ? 290 : cw - 54;
+      const tLines = wrapTextLines(def.text, fonts.bold, 7.6, txtMaxW).slice(0, 2);
+      let ty = cy + ((tLines.length - 1) * 9) / 2 - 2.5;
+      for (const tl of tLines) {
+        ref.page.drawText(tl, { x: iconX + 24, y: ty, size: 7.6, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+        ty -= 9.5;
+      }
+    }
+    ref.y = legBot - 12;
   }
 
   return ref.pages;
