@@ -229,3 +229,58 @@ export function applyP50ResourcesMatrix(
     drawCenteredX(page, target ? 416 : 492, 76, row.yBot, row.h, fontBold);
   });
 }
+
+function paintFourColCellPair(
+  page: PDFPage,
+  fontBold: PDFFont,
+  yBot: number,
+  h: number,
+  isAltRow: boolean,
+  activeLevel: P48RiskLevel
+) {
+  const baseBg = isAltRow ? ROW_ALT : WHITE;
+  for (const col of P48_COLS) {
+    const isActive = col.level === activeLevel;
+    page.drawRectangle({
+      x: col.x,
+      y: yBot,
+      width: col.w,
+      height: h,
+      color: isActive ? col.color : baseBg,
+      borderColor: CELL_BORDER,
+      borderWidth: 0.45
+    });
+    if (isActive) {
+      drawCenteredX(page, col.x, col.w, yBot, h, fontBold);
+    }
+  }
+}
+
+/**
+ * V15 P51 — Evaluación de elementos no estructurales (ajustes fijos solicitados)
+ *   Objetos que pueden caer (origen y=343.95, h=18.65):
+ *     - Techos o plafones (idx 6) -> Bajo riesgo
+ *     - Plafones (idx 7) -> Bajo riesgo
+ *     - Líquidos tóxicos (idx 11) -> Ninguno
+ *   Objetos que pueden volcarse (origen y=170.1, h=18.65):
+ *     - Archiveros (idx 3) -> Bajo riesgo
+ *     - Estantes no anclados en los muros o en el techo (idx 4) -> Bajo riesgo
+ */
+export function applyP51NonStructuralDefaults(page: PDFPage, fontBold: PDFFont): void {
+  paintFourColCellPair(page, fontBold, 343.95 + 167.85 - 18.65, 18.65, false, 'bajo');   // Techos o plafones
+  paintFourColCellPair(page, fontBold, 343.95 + 149.2 - 18.65, 18.65, true, 'bajo');     // Plafones
+  paintFourColCellPair(page, fontBold, 343.95 + 74.6 - 18.65, 18.65, true, 'ninguno');   // Líquidos tóxicos
+  paintFourColCellPair(page, fontBold, 170.1 + 74.6 - 18.65, 18.65, true, 'bajo');       // Archiveros
+  paintFourColCellPair(page, fontBold, 170.1 + 55.95 - 18.65, 18.65, false, 'bajo');     // Estantes no anclados
+}
+
+/**
+ * V15 P52 — Objetos y sustancias que pueden inflamarse y/o explotar (origen y=388.5, h=28.65)
+ *   - Almacenes de papel (idx 0) -> Bajo riesgo
+ *   - Almacenes de cartón (idx 1) -> Bajo riesgo
+ *   (los demás permanecen en Ninguno)
+ */
+export function applyP52NonStructuralDefaults(page: PDFPage, fontBold: PDFFont): void {
+  paintFourColCellPair(page, fontBold, 388.5 + 200.55 - 28.65, 28.65, false, 'bajo');    // Almacenes de papel
+  paintFourColCellPair(page, fontBold, 388.5 + 171.9 - 28.65, 28.65, true, 'bajo');      // Almacenes de cartón
+}
