@@ -235,7 +235,8 @@ export type PlanLayerId =
   | 'evacuacion'
   | 'salidas_emergencia'
   | 'punto_reunion'
-  | 'detectores_humo';
+  | 'detectores_humo'
+  | 'lamparas_emergencia';
 
 export const PLAN_LAYERS: { id: PlanLayerId; label: string; refPage: string }[] = [
   { id: 'salidas_exterior', label: 'Salidas al exterior', refPage: 'Pág. 16' },
@@ -246,7 +247,8 @@ export const PLAN_LAYERS: { id: PlanLayerId; label: string; refPage: string }[] 
   { id: 'evacuacion', label: 'Rutas de evacuación', refPage: 'Pág. 74' },
   { id: 'salidas_emergencia', label: 'Resaltar salidas de emergencia', refPage: 'Pág. 74–75' },
   { id: 'punto_reunion', label: 'Punto de reunión', refPage: 'Pág. 78' },
-  { id: 'detectores_humo', label: 'Detectores de humo', refPage: 'Pág. 79' }
+  { id: 'detectores_humo', label: 'Detectores de humo', refPage: 'Pág. 79' },
+  { id: 'lamparas_emergencia', label: 'Lámparas de emergencia', refPage: 'Pág. 79 bis' }
 ];
 
 export type PlanElementKind = 'label' | 'arrow' | 'signal' | 'highlight';
@@ -1424,6 +1426,12 @@ export const BANK_SIGNAL_STANDARDS: Record<
     dimensionsCm: '15 x 15 cm',
     color: 'Rojo / Blanco'
   },
+  lampara_emergencia: {
+    label: 'Lámpara de emergencia',
+    resourceLabel: 'Lámpara de emergencia',
+    dimensionsCm: 'Según equipo',
+    color: 'Amarillo / Blanco'
+  },
   botiquin: {
     label: 'Botiquín de primeros auxilios',
     resourceLabel: 'Botiquín de primeros auxilios',
@@ -1521,6 +1529,8 @@ export function getEffectiveLayerElements(
 
   if (layer === 'detectores_humo') {
     tryInherit(['equipos_emergencia', 'senalizacion'], (el) => el.kind === 'signal' && el.signalType === 'detector_humo');
+  } else if (layer === 'lamparas_emergencia') {
+    tryInherit(['equipos_emergencia', 'senalizacion'], (el) => el.kind === 'signal' && el.signalType === 'lampara_emergencia');
   } else if (layer === 'evacuacion') {
     tryInherit(['senalizacion', 'salidas_exterior'], (el) =>
       (el.kind === 'signal' &&

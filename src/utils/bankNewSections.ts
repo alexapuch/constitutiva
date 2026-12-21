@@ -363,14 +363,14 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
     v15HeaderEmbed,
     ['ID', 'UBICACIÓN', 'TIPO', 'ESTADO FÍSICO', 'FUNCIONAMIENTO'],
     rows,
-    [52, 160, 154, 74, 84],
+    [42, 134, 152, 86, 110],
     { fontSize: 9.2, lineH: 12.4, padY: 5.2, boldCols: [0], centerCols: [0, 3, 4] }
   );
 
-  // Croquis de ubicación (reutiliza capa de equipos de emergencia / plano base)
+  // Croquis de ubicación (capa dedicada exclusivamente a lámparas de emergencia)
   const croqUrl =
-    (await renderPlanLayerToDataUrl(data, 'equipos_emergencia', 0)) ||
-    data.exportedLayerImages.equipos_emergencia ||
+    (await renderPlanLayerToDataUrl(data, 'lamparas_emergencia', 0)) ||
+    data.exportedLayerImages.lamparas_emergencia ||
     data.planLevels[0]?.imageDataUrl;
   const croqImg = await embedImage(croqUrl || undefined);
   if (croqImg) {

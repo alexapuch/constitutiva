@@ -14,6 +14,7 @@ export const BANK_SIGNAL_PALETTE: {
 }[] = [
   { type: 'extintor', label: 'Extintor', imgUrl: '/senales/extintor.png' },
   { type: 'detector_humo', label: 'Detector de humo', imgUrl: '/senales/detector_humo.png' },
+  { type: 'lampara_emergencia', label: 'Lámpara de emergencia', badgeColor: '#eab308' },
   { type: 'botiquin', label: 'Botiquín', imgUrl: '/senales/botiquin.png' },
   { type: 'ruta_evacuacion', label: 'Ruta de evacuación (der.)', imgUrl: '/senales/ruta_evacuacion.png' },
   { type: 'ruta_evacuacion_izq', label: 'Ruta de evacuación (izq.)', imgUrl: '/senales/ruta_evacuacion_izq.png' },
@@ -125,11 +126,19 @@ async function drawElementsOnCanvas(
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 3 * sc;
         ctx.stroke();
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = el.signalType === 'lampara_emergencia' ? '#1f2937' : '#ffffff';
         ctx.font = `bold ${Math.round(13 * sc)}px Arial, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(el.signalType === 'detector_humo' ? 'DH' : 'PR', 0, 1);
+        ctx.fillText(
+          el.signalType === 'detector_humo'
+            ? 'DH'
+            : el.signalType === 'lampara_emergencia'
+              ? 'LE'
+              : 'PR',
+          0,
+          1
+        );
       }
     }
 
