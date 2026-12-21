@@ -193,9 +193,11 @@ export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
     'Información corporativa y particular de la sucursal bancaria.'
   );
 
+  const regFixedPop = getRegisteredFixedPopulation(data);
   const fixedPopDisplay =
-    (data.poblacionFija && String(data.poblacionFija).trim() !== '0' ? String(data.poblacionFija).trim() : '') ||
-    String(getRegisteredFixedPopulation(data) || 0);
+    regFixedPop > 0
+      ? String(regFixedPop)
+      : String(data.poblacionFija || '0').trim() || '0';
   const actText =
     data.descripcionActividades?.trim() && !/recepci[oó]n\s*y\s*entrega\s*de\s*efectivo/i.test(data.descripcionActividades)
       ? data.descripcionActividades.trim()

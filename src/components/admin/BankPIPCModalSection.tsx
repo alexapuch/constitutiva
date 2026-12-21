@@ -197,6 +197,15 @@ export default function BankPIPCModalSection({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.alternateBranchName, data.alternateBranchIsManual]);
+
+  // Mantener población fija siempre sincronizada con el personal registrado en el acta / brigadas
+  useEffect(() => {
+    const regFixed = getRegisteredFixedPopulation(data);
+    if (regFixed > 0 && String(data.poblacionFija || '').trim() !== String(regFixed)) {
+      patch({ poblacionFija: String(regFixed) });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.titularNombre, data.suplenteNombre, data.personnel, data.poblacionFija]);
   const toggleSec = (n: number) => setOpenSec((cur) => (cur === n ? 0 : n));
   const profile = BANK_PROFILES[data.bankId];
   const issues = validateBankPIPCData(data);
@@ -860,7 +869,8 @@ export default function BankPIPCModalSection({
               </div>
               {(() => {
                 const maxN = parseInt(data.capacidadMaxima || '0', 10) || 0;
-                const fixN = parseInt(data.poblacionFija || '0', 10) || 0;
+                const regFix = getRegisteredFixedPopulation(data);
+                const fixN = regFix > 0 ? regFix : parseInt(data.poblacionFija || '0', 10) || 0;
                 const floN = parseInt(data.poblacionFlotante || '0', 10) || 0;
                 if (maxN > 0 && fixN + floN > maxN) {
                   return (
