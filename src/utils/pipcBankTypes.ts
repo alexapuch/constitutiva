@@ -2200,17 +2200,40 @@ export async function detectImmediateColindancias(
   lat: number,
   lng: number,
   mapsApiKey: string,
-  originName = ''
+  originName = '',
+  prioritizedRisks: Array<{
+    name?: string;
+    types?: string[];
+    lat?: number;
+    lng?: number;
+    distance?: string;
+    riskLevel?: string;
+    riskDescription?: string;
+  }> = []
 ): Promise<BankColindancias | null> {
   if (!mapsApiKey || isNaN(lat) || isNaN(lng)) return null;
   const originLower = originName.trim().toLowerCase();
   const pickBest = (
     label: string,
-    list: Array<{ name: string; types: string[]; distM: number; addr: string }>,
+    priorityList: Array<{ name: string; types: string[]; distM: number; addr: string; riskLevel?: string; riskDescription?: string }>,
+    nearbyList: Array<{ name: string; types: string[]; distM: number; addr: string }>,
     streetFallback: string
   ): BankColindanciaItem => {
-    if (list.length > 0) {
-      const best = list[0];
+    if (priorityList.length > 0) {
+      const best = priorityList[0];
+      const giroRaw = translatePlaceToSpanishCategory(best.types, undefined, best.name);
+      const giroShort = giroRaw.split('—')[0].trim() || 'Comercio / Servicio';
+      return {
+        predio: best.name,
+        giro: giroShort,
+        descripcion:
+          best.riskDescription?.trim() ||
+          `Establecimiento de riesgo circundante ubicado al ${label} a aprox. ${best.distM} m.`,
+        riesgo: best.riskLevel || inferColindanciaRisk(best.types, best.name)
+      };
+    }
+    if (nearbyList.length > 0) {
+      const best = nearbyList[0];
       const giroRaw = translatePlaceToSpanishCategory(best.types, undefined, best.name);
       const giroShort = giroRaw.split('—')[0].trim() || 'Comercio / Servicio';
       const addrHint = best.addr ? ` (${best.addr.split(',')[0].trim()})` : '';
@@ -2232,30 +2255,75 @@ export async function detectImmediateColindancias(
   };
 
   try {
-    const [nearbyRes, geoRes] = await Promise.all([
-      fetch('https://places.googleapis.com/v1/places:searchNearby', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Goog-Api-Key': mapsApiKey,
-          'X-Goog-FieldMask': 'places.displayName,places.location,places.types,places.formattedAddress'
-        },
-        body: JSON.stringify({
-          languageCode: 'es',
-          rankPreference: 'DISTANCE',
-          maxResultCount: 20,
-          locationRestriction: {
-            circle: {
-              center: { latitude: lat, longitude: lng },
-              radius: 95
-            }
-          }
-        })
-      }).catch(() => null),
-      fetch(
-        `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&language=es&result_type=route&key=${encodeURIComponent(mapsApiKey)}`
-      ).catch(() => null)
-    ]);
+    // 1. Priorizar los riesgos circundantes seleccionados que caigan en cada rumbo cardinal
+    const priorityBuckets: Record<
+      keyof BankColindancias,
+      Array<{ name: string; types: string[]; distM: number; addr: string; riskLevel?: string; riskDescription?: string }>
+    > = {
+      norte: [],
+      sur: [],
+      este: [],
+      oeste: []
+    };
+
+    for (const r of prioritizedRisks || []) {
+      const rLat = r?.lat;
+      const rLng = r?.lng;
+      const name = String(r?.name || '').trim();
+      if (!name || typeof rLat !== 'number' || typeof rLng !== 'number') continue;
+      const distM = Math.round(haversineMeters(lat, lng, rLat, rLng));
+      if (distM < 8) continue;
+      const lower = name.toLowerCase();
+      if (originLower && originLower.length > 3 && lower.includes(originLower) && distM < 30) continue;
+      if (/banamex|citibanamex/i.test(name) && distM < 25) continue;
+      const b = compassBearingDeg(lat, lng, rLat, rLng);
+      const dir: keyof BankColindancias =
+        b >= 315 || b < 45 ? 'norte' : b < 135 ? 'este' : b < 225 ? 'sur' : 'oeste';
+      priorityBuckets[dir].push({
+        name,
+        types: Array.isArray(r?.types) ? r.types : [],
+        distM,
+        addr: '',
+        riskLevel: r?.riskLevel,
+        riskDescription: r?.riskDescription
+      });
+    }
+    (['norte', 'sur', 'este', 'oeste'] as const).forEach((d) =>
+      priorityBuckets[d].sort((a, b) => a.distM - b.distM)
+    );
+
+    const missingDirs = (['norte', 'sur', 'este', 'oeste'] as const).filter(
+      (d) => priorityBuckets[d].length === 0
+    );
+
+    // Solo consultar Places Nearby / Geocoding si falta algún rumbo por cubrir con los riesgos circundantes
+    const [nearbyRes, geoRes] =
+      missingDirs.length > 0
+        ? await Promise.all([
+            fetch('https://places.googleapis.com/v1/places:searchNearby', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Goog-Api-Key': mapsApiKey,
+                'X-Goog-FieldMask': 'places.displayName,places.location,places.types,places.formattedAddress'
+              },
+              body: JSON.stringify({
+                languageCode: 'es',
+                rankPreference: 'DISTANCE',
+                maxResultCount: 20,
+                locationRestriction: {
+                  circle: {
+                    center: { latitude: lat, longitude: lng },
+                    radius: 95
+                  }
+                }
+              })
+            }).catch(() => null),
+            fetch(
+              `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&language=es&result_type=route&key=${encodeURIComponent(mapsApiKey)}`
+            ).catch(() => null)
+          ])
+        : [null, null];
 
     let streetFallback = '';
     if (geoRes && geoRes.ok) {
@@ -2300,10 +2368,10 @@ export async function detectImmediateColindancias(
     }
 
     return {
-      norte: pickBest('Norte', buckets.norte, streetFallback),
-      sur: pickBest('Sur', buckets.sur, streetFallback),
-      este: pickBest('Este', buckets.este, streetFallback),
-      oeste: pickBest('Oeste', buckets.oeste, streetFallback)
+      norte: pickBest('Norte', priorityBuckets.norte, buckets.norte, streetFallback),
+      sur: pickBest('Sur', priorityBuckets.sur, buckets.sur, streetFallback),
+      este: pickBest('Este', priorityBuckets.este, buckets.este, streetFallback),
+      oeste: pickBest('Oeste', priorityBuckets.oeste, buckets.oeste, streetFallback)
     };
   } catch {
     return null;

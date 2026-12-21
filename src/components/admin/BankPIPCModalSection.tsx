@@ -231,11 +231,11 @@ export default function BankPIPCModalSection({
 
     setBusyGeo(true);
     try {
-      const [risks, nearestAlt, autoColindancias] = await Promise.all([
+      const [risks, nearestAlt] = await Promise.all([
         discoverSurroundingRisksForCoords(lat, lng, mapsApiKey),
-        findNearestAlternateBankBranch(lat, lng, mapsApiKey, BANK_PROFILES[data.bankId]?.name || 'Banamex'),
-        detectImmediateColindancias(lat, lng, mapsApiKey, data.sucursal)
+        findNearestAlternateBankBranch(lat, lng, mapsApiKey, BANK_PROFILES[data.bankId]?.name || 'Banamex')
       ]);
+      const autoColindancias = await detectImmediateColindancias(lat, lng, mapsApiKey, data.sucursal, risks);
       const six = risks.slice(0, 6).map((r) => ({
         name: r.name,
         category: translatePlaceToSpanishCategory(
@@ -1637,7 +1637,13 @@ export default function BankPIPCModalSection({
                       }
                       setBusyGeo(true);
                       try {
-                        const detected = await detectImmediateColindancias(data.lat, data.lng, mapsApiKey, data.sucursal);
+                        const detected = await detectImmediateColindancias(
+                          data.lat,
+                          data.lng,
+                          mapsApiKey,
+                          data.sucursal,
+                          data.surroundingRisks || []
+                        );
                         if (detected) {
                           patch({ colindancias: detected });
                           Swal.fire({
