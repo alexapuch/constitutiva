@@ -415,25 +415,37 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
       height: dh
     });
     state.y -= boxH + 6;
-    // Simbología compacta
+    // Simbología compacta con la señalética real de lámpara de emergencia
     state.page.drawRectangle({
       x: 44,
-      y: state.y - 22,
+      y: state.y - 30,
       width: 524,
-      height: 22,
+      height: 30,
       color: BANAMEX_ROW_ALT,
       borderColor: BANAMEX_BORDER,
       borderWidth: 0.5
     });
-    state.page.drawCircle({ x: 60, y: state.y - 11, size: 6, color: rgb(0.95, 0.72, 0.08), borderColor: BANAMEX_DARK_TEXT, borderWidth: 0.6 });
+    const legendSignImg = await embedImage('/senales/lampara_emergencia.png');
+    if (legendSignImg) {
+      const sh = 24;
+      const sw = (legendSignImg.width / legendSignImg.height) * sh;
+      state.page.drawImage(legendSignImg, {
+        x: 52,
+        y: state.y - 27,
+        width: sw,
+        height: sh
+      });
+    } else {
+      state.page.drawCircle({ x: 60, y: state.y - 15, size: 6, color: rgb(0.95, 0.72, 0.08), borderColor: BANAMEX_DARK_TEXT, borderWidth: 0.6 });
+    }
     state.page.drawText('SIMBOLOGÍA:   Lámpara de emergencia instalada (LE-01, LE-02, …)', {
-      x: 74,
-      y: state.y - 14.5,
-      size: 8.2,
+      x: 78,
+      y: state.y - 18.5,
+      size: 8.6,
       font: fonts.bold,
       color: BANAMEX_DARK_TEXT
     });
-    state.y -= 32;
+    state.y -= 40;
   }
 
   // Evidencia fotográfica (2 por fila)
