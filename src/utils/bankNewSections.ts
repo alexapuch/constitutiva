@@ -415,35 +415,88 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
       height: dh
     });
     state.y -= boxH + 6;
-    // Simbología compacta con la señalética real de lámpara de emergencia
+    // Tabla institucional de SIMBOLOGÍA (idéntica a drawLayerSymbologyBox de Equipos de emergencia / Señalética)
+    const symHeaderH = 24;
+    const symRowH = 54;
+    const symIconSize = 42;
+    const symLabelSize = 10.5;
+    const symMeaningSize = 9.0;
+    const symBoxH = symHeaderH + symRowH;
+    if (state.y - symBoxH < 52) {
+      const np = createBanamexPage(
+        outDoc,
+        fonts,
+        'PREVENCIÓN | Lámparas de emergencia',
+        sucursalClean,
+        ejercicioClean,
+        v15HeaderEmbed
+      );
+      pages.push(np);
+      state.page = np;
+      state.y = 706;
+    }
+    const symTopY = state.y;
     state.page.drawRectangle({
       x: 44,
-      y: state.y - 30,
+      y: symTopY - symHeaderH,
       width: 524,
-      height: 30,
-      color: BANAMEX_ROW_ALT,
+      height: symHeaderH,
+      color: BANAMEX_TEAL
+    });
+    state.page.drawText('SIMBOLOGÍA', {
+      x: 54,
+      y: symTopY - 16,
+      size: 10.5,
+      font: fonts.bold,
+      color: rgb(1, 1, 1)
+    });
+    const cellTop = symTopY - symHeaderH;
+    const cellBot = cellTop - symRowH;
+    state.page.drawRectangle({
+      x: 44,
+      y: cellBot,
+      width: 524,
+      height: symRowH,
+      color: rgb(1, 1, 1),
       borderColor: BANAMEX_BORDER,
-      borderWidth: 0.5
+      borderWidth: 0.6
     });
     const legendSignImg = await embedImage('/senales/lampara_emergencia.png');
     if (legendSignImg) {
-      const sh = 24;
-      const sw = (legendSignImg.width / legendSignImg.height) * sh;
+      const sc = Math.min(symIconSize / legendSignImg.width, symIconSize / legendSignImg.height);
+      const dw = legendSignImg.width * sc;
+      const dh = legendSignImg.height * sc;
       state.page.drawImage(legendSignImg, {
-        x: 52,
-        y: state.y - 27,
-        width: sw,
-        height: sh
+        x: 44 + 8 + (symIconSize - dw) / 2,
+        y: cellBot + (symRowH - dh) / 2,
+        width: dw,
+        height: dh
       });
     }
-    state.page.drawText('SIMBOLOGÍA:   Lámpara de emergencia instalada', {
-      x: legendSignImg ? 52 + (legendSignImg.width / legendSignImg.height) * 24 + 10 : 54,
-      y: state.y - 18.5,
-      size: 8.6,
+    const symTextX = 44 + symIconSize + 16;
+    const symTextMaxW = 524 - symIconSize - 24;
+    const symMeaning =
+      'Dispositivo de iluminación autónoma que facilita la identificación de las rutas de evacuación y salidas de emergencia ante una interrupción del suministro eléctrico.';
+    const mLines = wrapTextLines(symMeaning, fonts.regular, symMeaningSize, symTextMaxW).slice(0, 2);
+    const totalTxtH = symLabelSize + 4 + mLines.length * (symMeaningSize + 2);
+    const txtTop = cellTop - (symRowH - totalTxtH) / 2 - symLabelSize + 1.5;
+    state.page.drawText('Lámpara de emergencia', {
+      x: symTextX,
+      y: txtTop,
+      size: symLabelSize,
       font: fonts.bold,
-      color: BANAMEX_DARK_TEXT
+      color: BANAMEX_TEAL
     });
-    state.y -= 40;
+    mLines.forEach((ml, li) => {
+      state.page.drawText(ml, {
+        x: symTextX,
+        y: txtTop - (symMeaningSize + 4) - li * (symMeaningSize + 2),
+        size: symMeaningSize,
+        font: fonts.regular,
+        color: BANAMEX_DARK_TEXT
+      });
+    });
+    state.y = symTopY - symBoxH - 12;
   }
 
   // Evidencia fotográfica (2 por fila)

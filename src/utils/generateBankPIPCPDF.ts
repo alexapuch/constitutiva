@@ -30,6 +30,7 @@ import {
   getMeetingPointCharacteristicsText,
   resolveMeetingPointHasSignage
 } from './bankCatalogs';
+import { getEffectiveLayerElements } from './pipcBankTypes';
 import {
   renderEmergencyLampsSection,
   renderInclusiveEvacuationPages,
@@ -727,17 +728,27 @@ export async function generateBankPIPCPDF(
         (await renderPlanLayerToDataUrl(data, 'equipos_emergencia', 0)) ||
         data.exportedLayerImages.equipos_emergencia ||
         data.planLevels[0]?.imageDataUrl;
+      const eqLayerEls = getEffectiveLayerElements(data.planElements, 'equipos_emergencia', 0);
+      const hasLampInEqCroquis = eqLayerEls.some(
+        (el) => el.kind === 'signal' && el.signalType === 'lampara_emergencia'
+      );
+      const eqSubtitle = hasLampInEqCroquis
+        ? 'Localización en plano de extintores, detectores de humo, botiquines, lámparas de emergencia y demás equipos de respuesta.'
+        : 'Localización en plano de extintores, detectores de humo, botiquines y equipos de respuesta.';
+      const eqSymTypes = hasLampInEqCroquis
+        ? ['extintor', 'detector_humo', 'botiquin', 'lampara_emergencia']
+        : ['extintor', 'detector_humo', 'botiquin'];
       pushDynamicPages(
         71,
         await renderCroquisLayerPage(
           ctx,
           'PREVENCIÓN | Equipos de emergencia',
           'CROQUIS DE EQUIPOS DE EMERGENCIA',
-          'Localización en plano de extintores, detectores de humo, botiquines y equipos de respuesta.',
+          eqSubtitle,
           eqUrl || undefined,
           undefined,
           undefined,
-          { layerId: 'equipos_emergencia', symbologyTypes: ['extintor', 'detector_humo', 'botiquin'] }
+          { layerId: 'equipos_emergencia', symbologyTypes: eqSymTypes, singleColumnSymbology: true }
         )
       );
       continue;

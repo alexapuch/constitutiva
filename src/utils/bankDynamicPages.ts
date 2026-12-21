@@ -2545,27 +2545,29 @@ const SIGNAL_MEANINGS: Record<string, string> = {
   no_pasar: 'Acceso restringido únicamente a personal autorizado.',
   que_hacer_emergencia: 'Instructivo visual de actuación ante sismo o incendio.',
   riesgo_electrico: 'Zona con tableros o instalaciones eléctricas energizadas.',
-  punto_reunion: 'Área segura externa para concentración y conteo del personal.'
+  punto_reunion: 'Área segura externa para concentración y conteo del personal.',
+  lampara_emergencia: 'Dispositivo de iluminación autónoma que facilita la identificación de las rutas de evacuación y salidas de emergencia ante una interrupción del suministro eléctrico.'
 };
 
 /** Dibuja el cuadro de simbología (ícono + significado) para las señaléticas de una capa específica */
-async function drawLayerSymbologyBox(
+export async function drawLayerSymbologyBox(
   ctx: DynamicRenderCtx,
   ref: PageTrackRef,
   sectionLabel: string,
   signalTypes: string[],
-  compact = false
+  compact = false,
+  singleColumn = false
 ): Promise<void> {
   const { outDoc, fonts, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
   const uniqueTypes = Array.from(new Set(signalTypes.filter((t) => Boolean(SIGNAL_MEANINGS[t]))));
   if (uniqueTypes.length === 0) return;
 
-  const cols = uniqueTypes.length <= 3 ? 1 : 2;
+  const cols = singleColumn || uniqueTypes.length <= 3 ? 1 : 2;
   const headerH = compact ? 18 : 24;
-  const rowH = compact ? 38 : cols === 1 ? 54 : 48;
-  const iconSize = compact ? 28 : cols === 1 ? 42 : 36;
+  const rowH = compact ? 38 : cols === 1 ? (uniqueTypes.length >= 4 ? 48 : 54) : 48;
+  const iconSize = compact ? 28 : cols === 1 ? (uniqueTypes.length >= 4 ? 38 : 42) : 36;
   const labelSize = compact ? 9.2 : cols === 1 ? 10.5 : 9.4;
-  const meaningSize = compact ? 7.8 : cols === 1 ? 9.2 : 8.0;
+  const meaningSize = compact ? 7.8 : cols === 1 ? 9.0 : 8.0;
   const rowsCount = Math.ceil(uniqueTypes.length / cols);
   const boxH = headerH + rowsCount * rowH;
 
@@ -2661,7 +2663,7 @@ export async function renderCroquisLayerPage(
   layerImgUrl?: string,
   extraTable?: { headers: string[]; rows: string[][]; colWidths: number[] },
   extraPhotos?: { images: PastedEvidenceImage[]; heading: string; subtitle?: string },
-  options?: { layerId?: PlanLayerId; symbologyTypes?: string[]; compactSinglePage?: boolean }
+  options?: { layerId?: PlanLayerId; symbologyTypes?: string[]; compactSinglePage?: boolean; singleColumnSymbology?: boolean }
 ): Promise<PDFPage[]> {
   const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
   const compact = Boolean(options?.compactSinglePage);
@@ -2704,7 +2706,7 @@ export async function renderCroquisLayerPage(
       .map((el) => el.signalType as string);
   }
   if (symTypes.length > 0) {
-    await drawLayerSymbologyBox(ctx, ref, sectionLabel, symTypes, compact);
+    await drawLayerSymbologyBox(ctx, ref, sectionLabel, symTypes, compact, Boolean(options?.singleColumnSymbology));
   }
 
   if (extraTable && extraTable.rows.length > 0) {
