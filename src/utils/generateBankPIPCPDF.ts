@@ -23,6 +23,7 @@ import {
 } from './bankPdfPrimitives';
 import { renderPlanLayerToDataUrl } from './bankPlanRenderer';
 import { buildInteractiveBankIndex } from './bankIndexBuilder';
+import { sanitizeV15ResidualText } from './bankPdfSanitizer';
 import { renderBombThreatCardPages } from './bankBombThreatPages';
 import {
   getMeetingPointCharacteristicsText,
@@ -305,7 +306,7 @@ export async function generateBankPIPCPDF(
   const absorbedPages = new Set([9, 12, 46, 57, 58, 59, 73, 77]);
 
   const v15ToFinalPage = new Map<number, number>();
-  const finalPagesMeta: { page: PDFPage; isStaticV15?: boolean; skipFrame?: boolean }[] = [];
+  const finalPagesMeta: { page: PDFPage; isStaticV15?: boolean; skipFrame?: boolean; v15Num?: number }[] = [];
 
   const ctx: DynamicRenderCtx = {
     outDoc,
@@ -838,11 +839,22 @@ export async function generateBankPIPCPDF(
       continue;
     }
     if (pNum === 125) {
+      const contStartBase = finalPagesMeta.length + 1;
       const contPages = await renderContinuidadP126(ctx);
       pushDynamicPages(125, contPages);
-      v15ToFinalPage.set(126, v15ToFinalPage.get(125)!);
-      v15ToFinalPage.set(127, v15ToFinalPage.get(125)!);
-      v15ToFinalPage.set(128, v15ToFinalPage.get(125)!);
+      const anchors: Record<string, number> = (contPages as any).__anchors || {};
+      const pageFor = (key: string, fallback = 0) =>
+        contStartBase + (typeof anchors[key] === 'number' ? anchors[key] : fallback);
+      v15ToFinalPage.set(125, pageFor('continuidadOperaciones', 0));
+      v15ToFinalPage.set(12501, pageFor('sedeAlterna', 0));
+      if (typeof anchors.mapaSedeAlterna === 'number') {
+        v15ToFinalPage.set(12502, contStartBase + anchors.mapaSedeAlterna);
+      }
+      v15ToFinalPage.set(126, pageFor('cadenaMando', 0));
+      v15ToFinalPage.set(12601, pageFor('dependenciasInterdependencias', anchors.cadenaMando ?? 0));
+      v15ToFinalPage.set(127, pageFor('requerimientosMinimos', anchors.cadenaMando ?? 0));
+      v15ToFinalPage.set(12701, pageFor('respaldoInformacion', contPages.length - 1));
+      v15ToFinalPage.set(128, pageFor('activacionPlan', contPages.length - 1));
       continue;
     }
     if (pNum === 126 || pNum === 127 || pNum === 128) {
@@ -937,7 +949,7 @@ export async function generateBankPIPCPDF(
     const page = copiedPages[srcIdx];
     outDoc.addPage(page);
     v15ToFinalPage.set(pNum, finalPagesMeta.length + 1);
-    finalPagesMeta.push({ page, isStaticV15: true, skipFrame: pNum === 1 });
+    finalPagesMeta.push({ page, isStaticV15: true, skipFrame: pNum === 1, v15Num: pNum });
 
     if (pNum === 1) {
       drawMaskedText(page, ejercicioClean, 44, 622.9, 260, 22, fontBold, 18, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
@@ -1047,6 +1059,16 @@ export async function generateBankPIPCPDF(
 
     stampBanamexFooterAndPageNum(pg, fonts, sucursalClean, sirhClean, i + 1, totalFinal);
   }
+
+  // Eliminar marcadores residuales de plantilla y "Word original" de la capa interna del PDF final
+  report('Limpiando marcadores internos del documento...', 93);
+  await sanitizeV15ResidualText(
+    outDoc,
+    finalPagesMeta
+      .filter((m) => m.isStaticV15)
+      .map((m) => ({ node: m.page.node, removeWordResidual: m.v15Num === 122 })),
+    [(v15HeaderEmbed as any).ref].filter(Boolean)
+  );
 
   report('Generando archivo PDF final...', 96);
   const outBytes = await outDoc.save({ useObjectStreams: true });

@@ -264,7 +264,7 @@ export function appendDetailedAreasTable(
     sucursalClean,
     ejercicioClean,
     v15HeaderEmbed,
-    ['NÚMERO', 'ÁREA DEL ESTABLECIMIENTO', 'DESCRIPCIÓN Y FUNCIÓN'],
+    ['ID', 'ÁREA DEL ESTABLECIMIENTO', 'DESCRIPCIÓN Y FUNCIÓN'],
     rows,
     [48, 148, 328],
     { fontSize: 9.2, lineH: 12.6, padY: 5.5, boldCols: [0, 1], centerCols: [0] }
@@ -1255,9 +1255,16 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, v15HeaderEmbed, mapsApiKey } = ctx;
   const headerTag = 'CONTINUIDAD | Plan de continuidad de operaciones';
   const pages: PDFPage[] = [];
+  const anchors: Record<string, number> = {};
+  const markAnchor = (key: string) => {
+    if (typeof anchors[key] !== 'number') {
+      anchors[key] = Math.max(0, pages.length - 1);
+    }
+  };
 
   const p1 = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
   pages.push(p1);
+  markAnchor('continuidadOperaciones');
   const st = { page: p1, y: 706 };
 
   st.y = drawSectionHeading(
@@ -1269,13 +1276,14 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   );
 
   // 1 y 2: Fundamento legal y Propósito
-  const drawSub = (title: string, body: string) => {
+  const drawSub = (title: string, body: string, anchorKey?: string) => {
     if (st.y < 120) {
       const np = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
       pages.push(np);
       st.page = np;
       st.y = 706;
     }
+    if (anchorKey) markAnchor(anchorKey);
     st.page.drawText(title, { x: 44, y: st.y, size: 9.2, font: fonts.bold, color: BANAMEX_TEAL });
     st.y -= 12.8;
     st.y = drawJustified(st.page, body, 44, st.y, 524, fonts.regular, 8.6, 11.9);
@@ -1326,7 +1334,8 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
 
   drawSub(
     '4. Sedes alternas',
-    'En caso de que las condiciones del inmueble impidan la continuidad de las operaciones, la gerencia coordinará con las áreas institucionales correspondientes la canalización de usuarios y la recuperación de los servicios esenciales, considerando como alternativa la sucursal identificada por su proximidad y disponibilidad operativa.'
+    'En caso de que las condiciones del inmueble impidan la continuidad de las operaciones, la gerencia coordinará con las áreas institucionales correspondientes la canalización de usuarios y la recuperación de los servicios esenciales, considerando como alternativa la sucursal identificada por su proximidad y disponibilidad operativa.',
+    'sedeAlterna'
   );
   drawStyledTable(
     outDoc,
@@ -1477,6 +1486,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
       if (mapImg) {
         const mp = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
         pages.push(mp);
+        markAnchor('mapaSedeAlterna');
         const mSt = { page: mp, y: 706 };
         mSt.y = drawSectionHeading(
           mp,
@@ -1553,6 +1563,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   // 5. Línea de sucesión y cadena de mando — SIEMPRE en hoja limpia después del mapa satelital de sede alterna
   const p5Chain = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
   pages.push(p5Chain);
+  markAnchor('cadenaMando');
   st.page = p5Chain;
   st.y = 706;
 
@@ -1605,10 +1616,12 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
     (data.personnel || []).filter((p) => p.name?.trim()).length;
   drawSub(
     '6. Recursos humanos',
-    `La sucursal cuenta con ${totalReg > 0 ? totalReg : data.poblacionFija || '0'} colaboradores registrados en la plantilla operativa y de respuesta del presente programa. Los requerimientos mínimos para el restablecimiento de servicios esenciales serán determinados por las áreas corporativas competentes en función de la naturaleza y duración de la contingencia.`
+    `La sucursal cuenta con ${totalReg > 0 ? totalReg : data.poblacionFija || '0'} colaboradores registrados en la plantilla operativa y de respuesta del presente programa. Los requerimientos mínimos para el restablecimiento de servicios esenciales serán determinados por las áreas corporativas competentes en función de la naturaleza y duración de la contingencia.`,
+    'recursosHumanos'
   );
 
   // 7. Dependencias e interdependencias
+  markAnchor('dependenciasInterdependencias');
   st.page.drawText('7. Dependencias e interdependencias', { x: 44, y: st.y, size: 9.2, font: fonts.bold, color: BANAMEX_TEAL });
   st.y -= 8;
   drawStyledTable(
@@ -1640,15 +1653,18 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   // 8, 9, 10, 11
   drawSub(
     '8. Requerimientos mínimos',
-    'Para restablecer las funciones críticas se requiere contar con personal autorizado disponible, acceso seguro al inmueble o sede alterna, suministro eléctrico estable, enlaces de telecomunicaciones operativos, equipos de cómputo funcionales y validación de seguridad emitida por las áreas institucionales correspondientes.'
+    'Para restablecer las funciones críticas se requiere contar con personal autorizado disponible, acceso seguro al inmueble o sede alterna, suministro eléctrico estable, enlaces de telecomunicaciones operativos, equipos de cómputo funcionales y validación de seguridad emitida por las áreas institucionales correspondientes.',
+    'requerimientosMinimos'
   );
   drawSub(
     '9. Interoperabilidad de las comunicaciones',
-    'La notificación de interrupciones se realiza de forma escalonada a través de los canales institucionales autorizados entre la gerencia de la sucursal, coordinación regional, seguridad bancaria y soporte tecnológico. En caso de indisponibilidad de la telefonía fija se emplearán canales alternos designados por la institución.'
+    'La notificación de interrupciones se realiza de forma escalonada a través de los canales institucionales autorizados entre la gerencia de la sucursal, coordinación regional, seguridad bancaria y soporte tecnológico. En caso de indisponibilidad de la telefonía fija se emplearán canales alternos designados por la institución.',
+    'comunicaciones'
   );
   // 10 + 11 + 12 + Desactivación juntos en una sola hoja final equilibrada (evita dejar el punto 10 huérfano)
   const pFinal = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
   pages.push(pFinal);
+  markAnchor('respaldoInformacion');
   st.page = pFinal;
   st.y = 706;
 
@@ -1667,6 +1683,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   st.y -= 12;
 
   st.page.drawText('11. Protección y respaldo de bases de datos', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: BANAMEX_TEAL });
+  markAnchor('respaldoBasesDatos');
   st.y -= 13.5;
   st.y = drawJustified(
     st.page,
@@ -1681,6 +1698,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   st.y -= 12;
 
   st.page.drawText('12. Activación y desactivación del plan', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: BANAMEX_TEAL });
+  markAnchor('activacionPlan');
   st.y -= 10;
   drawStyledTable(
     outDoc,
@@ -1723,5 +1741,6 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
     13.8
   );
 
+  (pages as any).__anchors = anchors;
   return pages;
 }
