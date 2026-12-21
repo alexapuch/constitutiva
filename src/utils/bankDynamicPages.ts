@@ -2848,10 +2848,22 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
       const croqIm = croquisUrl ? await embedImage(croquisUrl) : null;
 
       if (photoIm && croqIm) {
-        ref.page.drawText(cleanPdfText(`Fotografía — Botiquín ${catLabel} #${numLabel}${locLabel}`), {
+        let leftTxt = cleanPdfText(`Fotografía — Botiquín ${catLabel} #${numLabel}${locLabel}`);
+        let leftSize = 8;
+        const maxLeftW = 194;
+        while (leftSize > 5.4 && fonts.bold.widthOfTextAtSize(leftTxt, leftSize) > maxLeftW) {
+          leftSize -= 0.25;
+        }
+        if (fonts.bold.widthOfTextAtSize(leftTxt, leftSize) > maxLeftW) {
+          while (leftTxt.length > 10 && fonts.bold.widthOfTextAtSize(`${leftTxt}…`, leftSize) > maxLeftW) {
+            leftTxt = leftTxt.slice(0, -1);
+          }
+          leftTxt = `${leftTxt}…`;
+        }
+        ref.page.drawText(leftTxt, {
           x: 44,
           y: ref.y - 10,
-          size: 8,
+          size: leftSize,
           font: fonts.bold,
           color: BANAMEX_TEAL
         });
