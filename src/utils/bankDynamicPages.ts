@@ -9,6 +9,7 @@ import {
   computeBankFireRiskEvaluation,
   getEffectiveLayerElements,
   getRegisteredFixedPopulation,
+  inferColindanciaRisk,
   syncInventoriesFromPlanElements,
   translatePlaceToSpanishCategory
 } from './pipcBankTypes';
@@ -720,13 +721,25 @@ export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PD
   );
   ref.y -= 6;
   const colData = data.colindancias;
-  const colRow = (label: string, item?: { predio: string; giro: string; descripcion: string; riesgo: string }) => [
-    label,
-    item?.predio?.trim() || 'Por verificar en sitio',
-    item?.giro?.trim() || '—',
-    item?.descripcion?.trim() || 'Predio o vialidad inmediata colindante con el inmueble.',
-    item?.riesgo?.trim() || 'Bajo'
-  ];
+  const colRow = (label: string, item?: { predio: string; giro: string; descripcion: string; riesgo: string }) => {
+    const predio = item?.predio?.trim() || 'Por verificar en sitio';
+    const giro = item?.giro?.trim() || '—';
+    const desc = item?.descripcion?.trim() || 'Predio o vialidad inmediata colindante con el inmueble.';
+    const rawRisk = item?.riesgo?.trim() || '';
+    const matchSr = (data.surroundingRisks || []).find(
+      (r) => r?.name && r.name.trim().toLowerCase() === predio.toLowerCase()
+    );
+    const inferred = inferColindanciaRisk(matchSr?.types || [], predio, giro);
+    const riesgo =
+      rawRisk && rawRisk.toLowerCase() !== 'bajo'
+        ? rawRisk
+        : matchSr?.riskLevel && matchSr.riskLevel.toLowerCase() !== 'bajo'
+          ? matchSr.riskLevel
+          : inferred !== 'Bajo'
+            ? inferred
+            : rawRisk || 'Bajo';
+    return [label, predio, giro, desc, riesgo];
+  };
   drawCorporateTable(
     outDoc,
     ref,

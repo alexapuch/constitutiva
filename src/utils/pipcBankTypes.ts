@@ -2179,15 +2179,23 @@ function compassBearingDeg(lat1: number, lng1: number, lat2: number, lng2: numbe
   return (toDeg(Math.atan2(y, x)) + 360) % 360;
 }
 
-function inferColindanciaRisk(types: string[], name: string): string {
-  const joined = `${types.join(' ')} ${name}`.toLowerCase();
-  if (/gas_station|gasolinera|fuel|subestaci|el[eé]ctric|industrial|tanque|gas lp/.test(joined)) {
+export function inferColindanciaRisk(types: string[], name: string, giroHint = ''): string {
+  const joined = `${(types || []).join(' ')} ${name || ''} ${giroHint || ''}`.toLowerCase();
+  if (/gas_station|gasolin|pemex|combustible|gas\s*l\.?p|taller|car_repair|subestaci|el[eé]ctric|industrial|tanque|ferreter|hardware/.test(joined)) {
     return 'Alto';
   }
-  if (/restaurant|bar|night_club|shopping_mall|market|supermarket|hotel|school|hospital|church|plaza|parque|centro comercial|department_store/.test(joined)) {
+  if (/restaurant|restaurante|cafe|café|cafeter|coffee|bakery|panader|fast_food|bar|night_club|shopping_mall|centro\s*comercial|plaza|market|mercado|supermarket|supermercado|convenience|conveniencia|oxxo|hotel|school|escuela|hospital|church|iglesia|parque|department_store|departamental|del\s*sol/.test(joined)) {
     return 'Medio';
   }
   return 'Bajo';
+}
+
+function normalizeRiskLevel(raw?: string): 'Alto' | 'Medio' | 'Bajo' | '' {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s.includes('alto') || s.includes('high')) return 'Alto';
+  if (s.includes('medio') || s.includes('med') || s.includes('moder')) return 'Medio';
+  if (s.includes('bajo') || s.includes('low')) return 'Bajo';
+  return '';
 }
 
 /**
@@ -2223,13 +2231,16 @@ export async function detectImmediateColindancias(
       const best = priorityList[0];
       const giroRaw = translatePlaceToSpanishCategory(best.types, undefined, best.name);
       const giroShort = giroRaw.split('—')[0].trim() || 'Comercio / Servicio';
+      const normRisk = normalizeRiskLevel(best.riskLevel);
+      const inferredRisk = inferColindanciaRisk(best.types, best.name, giroShort);
+      const finalRisk = normRisk && normRisk !== 'Bajo' ? normRisk : inferredRisk !== 'Bajo' ? inferredRisk : normRisk || 'Bajo';
       return {
         predio: best.name,
         giro: giroShort,
         descripcion:
           best.riskDescription?.trim() ||
           `Establecimiento de riesgo circundante ubicado al ${label} a aprox. ${best.distM} m.`,
-        riesgo: best.riskLevel || inferColindanciaRisk(best.types, best.name)
+        riesgo: finalRisk
       };
     }
     if (nearbyList.length > 0) {
@@ -2241,7 +2252,7 @@ export async function detectImmediateColindancias(
         predio: best.name,
         giro: giroShort,
         descripcion: `Colindancia inmediata al ${label} a aprox. ${best.distM} m${addrHint}.`,
-        riesgo: inferColindanciaRisk(best.types, best.name)
+        riesgo: inferColindanciaRisk(best.types, best.name, giroShort)
       };
     }
     return {
