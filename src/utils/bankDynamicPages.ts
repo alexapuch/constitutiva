@@ -1732,9 +1732,9 @@ export function renderMatricesRiesgos(ctx: DynamicRenderCtx): PDFPage[] {
     outDoc,
     ref,
     fonts,
-    ['Categoría (Natural)', 'Fenómeno perturbador', 'Ref. V15', 'Valor sucursal'],
-    data.naturalMatrices.map((m) => [m.category, m.phenomenon, m.preloadedValue, m.selectedValue]),
-    [140, 224, 75, 85],
+    ['Categoría (Natural)', 'Fenómeno perturbador', 'Valor sucursal'],
+    data.naturalMatrices.map((m) => [m.category, m.phenomenon, m.selectedValue]),
+    [152, 268, 104],
     { boldCol0: true, fontSize: 9.0 }
   );
 
@@ -1742,9 +1742,9 @@ export function renderMatricesRiesgos(ctx: DynamicRenderCtx): PDFPage[] {
     outDoc,
     ref,
     fonts,
-    ['Categoría (Antropogénica)', 'Fenómeno perturbador', 'Ref. V15', 'Valor sucursal'],
-    data.anthropogenicMatrices.map((m) => [m.category, m.phenomenon, m.preloadedValue, m.selectedValue]),
-    [140, 224, 75, 85],
+    ['Categoría (Antropogénica)', 'Fenómeno perturbador', 'Valor sucursal'],
+    data.anthropogenicMatrices.map((m) => [m.category, m.phenomenon, m.selectedValue]),
+    [152, 268, 104],
     { boldCol0: true, fontSize: 9.0 }
   );
 
