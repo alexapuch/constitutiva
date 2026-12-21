@@ -31,7 +31,8 @@ import {
   applyP49StructuralMatrix,
   applyP50ResourcesMatrix,
   applyP51NonStructuralDefaults,
-  applyP52NonStructuralDefaults
+  applyP52NonStructuralDefaults,
+  applyP53NonStructuralDefaults
 } from './bankExternalMatrices';
 import { renderBombThreatCardPages } from './bankBombThreatPages';
 import {
@@ -1012,6 +1013,8 @@ export async function generateBankPIPCPDF(
       applyP51NonStructuralDefaults(page, fontBold);
     } else if (pNum === 52) {
       applyP52NonStructuralDefaults(page, fontBold);
+    } else if (pNum === 53) {
+      applyP53NonStructuralDefaults(page, fontBold);
     } else if (pNum === 93) {
       drawMaskedText(page, `Calendario de simulacros ${ejercicioClean}`, 44, 681, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
     }

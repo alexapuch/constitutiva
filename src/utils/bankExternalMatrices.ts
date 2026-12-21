@@ -284,3 +284,16 @@ export function applyP52NonStructuralDefaults(page: PDFPage, fontBold: PDFFont):
   paintFourColCellPair(page, fontBold, 388.5 + 200.55 - 28.65, 28.65, false, 'bajo');    // Almacenes de papel
   paintFourColCellPair(page, fontBold, 388.5 + 171.9 - 28.65, 28.65, true, 'bajo');      // Almacenes de cartón
 }
+
+/**
+ * V15 P53 — Objetos que pueden iniciar un incendio (origen y=471.15, h=22.65)
+ *           y Obstáculos para el tránsito cotidiano y evacuación (origen y=220, h=22.65):
+ *   - Cafeteras vacías conectadas o sobrecalentadas (idx 3) -> Bajo riesgo
+ *   - Contactos, clavijas y cables en mal estado (idx 4) -> Bajo riesgo
+ *   - Archiveros (tabla 2, idx 6) -> Bajo riesgo
+ */
+export function applyP53NonStructuralDefaults(page: PDFPage, fontBold: PDFFont): void {
+  paintFourColCellPair(page, fontBold, 471.15 + 80.6 - 22.65, 22.65, true, 'bajo');   // Cafeteras vacías
+  paintFourColCellPair(page, fontBold, 471.15 + 57.95 - 22.65, 22.65, false, 'bajo'); // Contactos, clavijas y cables
+  paintFourColCellPair(page, fontBold, 220 + 67.95 - 22.65, 22.65, false, 'bajo');    // Archiveros
+}
