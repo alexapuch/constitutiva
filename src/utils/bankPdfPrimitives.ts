@@ -191,16 +191,16 @@ export function drawSectionHeading(
   }
   let nextY = y - (titleLines.length * lineH + 9);
   if (subtitle) {
-    const lines = wrapTextLines(subtitle, fonts.regular, 9, 520);
+    const lines = wrapTextLines(subtitle, fonts.regular, 9.6, 520);
     for (const ln of lines) {
       page.drawText(ln, {
         x: 44,
         y: nextY,
-        size: 9,
+        size: 9.6,
         font: fonts.regular,
         color: BANAMEX_MUTED
       });
-      nextY -= 12;
+      nextY -= 12.8;
     }
     nextY -= 4;
   }
@@ -212,8 +212,8 @@ export function drawParagraphs(
   ref: PageTrackRef,
   fonts: BankFonts,
   paragraphs: string[],
-  fontSize = 9.5,
-  lineHeight = 13.2
+  fontSize = 10.5,
+  lineHeight = 14.5
 ): void {
   for (const para of paragraphs) {
     const lines = wrapTextLines(para, fonts.regular, fontSize, 524);
@@ -253,12 +253,17 @@ export function drawCorporateTable(
   colWidths: number[],
   options: { fontSize?: number; boldCol0?: boolean } = {}
 ): void {
-  const fontSize = options.fontSize ?? 8.5;
-  const lineH = fontSize * 1.25;
+  const fontSize = options.fontSize ?? 9.2;
+  const lineH = fontSize * 1.28;
   const totalW = colWidths.reduce((a, b) => a + b, 0);
 
   const drawHeaderRow = () => {
-    const h = 20;
+    const hLineH = fontSize * 1.18;
+    const wrappedH = headers.map((hdr, i) =>
+      wrapTextLines(cleanPdfText(hdr), fonts.bold, fontSize, Math.max(20, colWidths[i] - 12))
+    );
+    const maxHLines = Math.max(1, ...wrappedH.map((l) => l.length));
+    const h = Math.max(22, maxHLines * hLineH + 8);
     ref.page.drawRectangle({
       x: 44,
       y: ref.y - h,
@@ -267,14 +272,20 @@ export function drawCorporateTable(
       color: BANAMEX_TEAL
     });
     let cx = 44;
-    for (let i = 0; i < headers.length; i++) {
-      ref.page.drawText(cleanPdfText(headers[i]), {
-        x: cx + 6,
-        y: ref.y - 13.5,
-        size: fontSize,
-        font: fonts.bold,
-        color: rgb(1, 1, 1)
-      });
+    for (let i = 0; i < wrappedH.length; i++) {
+      const lines = wrappedH[i];
+      const blockH = lines.length * hLineH;
+      let hy = ref.y - (h - blockH) / 2 - fontSize * 0.85;
+      for (const ln of lines) {
+        ref.page.drawText(ln, {
+          x: cx + 6,
+          y: hy,
+          size: fontSize,
+          font: fonts.bold,
+          color: rgb(1, 1, 1)
+        });
+        hy -= hLineH;
+      }
       cx += colWidths[i];
     }
     ref.y -= h;
@@ -301,7 +312,7 @@ export function drawCorporateTable(
       return wrapTextLines(cell, f, fontSize, Math.max(20, colWidths[cIdx] - 12));
     });
     const maxLines = Math.max(1, ...wrappedCells.map((l) => l.length));
-    const rowH = Math.max(19, maxLines * lineH + 9);
+    const rowH = Math.max(21, maxLines * lineH + 10);
 
     if (ref.y - rowH < 58) {
       const nextP = createBanamexPage(

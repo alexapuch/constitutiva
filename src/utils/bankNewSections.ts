@@ -103,10 +103,10 @@ function drawStyledTable(
 ) {
   const x0 = 44;
   const totalW = colWidths.reduce((a, b) => a + b, 0);
-  const fSize = opts.fontSize ?? 7.8;
+  const fSize = opts.fontSize ?? 9;
   const lineH = opts.lineH ?? fSize * 1.28;
-  const padY = opts.padY ?? 4.5;
-  const headerH = opts.headerH ?? 20;
+  const padY = opts.padY ?? 5;
+  const headerH = opts.headerH ?? 23;
   const minBottomY = opts.minBottomY ?? 62;
 
   const drawHeader = () => {
@@ -267,7 +267,7 @@ export function appendDetailedAreasTable(
     ['NÚMERO', 'ÁREA DEL ESTABLECIMIENTO', 'DESCRIPCIÓN Y FUNCIÓN'],
     rows,
     [48, 148, 328],
-    { fontSize: 7.7, lineH: 10.1, padY: 4, boldCols: [0, 1], centerCols: [0] }
+    { fontSize: 9.2, lineH: 12.6, padY: 5.5, boldCols: [0, 1], centerCols: [0] }
   );
 }
 
@@ -306,8 +306,8 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
     state.y,
     524,
     fonts.regular,
-    9.2,
-    12.8
+    10.2,
+    14
   );
   state.y -= 4;
   state.y = drawJustified(
@@ -364,7 +364,7 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
     ['ID', 'UBICACIÓN', 'TIPO', 'ESTADO FÍSICO', 'FUNCIONAMIENTO'],
     rows,
     [52, 160, 154, 74, 84],
-    { fontSize: 8, boldCols: [0], centerCols: [0, 3, 4] }
+    { fontSize: 9.2, lineH: 12.4, padY: 5.2, boldCols: [0], centerCols: [0, 3, 4] }
   );
 
   // Croquis de ubicación (reutiliza capa de equipos de emergencia / plano base)
@@ -1270,16 +1270,16 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
 
   // 1 y 2: Fundamento legal y Propósito
   const drawSub = (title: string, body: string) => {
-    if (st.y < 130) {
+    if (st.y < 140) {
       const np = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
       pages.push(np);
       st.page = np;
       st.y = 706;
     }
-    st.page.drawText(title, { x: 44, y: st.y, size: 9, font: fonts.bold, color: BANAMEX_TEAL });
-    st.y -= 12.5;
-    st.y = drawJustified(st.page, body, 44, st.y, 524, fonts.regular, 8.5, 11.8);
-    st.y -= 7;
+    st.page.drawText(title, { x: 44, y: st.y, size: 10.5, font: fonts.bold, color: BANAMEX_TEAL });
+    st.y -= 14.5;
+    st.y = drawJustified(st.page, body, 44, st.y, 524, fonts.regular, 9.8, 13.8);
+    st.y -= 9;
   };
 
   drawSub(
@@ -1292,8 +1292,8 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   );
 
   // 3. Funciones críticas
-  st.page.drawText('3. Funciones críticas o esenciales', { x: 44, y: st.y, size: 9, font: fonts.bold, color: BANAMEX_TEAL });
-  st.y -= 8;
+  st.page.drawText('3. Funciones críticas o esenciales', { x: 44, y: st.y, size: 10.5, font: fonts.bold, color: BANAMEX_TEAL });
+  st.y -= 10;
   drawStyledTable(
     outDoc,
     pages,
@@ -1316,7 +1316,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
       ['Reanudación gradual de operaciones', 'Afectación prolongada a clientes', 'Restablecimiento escalonado previa validación de seguridad', 'Dirección / Gerencia']
     ],
     [118, 126, 174, 106],
-    { fontSize: 7.4, lineH: 9.6, padY: 3.5, boldCols: [0] }
+    { fontSize: 8.4, lineH: 11.2, padY: 4.6, boldCols: [0] }
   );
 
   // 4. Sede alterna (con invalidación automática de cajeros/ATM)
@@ -1352,7 +1352,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
       ['Teléfono institucional', altValid && data.alternateBranchPhone?.trim() ? data.alternateBranchPhone.trim() : data.telefonoInstitucional]
     ],
     [156, 368],
-    { fontSize: 7.8, boldCols: [0] }
+    { fontSize: 8.8, lineH: 11.8, padY: 4.8, boldCols: [0] }
   );
 
   // Mapa satelital de ubicación geográfica de la sede alterna (marcadores + flecha roja + distancia en rojo)
@@ -1595,7 +1595,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
     ['CARGO', 'RESPONSABLE', 'FUNCIÓN DURANTE LA CONTINGENCIA', 'MEDIO DE CONTACTO'],
     chainRows,
     [110, 140, 174, 100],
-    { fontSize: 8.2, lineH: 10.8, padY: 4.5, boldCols: [0] }
+    { fontSize: 8.8, lineH: 11.6, padY: 5.2, boldCols: [0] }
   );
 
   // 6. Recursos humanos (conteo real sin cifras heredadas de Word)
@@ -1609,8 +1609,8 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   );
 
   // 7. Dependencias e interdependencias
-  st.page.drawText('7. Dependencias e interdependencias', { x: 44, y: st.y, size: 9, font: fonts.bold, color: BANAMEX_TEAL });
-  st.y -= 8;
+  st.page.drawText('7. Dependencias e interdependencias', { x: 44, y: st.y, size: 10.5, font: fonts.bold, color: BANAMEX_TEAL });
+  st.y -= 10;
   drawStyledTable(
     outDoc,
     pages,
@@ -1634,7 +1634,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
       ['Accesibilidad al inmueble', 'Ingreso seguro de usuarios', 'Cierre temporal de sucursal', 'Canalización a sucursal cercana', 'Gerencia']
     ],
     [88, 92, 114, 134, 96],
-    { fontSize: 7, lineH: 9, padY: 3.2, boldCols: [0] }
+    { fontSize: 8.2, lineH: 10.8, padY: 4.4, boldCols: [0] }
   );
 
   // 8, 9, 10, 11

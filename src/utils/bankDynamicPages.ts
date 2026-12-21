@@ -227,7 +227,7 @@ export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
       ['Superficie total / construida', `${data.superficieTotal || '0'} m² / ${data.superficieConstruida || '0'} m²`]
     ],
     [175, 349],
-    { boldCol0: true, fontSize: 7.7 }
+    { boldCol0: true, fontSize: 8.8 }
   );
 
   ref.y -= 2;
@@ -254,8 +254,8 @@ export async function renderEvidenciaGeneral(ctx: DynamicRenderCtx): Promise<PDF
     ref.y,
     524,
     fonts.regular,
-    8.8,
-    12.2
+    10,
+    13.8
   );
   ref.y -= 10;
 
@@ -323,7 +323,7 @@ export function renderDiagnosticoInmueble(ctx: DynamicRenderCtx): PDFPage[] {
       ['Sistemas de alarma y alertamiento', data.alarmasP12 || 'Alarma sonora/visual de emergencia']
     ],
     [185, 339],
-    { boldCol0: true, fontSize: 8.8 }
+    { boldCol0: true, fontSize: 9.5 }
   );
 
   return ref.pages;
@@ -1627,7 +1627,7 @@ export function renderDirectorioP36(ctx: DynamicRenderCtx): PDFPage[] {
     ['Puesto / Rol', 'Nombre completo', 'Tel. oficina', 'Tel. autorizado'],
     directoryRows,
     [168, 176, 90, 90],
-    { boldCol0: true, fontSize: 8.5 }
+    { boldCol0: true, fontSize: 9.2 }
   );
   return ref.pages;
 }
@@ -1669,7 +1669,7 @@ export function renderRecursosMaterialesP37(ctx: DynamicRenderCtx): PDFPage[] {
 
   drawCorporateTable(outDoc, ref, fonts, ['Cant.', 'Equipo / Recurso / Señalética', 'Ubicación / Área', 'Medidas estándar'], rows, [48, 206, 170, 100], {
     boldCol0: true,
-    fontSize: 8.5
+    fontSize: 9.2
   });
   return ref.pages;
 }
@@ -1693,7 +1693,7 @@ export function renderMatricesRiesgos(ctx: DynamicRenderCtx): PDFPage[] {
     ['Categoría (Natural)', 'Fenómeno perturbador', 'Ref. V15', 'Valor sucursal'],
     data.naturalMatrices.map((m) => [m.category, m.phenomenon, m.preloadedValue, m.selectedValue]),
     [140, 224, 75, 85],
-    { boldCol0: true, fontSize: 8.3 }
+    { boldCol0: true, fontSize: 9.0 }
   );
 
   drawCorporateTable(
@@ -1703,7 +1703,7 @@ export function renderMatricesRiesgos(ctx: DynamicRenderCtx): PDFPage[] {
     ['Categoría (Antropogénica)', 'Fenómeno perturbador', 'Ref. V15', 'Valor sucursal'],
     data.anthropogenicMatrices.map((m) => [m.category, m.phenomenon, m.preloadedValue, m.selectedValue]),
     [140, 224, 75, 85],
-    { boldCol0: true, fontSize: 8.3 }
+    { boldCol0: true, fontSize: 9.0 }
   );
 
   return ref.pages;
@@ -1736,7 +1736,7 @@ export function renderRiesgoIncendio(ctx: DynamicRenderCtx): PDFPage[] {
       ['RESULTADO DEL GRADO DE RIESGO', `RIESGO ${String(data.fireRiskGrade || 'Ordinario').toUpperCase()}`]
     ],
     [280, 244],
-    { boldCol0: true, fontSize: 9 }
+    { boldCol0: true, fontSize: 9.8 }
   );
 
   drawParagraphs(outDoc, ref, fonts, [
@@ -2297,7 +2297,7 @@ export async function renderRiesgosInternosP60(ctx: DynamicRenderCtx): Promise<P
     ['Identificación del inmueble', 'Simbología / referencia'],
     [[`${commercialName} · ${domicilioFull}`, symText]],
     [274, 250],
-    { boldCol0: true, fontSize: 8.2 }
+    { boldCol0: true, fontSize: 9.0 }
   );
 
   ref.page.drawText('Descripción de las condiciones observadas y medidas preventivas:', {
@@ -2340,7 +2340,7 @@ export async function renderRiesgosInternosP60(ctx: DynamicRenderCtx): Promise<P
     ['Área', 'Tipo de riesgo', 'Nivel', 'Descripción / medidas'],
     mergedRisks.map((r) => [r.area, r.riskType, r.level, r.description]),
     [100, 118, 48, 258],
-    { boldCol0: true, fontSize: 7.9 }
+    { boldCol0: true, fontSize: 8.8 }
   );
 
   return ref.pages;
@@ -2374,7 +2374,7 @@ export async function renderSenalizacionP65(ctx: DynamicRenderCtx): Promise<PDFP
       : [['0', 'Sin señaléticas registradas', '—', '—']];
   drawCorporateTable(outDoc, ref, fonts, ['Cant.', 'Tipo de señalética', 'Ubicación / Área', 'Dimensiones'], rows, [48, 200, 186, 90], {
     boldCol0: true,
-    fontSize: 8.5
+    fontSize: 9.2
   });
 
   if (data.instructivosImages.length > 0) {
@@ -2737,7 +2737,7 @@ export async function renderExtintoresP72(ctx: DynamicRenderCtx): Promise<PDFPag
     ['ID', 'Tipo', 'Cap.', 'Ubicación', 'Últ. recarga', 'Próx. recarga', 'Estado'],
     rows,
     [48, 60, 52, 164, 70, 70, 60],
-    { boldCol0: true, fontSize: 8 }
+    { boldCol0: true, fontSize: 8.6 }
   );
 
   const providerText = (data.extinguisherProvider || '').trim() || 'Por especificar';
@@ -4330,15 +4330,15 @@ export function renderPresentacionP21(ctx: DynamicRenderCtx): PDFPage[] {
     y,
     524,
     fonts.regular,
-    9.5,
-    13.8
+    10.5,
+    14.8
   );
   y -= 10;
 
   const drawBand = (label: string, topY: number) => {
     ref.page.drawRectangle({ x: 44, y: topY - 22, width: 524, height: 22, color: BANAMEX_CARD_BG });
     ref.page.drawRectangle({ x: 44, y: topY - 22, width: 4.5, height: 22, color: BANAMEX_TEAL });
-    ref.page.drawText(label, { x: 56, y: topY - 14.5, size: 10.2, font: fonts.bold, color: BANAMEX_TEAL });
+    ref.page.drawText(label, { x: 56, y: topY - 14.5, size: 11, font: fonts.bold, color: BANAMEX_TEAL });
     return topY - 36;
   };
 
@@ -4351,8 +4351,8 @@ export function renderPresentacionP21(ctx: DynamicRenderCtx): PDFPage[] {
     y,
     524,
     fonts.regular,
-    9.5,
-    13.8
+    10.5,
+    14.8
   );
   y -= 8;
   y = drawJustifiedBlock(
@@ -4362,8 +4362,8 @@ export function renderPresentacionP21(ctx: DynamicRenderCtx): PDFPage[] {
     y,
     524,
     fonts.regular,
-    9.5,
-    13.8
+    10.5,
+    14.8
   );
   y -= 14;
 
@@ -4382,8 +4382,8 @@ export function renderPresentacionP21(ctx: DynamicRenderCtx): PDFPage[] {
       y,
       524,
       fonts.regular,
-      9.5,
-      13.6
+      10.5,
+      14.6
     );
     y -= 6;
   }
@@ -4398,8 +4398,8 @@ export function renderPresentacionP21(ctx: DynamicRenderCtx): PDFPage[] {
     y,
     524,
     fonts.regular,
-    9.5,
-    13.8
+    10.5,
+    14.8
   );
 
   return ref.pages;
