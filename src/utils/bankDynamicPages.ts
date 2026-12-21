@@ -1654,17 +1654,47 @@ export function renderRecursosMaterialesP37(ctx: DynamicRenderCtx): PDFPage[] {
     (r) => mpHasSignage || !/punto\s*de\s*reuni[oó]n/i.test(r.equipo || '')
   );
 
-  const rows =
+  const normalizeEq = (s: string) =>
+    String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const isLampRow = (name: string) => /lamparas?\s+de\s+emergencia/.test(normalizeEq(name));
+
+  // Deduplicar posibles registros repetidos de lámpara de emergencia (singular/plural/acentos)
+  const rows: string[][] =
     resourceRows.length > 0
-      ? resourceRows.map((r) => [r.cantidad || '0', r.equipo || '—', r.ubicacion || '—', r.medida || '20 x 25 cm'])
+      ? resourceRows
+          .filter((r) => !/zonas\s+operativas\s+y\s+rutas\s+de\s+evacuaci/i.test(r.ubicacion || ''))
+          .map((r) => [r.cantidad || '0', r.equipo || '—', r.ubicacion || '—', r.medida || '20 x 25 cm'])
       : [['0', 'Sin recursos registrados', '—', '—']];
+
   if (data.hasEmergencyLamps && (data.emergencyLamps?.length || 0) > 0) {
-    rows.push([
-      String(data.emergencyLamps!.length),
-      'Lámparas de emergencia',
-      'Zonas operativas y rutas de evacuación',
-      'Según equipo'
-    ]);
+    const lamps = data.emergencyLamps!;
+    const uniqueAreas = Array.from(
+      new Set(lamps.map((l) => (l.area || '').trim()).filter(Boolean))
+    );
+    const areaLabel = uniqueAreas.length > 0 ? uniqueAreas.join(', ') : 'Por definir';
+    const existingLampIdx = rows.findIndex((r) => isLampRow(r[1]));
+    if (existingLampIdx >= 0) {
+      // Sincronizar cantidad y ubicación real sin duplicar la fila
+      rows[existingLampIdx] = [
+        String(lamps.length),
+        'Lámpara de emergencia',
+        uniqueAreas.length > 0 ? areaLabel : rows[existingLampIdx][2],
+        'Según equipo'
+      ];
+    } else {
+      rows.push([
+        String(lamps.length),
+        'Lámpara de emergencia',
+        areaLabel,
+        'Según equipo'
+      ]);
+    }
   }
 
   drawCorporateTable(outDoc, ref, fonts, ['Cant.', 'Equipo / Recurso / Señalética', 'Ubicación / Área', 'Medidas estándar'], rows, [48, 206, 170, 100], {

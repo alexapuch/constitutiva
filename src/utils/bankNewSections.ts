@@ -435,11 +435,9 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
         width: sw,
         height: sh
       });
-    } else {
-      state.page.drawCircle({ x: 60, y: state.y - 15, size: 6, color: rgb(0.95, 0.72, 0.08), borderColor: BANAMEX_DARK_TEXT, borderWidth: 0.6 });
     }
-    state.page.drawText('SIMBOLOGÍA:   Lámpara de emergencia instalada (LE-01, LE-02, …)', {
-      x: 78,
+    state.page.drawText('SIMBOLOGÍA:   Lámpara de emergencia instalada', {
+      x: legendSignImg ? 52 + (legendSignImg.width / legendSignImg.height) * 24 + 10 : 54,
       y: state.y - 18.5,
       size: 8.6,
       font: fonts.bold,
@@ -500,39 +498,73 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
           borderColor: BANAMEX_BORDER,
           borderWidth: 0.7
         });
-        state.page.drawRectangle({ x, y: yTop - 20, width: cardW, height: 20, color: BANAMEX_TEAL });
-        state.page.drawText(`${l.code || `LE-${String(i + j + 1).padStart(2, '0')}`} — ${cleanPdfText(l.lampType || 'Lámpara de emergencia').slice(0, 28)}`, {
-          x: x + 8,
-          y: yTop - 13.5,
-          size: 7.8,
-          font: fonts.bold,
-          color: rgb(1, 1, 1)
-        });
+        const fullHeader = cleanPdfText(
+          `${l.code || `LE-${String(i + j + 1).padStart(2, '0')}`} — ${l.lampType || 'Lámpara de emergencia'}`
+        );
+        const maxHdrW = cardW - 14;
+        let hdrSize = 7.8;
+        let hdrLines = wrapTextLines(fullHeader, fonts.bold, hdrSize, maxHdrW);
+        if (hdrLines.length > 1 && fonts.bold.widthOfTextAtSize(fullHeader, 6.8) <= maxHdrW) {
+          hdrSize = 6.8;
+          hdrLines = [fullHeader];
+        } else if (hdrLines.length > 2) {
+          hdrSize = 6.6;
+          hdrLines = wrapTextLines(fullHeader, fonts.bold, hdrSize, maxHdrW).slice(0, 2);
+        }
+        const hdrLineH = hdrSize * 1.25;
+        const hdrH = Math.max(20, hdrLines.length * hdrLineH + 8);
+        state.page.drawRectangle({ x, y: yTop - hdrH, width: cardW, height: hdrH, color: BANAMEX_TEAL });
+        let hy = yTop - (hdrH - hdrLines.length * hdrLineH) / 2 - hdrSize * 0.85;
+        for (const hln of hdrLines) {
+          state.page.drawText(hln, {
+            x: x + 7,
+            y: hy,
+            size: hdrSize,
+            font: fonts.bold,
+            color: rgb(1, 1, 1)
+          });
+          hy -= hdrLineH;
+        }
         const im = await embedImage(l.photoDataUrl);
+        const locTxt = cleanPdfText(`Ubicación: ${l.area || 'Por definir'}`);
+        let locSize = 7.6;
+        let locLines = wrapTextLines(locTxt, fonts.bold, locSize, maxHdrW);
+        if (locLines.length > 1 && fonts.bold.widthOfTextAtSize(locTxt, 6.6) <= maxHdrW) {
+          locSize = 6.6;
+          locLines = [locTxt];
+        } else if (locLines.length > 2) {
+          locSize = 6.4;
+          locLines = wrapTextLines(locTxt, fonts.bold, locSize, maxHdrW).slice(0, 2);
+        }
+        const footerH = 18 + locLines.length * (locSize * 1.25);
         if (im) {
-          const boxH = 162;
+          const boxH = Math.max(100, cardH - hdrH - footerH - 8);
           const sc = Math.min((cardW - 14) / im.width, boxH / im.height);
           const dw = im.width * sc;
           const dh = im.height * sc;
           state.page.drawImage(im, {
             x: x + (cardW - dw) / 2,
-            y: yTop - 24 - boxH + (boxH - dh) / 2,
+            y: yTop - hdrH - 4 - boxH + (boxH - dh) / 2,
             width: dw,
             height: dh
           });
         }
-        state.page.drawText(`Ubicación: ${cleanPdfText(l.area || 'Por definir').slice(0, 42)}`, {
-          x: x + 8,
-          y: yTop - cardH + 22,
-          size: 7.8,
-          font: fonts.bold,
-          color: BANAMEX_DARK_TEXT
-        });
+        let ly = yTop - cardH + 14 + (locLines.length - 1) * (locSize * 1.25) + 8;
+        for (const lln of locLines) {
+          state.page.drawText(lln, {
+            x: x + 7,
+            y: ly,
+            size: locSize,
+            font: fonts.bold,
+            color: BANAMEX_DARK_TEXT
+          });
+          ly -= locSize * 1.25;
+        }
         state.page.drawText(
           `Estado: ${cleanPdfText(l.physicalState || 'Bueno')} · ${cleanPdfText(l.functioning || 'Operativa')}`,
           {
-            x: x + 8,
-            y: yTop - cardH + 10,
+            x: x + 7,
+            y: yTop - cardH + 9,
             size: 7.3,
             font: fonts.regular,
             color: BANAMEX_MUTED
