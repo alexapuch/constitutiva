@@ -27,6 +27,46 @@ const BRANCHES_STORAGE_KEY = 'pipc_bank_branches_v1';
 
 // Caché en memoria de archivos binarios pesados (PDFs/ZIPs) por sucursal durante la sesión actual
 const sessionDocFiles = new Map<string, Map<string, string>>();
+// Registro de huellas de imágenes ya sincronizadas con la nube para evitar resubidas repetidas
+const uploadedCloudMediaSig = new Map<string, string>();
+
+function mediaSignature(dataUrl: string): string {
+  return `${dataUrl.length}:${dataUrl.slice(0, 32)}:${dataUrl.slice(-24)}`;
+}
+
+let cloudUploadChain: Promise<void> = Promise.resolve();
+function queueCloudMediaUpload(branchId: string, entries: [string, string][]) {
+  const toUpload = entries.filter(([key, val]) => {
+    if (!val || !val.startsWith('data:image/')) return false;
+    const fullKey = `${branchId}::${key}`;
+    const sig = mediaSignature(val);
+    return uploadedCloudMediaSig.get(fullKey) !== sig;
+  });
+  if (toUpload.length === 0) return;
+
+  cloudUploadChain = cloudUploadChain
+    .then(async () => {
+      for (const [key, dataUrl] of toUpload) {
+        const fullKey = `${branchId}::${key}`;
+        const sig = mediaSignature(dataUrl);
+        if (uploadedCloudMediaSig.get(fullKey) === sig) continue;
+        try {
+          const res = await fetch(`/api/bank-branches/${encodeURIComponent(branchId)}/media`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key, dataUrl })
+          });
+          if (res.ok) {
+            const j = await res.json().catch(() => null);
+            if (j?.success) uploadedCloudMediaSig.set(fullKey, sig);
+          }
+        } catch {
+          // ignore network errors; local IDB still preserves the photo
+        }
+      }
+    })
+    .catch(() => {});
+}
 
 export function clearSessionDocumentBinaries(docIds?: string[]) {
   if (!docIds || docIds.length === 0) {
@@ -118,6 +158,8 @@ export function stripHeavyDocBinaries(
   if (idbEntries.length > 0) {
     // Persistir imágenes y planos en IndexedDB (sobrevive recargas y nuevos deploys)
     void idbSaveBranchMediaBatch(branchId, idbEntries);
+    // Respaldar imágenes en segundo plano en Supabase Storage (sincroniza PC <-> iPhone sin borrar nada local)
+    queueCloudMediaUpload(branchId, idbEntries);
   }
 
   let candidate: BankPIPCData = {
@@ -254,6 +296,57 @@ export async function hydrateBranchMediaFromIDB(
       branchFiles.set(k, v);
     }
   }
+
+  // Reconciliar en la nube (Supabase Storage):
+  // - Descargar fotos faltantes en este dispositivo (ej. iPhone recibe fotos de PC)
+  // - Subir fotos existentes localmente que aún no estén en la nube (sin borrar nada)
+  try {
+    const listRes = await fetch(`/api/bank-branches/${encodeURIComponent(branchId)}/media`);
+    if (listRes.ok) {
+      const listJson = await listRes.json().catch(() => null);
+      const remoteItems: { key: string; file: string }[] = Array.isArray(listJson?.keys)
+        ? listJson.keys
+        : [];
+      const remoteKeySet = new Set(remoteItems.map((it) => it.key));
+
+      // 1) Descargar fotos que están en la nube y faltan en este dispositivo
+      const missingLocally = remoteItems.filter((it) => !branchFiles.has(it.key));
+      const downloadedForIdb: [string, string][] = [];
+      for (const item of missingLocally) {
+        try {
+          const dlRes = await fetch(
+            `/api/bank-branches/${encodeURIComponent(branchId)}/media/${encodeURIComponent(item.file)}`
+          );
+          if (!dlRes.ok) continue;
+          const dlJson = await dlRes.json().catch(() => null);
+          if (dlJson?.dataUrl && typeof dlJson.dataUrl === 'string' && dlJson.dataUrl.startsWith('data:image/')) {
+            branchFiles.set(item.key, dlJson.dataUrl);
+            uploadedCloudMediaSig.set(`${branchId}::${item.key}`, mediaSignature(dlJson.dataUrl));
+            downloadedForIdb.push([item.key, dlJson.dataUrl]);
+          }
+        } catch {
+          // continue downloading remaining photos
+        }
+      }
+      if (downloadedForIdb.length > 0) {
+        void idbSaveBranchMediaBatch(branchId, downloadedForIdb);
+      }
+
+      // 2) Subir fotos locales existentes que aún no están en la nube
+      const missingInCloud: [string, string][] = [];
+      for (const [k, v] of branchFiles.entries()) {
+        if (v && v.startsWith('data:image/') && !remoteKeySet.has(k)) {
+          missingInCloud.push([k, v]);
+        }
+      }
+      if (missingInCloud.length > 0) {
+        queueCloudMediaUpload(branchId, missingInCloud);
+      }
+    }
+  } catch {
+    // Offline or storage unavailable: local IDB photos remain intact
+  }
+
   return hydrateSessionDocBinaries(branchId, data);
 }
 

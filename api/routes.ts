@@ -416,6 +416,122 @@ router.delete('/bank-branches/:id', async (req, res) => {
     return res.json({ success: true });
 });
 
+// Cloud sync for Banamex PIPC survey photos & plans (private bucket, no generated PDFs/ZIPs)
+const BANK_MEDIA_BUCKET = 'bank-pipc-media';
+let bankMediaBucketReady: Promise<boolean> | null = null;
+
+function ensureBankMediaBucket(): Promise<boolean> {
+    if (bankMediaBucketReady) return bankMediaBucketReady;
+    bankMediaBucketReady = (async () => {
+        try {
+            const { data: buckets } = await supabase.storage.listBuckets();
+            const exists = Array.isArray(buckets) && buckets.some((b: any) => b.name === BANK_MEDIA_BUCKET);
+            if (!exists) {
+                const { error } = await supabase.storage.createBucket(BANK_MEDIA_BUCKET, {
+                    public: false,
+                    fileSizeLimit: 4 * 1024 * 1024
+                });
+                if (error && !/already exists/i.test(error.message || '')) {
+                    console.warn('Could not create bank-pipc-media bucket:', error.message);
+                    bankMediaBucketReady = null;
+                    return false;
+                }
+            }
+            return true;
+        } catch (err) {
+            console.warn('ensureBankMediaBucket error:', err);
+            bankMediaBucketReady = null;
+            return false;
+        }
+    })();
+    return bankMediaBucketReady;
+}
+
+function encodeMediaKey(rawKey: string): string {
+    return Buffer.from(rawKey, 'utf8').toString('base64url');
+}
+
+function decodeMediaKey(safeName: string): string | null {
+    try {
+        const base = safeName.replace(/\.(jpg|jpeg|png|webp)$/i, '');
+        return Buffer.from(base, 'base64url').toString('utf8');
+    } catch {
+        return null;
+    }
+}
+
+router.get('/bank-branches/:id/media', async (req, res) => {
+    const id = String(req.params.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!id) return res.status(400).json({ error: 'Invalid branch id' });
+    const ok = await ensureBankMediaBucket();
+    if (!ok) return res.json({ keys: [], unavailable: true });
+    try {
+        const { data: files, error } = await supabase.storage
+            .from(BANK_MEDIA_BUCKET)
+            .list(id, { limit: 1000 });
+        if (error) return res.json({ keys: [], unavailable: true });
+        const keys: { key: string; file: string }[] = [];
+        for (const f of files || []) {
+            if (!f?.name) continue;
+            const decoded = decodeMediaKey(f.name);
+            if (decoded) keys.push({ key: decoded, file: f.name });
+        }
+        return res.json({ keys });
+    } catch {
+        return res.json({ keys: [], unavailable: true });
+    }
+});
+
+router.post('/bank-branches/:id/media', async (req, res) => {
+    const id = String(req.params.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+    const rawKey = String(req.body?.key || '').trim();
+    const dataUrl = String(req.body?.dataUrl || '');
+    if (!id || !rawKey || !dataUrl.startsWith('data:image/')) {
+        return res.status(400).json({ error: 'Invalid media payload' });
+    }
+    const ok = await ensureBankMediaBucket();
+    if (!ok) return res.json({ success: false, unavailable: true });
+    const match = dataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
+    if (!match) return res.status(400).json({ error: 'Unsupported image format' });
+    const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+    const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.byteLength > 4 * 1024 * 1024) {
+        return res.status(413).json({ error: 'Image too large' });
+    }
+    const path = `${id}/${encodeMediaKey(rawKey)}.${ext}`;
+    const { error } = await supabase.storage
+        .from(BANK_MEDIA_BUCKET)
+        .upload(path, buffer, { contentType: mime, upsert: true });
+    if (error) {
+        return res.status(500).json({ error: error.message });
+    }
+    return res.json({ success: true });
+});
+
+router.get('/bank-branches/:id/media/:file', async (req, res) => {
+    const id = String(req.params.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+    const file = String(req.params.file || '').trim().replace(/[^a-zA-Z0-9_=-]/g, '').replace(/\.\./g, '');
+    // Re-allow single dot for extension
+    const safeFile = String(req.params.file || '').trim();
+    if (!id || !/^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/i.test(safeFile)) {
+        return res.status(400).json({ error: 'Invalid media path' });
+    }
+    void file;
+    const ok = await ensureBankMediaBucket();
+    if (!ok) return res.status(503).json({ error: 'Media storage unavailable' });
+    const { data, error } = await supabase.storage
+        .from(BANK_MEDIA_BUCKET)
+        .download(`${id}/${safeFile}`);
+    if (error || !data) return res.status(404).json({ error: 'Media not found' });
+    const ab = await data.arrayBuffer();
+    const ext = safeFile.split('.').pop()?.toLowerCase() || 'jpg';
+    const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    const dataUrl = `data:${mime};base64,${Buffer.from(ab).toString('base64')}`;
+    const key = decodeMediaKey(safeFile);
+    return res.json({ key, dataUrl });
+});
+
 // PUT bank_pipc_data for a document
 router.put('/documents/:id/bank-pipc', async (req, res) => {
     const docId = Number(req.params.id);
