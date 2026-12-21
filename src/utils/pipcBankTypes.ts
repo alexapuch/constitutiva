@@ -1275,16 +1275,9 @@ export function computeBankFireRiskEvaluation(params: {
   // aplicar automáticamente los parámetros internos de referencia del perfil bancario.
   const gas = gasOpt ?? BANK_DEFAULT_GAS_LITERS;
   const autoFlamm = computeDefaultFlammableLiqLiters(m2);
-  const flamm =
-    liquidsConfirmed && flammOpt !== null
-      ? flammOpt
-      : flammOpt !== null && flammOpt > 0
-      ? flammOpt
-      : autoFlamm;
+  const flamm = flammOpt !== null && flammOpt > 0 ? flammOpt : autoFlamm;
   const comb =
-    liquidsConfirmed && combOpt !== null
-      ? combOpt
-      : combOpt !== null && combOpt > 0
+    combOpt !== null && combOpt > 0
       ? combOpt
       : BANK_DEFAULT_COMBUSTIBLE_LIQ_LITERS;
   const solids =
