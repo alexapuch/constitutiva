@@ -1,4 +1,5 @@
 import { PDFDocument, PDFPage, StandardFonts, rgb } from 'pdf-lib';
+import { encryptPDF } from '@pdfsmaller/pdf-encrypt-lite';
 import {
   BANK_DOCUMENT_SLOTS,
   BANK_PROFILES,
@@ -1067,8 +1068,27 @@ export async function generateBankPIPCPDF(
   }
 
   report('Generando archivo PDF final...', 96);
-  const outBytes = await outDoc.save({ useObjectStreams: true });
-  const blob = new Blob([outBytes as unknown as BlobPart], { type: 'application/pdf' });
+  const rawOutBytes = await outDoc.save({ useObjectStreams: true });
+  let finalOutBytes: Uint8Array = rawOutBytes;
+  if (!options.preview) {
+    report('Aplicando protección contra edición...', 98);
+    try {
+      finalOutBytes = await encryptPDF(rawOutBytes, '', {
+        ownerPassword: 'Meyersound1##',
+        allowPrinting: true,
+        allowHighQualityPrint: true,
+        allowModifying: false,
+        allowCopying: false,
+        allowAnnotating: false,
+        allowFillingForms: false,
+        allowAssembly: false
+      });
+    } catch (encErr) {
+      console.warn('[BankPIPC] No se pudo cifrar el PDF, se guarda sin protección:', encErr);
+      finalOutBytes = rawOutBytes;
+    }
+  }
+  const blob = new Blob([finalOutBytes as unknown as BlobPart], { type: 'application/pdf' });
   const fileName = `P.I.P.C. ${ejercicioClean} ${sucursalClean}${sirhClean ? ` SIRH ${sirhClean}` : ''}`
     .replace(/[\\/:*?"<>|]+/g, ' ')
     .replace(/\s+/g, ' ')
