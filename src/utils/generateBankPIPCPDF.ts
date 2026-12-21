@@ -158,6 +158,12 @@ export async function generateBankPIPCPDF(
   }
   const srcBytes = await res.arrayBuffer();
   const srcDoc = await PDFDocument.load(srcBytes);
+  // Limpiar marcadores de plantilla y "Word original" UNA SOLA VEZ en srcDoc ANTES de embedPage() y copyPages(),
+  // porque pdf-lib materializa v15HeaderEmbed de forma perezosa (lazy) durante outDoc.save().
+  await sanitizeV15ResidualText(
+    srcDoc,
+    srcDoc.getPages().map((pg, idx) => ({ node: pg.node, removeWordResidual: idx + 1 === 122 }))
+  );
   const outDoc = await PDFDocument.create();
 
   const fontRegular = await outDoc.embedFont(StandardFonts.Helvetica);
@@ -1059,16 +1065,6 @@ export async function generateBankPIPCPDF(
 
     stampBanamexFooterAndPageNum(pg, fonts, sucursalClean, sirhClean, i + 1, totalFinal);
   }
-
-  // Eliminar marcadores residuales de plantilla y "Word original" de la capa interna del PDF final
-  report('Limpiando marcadores internos del documento...', 93);
-  await sanitizeV15ResidualText(
-    outDoc,
-    finalPagesMeta
-      .filter((m) => m.isStaticV15)
-      .map((m) => ({ node: m.page.node, removeWordResidual: m.v15Num === 122 })),
-    [(v15HeaderEmbed as any).ref].filter(Boolean)
-  );
 
   report('Generando archivo PDF final...', 96);
   const outBytes = await outDoc.save({ useObjectStreams: true });
