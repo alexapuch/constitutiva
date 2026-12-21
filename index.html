@@ -44,6 +44,22 @@
         };
         // Red de seguridad: desvanecer en max 1.5s para evitar pantalla azul congelada
         setTimeout(window.__hideSplash, 1500);
+        // Si iOS Safari/PWA quedó con un index.html viejo que pide un chunk eliminado, recargar una vez con cache-bust
+        window.addEventListener('error', function(e) {
+          var t = e && e.target;
+          if (t && t.tagName === 'SCRIPT' && t.src && t.src.indexOf('/assets/') !== -1) {
+            try {
+              var k = 'seprisa_boot_cb';
+              var last = Number(sessionStorage.getItem(k) || '0');
+              if (Date.now() - last > 15000) {
+                sessionStorage.setItem(k, String(Date.now()));
+                var u = new URL(window.location.href);
+                u.searchParams.set('_cb', String(Date.now()));
+                window.location.replace(u.toString());
+              }
+            } catch (_) {}
+          }
+        }, true);
       })();
     </script>
     <div id="root"></div>
