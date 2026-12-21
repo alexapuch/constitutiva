@@ -110,29 +110,39 @@ function drawStyledTable(
   const minBottomY = opts.minBottomY ?? 62;
 
   const drawHeader = () => {
+    const hLineH = fSize * 1.2;
+    const wrappedHeaders = headers.map((h, i) =>
+      wrapTextLines(cleanPdfText(h), fonts.bold, fSize, colWidths[i] - 10)
+    );
+    const maxHLines = Math.max(...wrappedHeaders.map((l) => l.length), 1);
+    const effHeaderH = Math.max(headerH, maxHLines * hLineH + 8);
     state.page.drawRectangle({
       x: x0,
-      y: state.y - headerH,
+      y: state.y - effHeaderH,
       width: totalW,
-      height: headerH,
+      height: effHeaderH,
       color: BANAMEX_TEAL
     });
     let cx = x0;
-    headers.forEach((h, i) => {
-      const txt = cleanPdfText(h);
+    wrappedHeaders.forEach((lines, i) => {
       const isCenter = opts.centerCols?.includes(i);
-      const tw = fonts.bold.widthOfTextAtSize(txt, fSize);
-      const tx = isCenter ? cx + (colWidths[i] - tw) / 2 : cx + 5;
-      state.page.drawText(txt, {
-        x: tx,
-        y: state.y - headerH / 2 - fSize * 0.33,
-        size: fSize,
-        font: fonts.bold,
-        color: rgb(1, 1, 1)
-      });
+      const blockH = lines.length * hLineH;
+      let hy = state.y - (effHeaderH - blockH) / 2 - fSize * 0.85;
+      for (const ln of lines) {
+        const tw = fonts.bold.widthOfTextAtSize(ln, fSize);
+        const tx = isCenter ? cx + (colWidths[i] - tw) / 2 : cx + 5;
+        state.page.drawText(ln, {
+          x: tx,
+          y: hy,
+          size: fSize,
+          font: fonts.bold,
+          color: rgb(1, 1, 1)
+        });
+        hy -= hLineH;
+      }
       cx += colWidths[i];
     });
-    state.y -= headerH;
+    state.y -= effHeaderH;
   };
 
   if (state.y < minBottomY + headerH + 24) {
@@ -1540,7 +1550,12 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
     }
   }
 
-  // 5. Línea de sucesión y cadena de mando (sincronizada con P25 y P37)
+  // 5. Línea de sucesión y cadena de mando — SIEMPRE en hoja limpia después del mapa satelital de sede alterna
+  const p5Chain = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
+  pages.push(p5Chain);
+  st.page = p5Chain;
+  st.y = 706;
+
   const spLabel: Record<string, string> = {
     evacuacion: 'Enc. Evacuación de Inmuebles',
     busqueda_rescate: 'Enc. Búsqueda y Rescate',
@@ -1566,8 +1581,8 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
       p.authorizedPhone || p.officePhone || data.telefonoInstitucional
     ]);
   }
-  st.page.drawText('5. Línea de sucesión o cadena de mando', { x: 44, y: st.y, size: 9, font: fonts.bold, color: BANAMEX_TEAL });
-  st.y -= 8;
+  st.page.drawText('5. Línea de sucesión o cadena de mando', { x: 44, y: st.y, size: 10.5, font: fonts.bold, color: BANAMEX_TEAL });
+  st.y -= 10;
   drawStyledTable(
     outDoc,
     pages,
@@ -1580,7 +1595,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
     ['CARGO', 'RESPONSABLE', 'FUNCIÓN DURANTE LA CONTINGENCIA', 'MEDIO DE CONTACTO'],
     chainRows,
     [110, 140, 174, 100],
-    { fontSize: 7.5, lineH: 9.8, padY: 3.5, boldCols: [0] }
+    { fontSize: 8.2, lineH: 10.8, padY: 4.5, boldCols: [0] }
   );
 
   // 6. Recursos humanos (conteo real sin cifras heredadas de Word)
@@ -1635,20 +1650,28 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
     '10. Protección y respaldo de la información',
     'La información física y confidencial de la sucursal se resguarda conforme a las políticas internas de control documental y privacidad bancaria. Durante una contingencia se prioriza la integridad de las personas y el aseguramiento posterior de áreas restringidas bajo supervisión autorizada.'
   );
-  drawSub(
-    '11. Protección y respaldo de bases de datos',
-    'Las bases de datos y operaciones electrónicas se encuentran administradas mediante infraestructura tecnológica centralizada e institucional, con mecanismos de respaldo, continuidad y validación previa a la reanudación de operaciones gestionados por las áreas de soporte tecnológico corporativo.'
-  );
+  // 11. Protección y respaldo de bases de datos + 12. Activación y desactivación del plan (tamaño legible y equilibrado)
+  const pFinal = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
+  pages.push(pFinal);
+  st.page = pFinal;
+  st.y = 706;
 
-  // 12. Activación del plan (11 etapas visuales)
-  if (st.y < 185) {
-    const np = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
-    pages.push(np);
-    st.page = np;
-    st.y = 706;
-  }
-  st.page.drawText('12. Activación y desactivación del plan', { x: 44, y: st.y, size: 9, font: fonts.bold, color: BANAMEX_TEAL });
-  st.y -= 8;
+  st.page.drawText('11. Protección y respaldo de bases de datos', { x: 44, y: st.y, size: 11, font: fonts.bold, color: BANAMEX_TEAL });
+  st.y -= 15;
+  st.y = drawJustified(
+    st.page,
+    'Las bases de datos y operaciones electrónicas se encuentran administradas mediante infraestructura tecnológica centralizada e institucional, con mecanismos de respaldo, continuidad y validación previa a la reanudación de operaciones gestionados por las áreas de soporte tecnológico corporativo.',
+    44,
+    st.y,
+    524,
+    fonts.regular,
+    10.2,
+    14.6
+  );
+  st.y -= 18;
+
+  st.page.drawText('12. Activación y desactivación del plan', { x: 44, y: st.y, size: 11, font: fonts.bold, color: BANAMEX_TEAL });
+  st.y -= 12;
   drawStyledTable(
     outDoc,
     pages,
@@ -1672,13 +1695,22 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
       ['10', 'Reanudación gradual de operaciones: reactivación escalonada de ventanillas, ejecutivos y cajeros automáticos.', 'Gerencia de sucursal'],
       ['11', 'Evaluación posterior y mejora continua: registro de lecciones aprendidas y actualización del programa interno.', 'Titular UIPC']
     ],
-    [42, 372, 110],
-    { fontSize: 7.4, lineH: 9.6, padY: 3.3, boldCols: [0], centerCols: [0] }
+    [46, 362, 116],
+    { fontSize: 8.8, lineH: 12.2, padY: 6.2, headerH: 25, boldCols: [0], centerCols: [0] }
   );
 
-  drawSub(
-    'Desactivación del plan y retorno a la operación ordinaria',
-    'El plan se desactiva únicamente cuando las áreas competentes y, en su caso, la autoridad de Protección Civil confirman que las condiciones del inmueble, las instalaciones eléctricas y los servicios esenciales son seguros para el reingreso del personal y la atención al público, dejando registro de las acciones realizadas y oportunidades de mejora.'
+  st.y -= 10;
+  st.page.drawText('Desactivación del plan y retorno a la operación ordinaria', { x: 44, y: st.y, size: 11, font: fonts.bold, color: BANAMEX_TEAL });
+  st.y -= 15;
+  drawJustified(
+    st.page,
+    'El plan se desactiva únicamente cuando las áreas competentes y, en su caso, la autoridad de Protección Civil confirman que las condiciones del inmueble, las instalaciones eléctricas y los servicios esenciales son seguros para el reingreso del personal y la atención al público, dejando registro de las acciones realizadas y oportunidades de mejora.',
+    44,
+    st.y,
+    524,
+    fonts.regular,
+    10.2,
+    14.6
   );
 
   return pages;
