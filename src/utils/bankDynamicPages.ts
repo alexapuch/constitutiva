@@ -2297,7 +2297,7 @@ export async function renderRiesgosInternosP60(ctx: DynamicRenderCtx): Promise<P
     ['Identificación del inmueble', 'Simbología / referencia'],
     [[`${commercialName} · ${domicilioFull}`, symText]],
     [274, 250],
-    { boldCol0: true, fontSize: 9.0 }
+    { boldCol0: true, fontSize: 8.2 }
   );
 
   ref.page.drawText('Descripción de las condiciones observadas y medidas preventivas:', {
@@ -2340,7 +2340,7 @@ export async function renderRiesgosInternosP60(ctx: DynamicRenderCtx): Promise<P
     ['Área', 'Tipo de riesgo', 'Nivel', 'Descripción / medidas'],
     mergedRisks.map((r) => [r.area, r.riskType, r.level, r.description]),
     [100, 118, 48, 258],
-    { boldCol0: true, fontSize: 8.8 }
+    { boldCol0: true, fontSize: 7.9 }
   );
 
   return ref.pages;

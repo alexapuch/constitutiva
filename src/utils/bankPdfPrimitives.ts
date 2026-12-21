@@ -253,8 +253,8 @@ export function drawCorporateTable(
   colWidths: number[],
   options: { fontSize?: number; boldCol0?: boolean } = {}
 ): void {
-  const fontSize = options.fontSize ?? 9.2;
-  const lineH = fontSize * 1.28;
+  const fontSize = options.fontSize ?? 8.8;
+  const lineH = fontSize * 1.25;
   const totalW = colWidths.reduce((a, b) => a + b, 0);
 
   const drawHeaderRow = () => {
@@ -312,7 +312,7 @@ export function drawCorporateTable(
       return wrapTextLines(cell, f, fontSize, Math.max(20, colWidths[cIdx] - 12));
     });
     const maxLines = Math.max(1, ...wrappedCells.map((l) => l.length));
-    const rowH = Math.max(21, maxLines * lineH + 10);
+    const rowH = Math.max(19, maxLines * lineH + 9);
 
     if (ref.y - rowH < 58) {
       const nextP = createBanamexPage(
