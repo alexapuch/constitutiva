@@ -75,8 +75,16 @@ export interface BankPDFResult {
 }
 
 async function embedImageAuto(doc: PDFDocument, dataUrl?: string) {
-  if (!dataUrl || !dataUrl.startsWith('data:image/')) return null;
+  if (!dataUrl) return null;
   try {
+    if (dataUrl.startsWith('/')) {
+      const r = await fetch(dataUrl);
+      if (!r.ok) return null;
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      if (/\.png(\?|$)/i.test(dataUrl)) return await doc.embedPng(bytes);
+      return await doc.embedJpg(bytes).catch(() => doc.embedPng(bytes));
+    }
+    if (!dataUrl.startsWith('data:image/')) return null;
     const base64 = dataUrl.split(',')[1];
     if (!base64) return null;
     const bin = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
