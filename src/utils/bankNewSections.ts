@@ -1646,18 +1646,28 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
     '9. Interoperabilidad de las comunicaciones',
     'La notificación de interrupciones se realiza de forma escalonada a través de los canales institucionales autorizados entre la gerencia de la sucursal, coordinación regional, seguridad bancaria y soporte tecnológico. En caso de indisponibilidad de la telefonía fija se emplearán canales alternos designados por la institución.'
   );
-  drawSub(
-    '10. Protección y respaldo de la información',
-    'La información física y confidencial de la sucursal se resguarda conforme a las políticas internas de control documental y privacidad bancaria. Durante una contingencia se prioriza la integridad de las personas y el aseguramiento posterior de áreas restringidas bajo supervisión autorizada.'
-  );
-  // 11. Protección y respaldo de bases de datos + 12. Activación y desactivación del plan (tamaño legible y equilibrado)
+  // 10 + 11 + 12 + Desactivación juntos en una sola hoja final equilibrada (evita dejar el punto 10 huérfano)
   const pFinal = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
   pages.push(pFinal);
   st.page = pFinal;
   st.y = 706;
 
-  st.page.drawText('11. Protección y respaldo de bases de datos', { x: 44, y: st.y, size: 11, font: fonts.bold, color: BANAMEX_TEAL });
-  st.y -= 15;
+  st.page.drawText('10. Protección y respaldo de la información', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: BANAMEX_TEAL });
+  st.y -= 13.5;
+  st.y = drawJustified(
+    st.page,
+    'La información física y confidencial de la sucursal se resguarda conforme a las políticas internas de control documental y privacidad bancaria. Durante una contingencia se prioriza la integridad de las personas y el aseguramiento posterior de áreas restringidas bajo supervisión autorizada.',
+    44,
+    st.y,
+    524,
+    fonts.regular,
+    9.8,
+    13.8
+  );
+  st.y -= 12;
+
+  st.page.drawText('11. Protección y respaldo de bases de datos', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: BANAMEX_TEAL });
+  st.y -= 13.5;
   st.y = drawJustified(
     st.page,
     'Las bases de datos y operaciones electrónicas se encuentran administradas mediante infraestructura tecnológica centralizada e institucional, con mecanismos de respaldo, continuidad y validación previa a la reanudación de operaciones gestionados por las áreas de soporte tecnológico corporativo.',
@@ -1665,13 +1675,13 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
     st.y,
     524,
     fonts.regular,
-    10.2,
-    14.6
+    9.8,
+    13.8
   );
-  st.y -= 18;
-
-  st.page.drawText('12. Activación y desactivación del plan', { x: 44, y: st.y, size: 11, font: fonts.bold, color: BANAMEX_TEAL });
   st.y -= 12;
+
+  st.page.drawText('12. Activación y desactivación del plan', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: BANAMEX_TEAL });
+  st.y -= 10;
   drawStyledTable(
     outDoc,
     pages,
@@ -1696,12 +1706,12 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
       ['11', 'Evaluación posterior y mejora continua: registro de lecciones aprendidas y actualización del programa interno.', 'Titular UIPC']
     ],
     [46, 362, 116],
-    { fontSize: 8.8, lineH: 12.2, padY: 6.2, headerH: 25, boldCols: [0], centerCols: [0] }
+    { fontSize: 8.6, lineH: 11.8, padY: 4.8, headerH: 23, boldCols: [0], centerCols: [0] }
   );
 
-  st.y -= 10;
-  st.page.drawText('Desactivación del plan y retorno a la operación ordinaria', { x: 44, y: st.y, size: 11, font: fonts.bold, color: BANAMEX_TEAL });
-  st.y -= 15;
+  st.y -= 8;
+  st.page.drawText('Desactivación del plan y retorno a la operación ordinaria', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: BANAMEX_TEAL });
+  st.y -= 13.5;
   drawJustified(
     st.page,
     'El plan se desactiva únicamente cuando las áreas competentes y, en su caso, la autoridad de Protección Civil confirman que las condiciones del inmueble, las instalaciones eléctricas y los servicios esenciales son seguros para el reingreso del personal y la atención al público, dejando registro de las acciones realizadas y oportunidades de mejora.',
@@ -1709,8 +1719,8 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
     st.y,
     524,
     fonts.regular,
-    10.2,
-    14.6
+    9.8,
+    13.8
   );
 
   return pages;
