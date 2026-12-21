@@ -14,6 +14,14 @@ import {
 } from './pipcBankTypes';
 import { migrateLegacyBotiquinRecord } from './pipcBotiquines';
 import {
+  BANK_ACTIVITIES_INSTITUTIONAL_TEXT,
+  resolveMeetingPointHasSignage
+} from './bankCatalogs';
+import {
+  appendDetailedAreasTable,
+  renderContinuityPlanPages
+} from './bankNewSections';
+import {
   BANK_SIGNAL_PALETTE,
   renderBotiquinHighlightedCroquis,
   renderPlanLayerToDataUrl
@@ -183,6 +191,14 @@ export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
     'Información corporativa y particular de la sucursal bancaria.'
   );
 
+  const fixedPopDisplay =
+    (data.poblacionFija && String(data.poblacionFija).trim() !== '0' ? String(data.poblacionFija).trim() : '') ||
+    String(getRegisteredFixedPopulation(data) || 0);
+  const actText =
+    data.descripcionActividades?.trim() && !/recepci[oó]n\s*y\s*entrega\s*de\s*efectivo/i.test(data.descripcionActividades)
+      ? data.descripcionActividades.trim()
+      : BANK_ACTIVITIES_INSTITUTIONAL_TEXT;
+
   drawCorporateTable(
     outDoc,
     ref,
@@ -192,7 +208,7 @@ export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
       ['Nombre comercial', commercialName],
       ['Razón social', data.razonSocial],
       ['Giro / Actividad', data.giro],
-      ['Descripción de actividades', data.descripcionActividades],
+      ['Descripción de actividades', actText],
       ['Domicilio completo', domicilioFull],
       ['Coordenadas geográficas', `${data.lat.toFixed(6)}, ${data.lng.toFixed(6)}`],
       ['Propietario del inmueble', data.propietario || 'Banco Nacional de México, S.A.'],
@@ -203,84 +219,15 @@ export function renderDatosGeneralesYAreas(ctx: DynamicRenderCtx): PDFPage[] {
       ['Teléfono institucional', data.telefonoInstitucional],
       ['Horario de operación', data.horario],
       ['Capacidad máxima / habitual', `${data.capacidadMaxima || '0'} personas / ${data.capacidadHabitual || '0'} personas`],
-      ['Población fija / flotante', `${data.poblacionFija || '0'} personas / ${data.poblacionFlotante || '0'} personas`],
+      ['Población fija / flotante', `${fixedPopDisplay} personas / ${data.poblacionFlotante || '0'} personas`],
       ['Superficie total / construida', `${data.superficieTotal || '0'} m² / ${data.superficieConstruida || '0'} m²`]
     ],
     [175, 349],
     { boldCol0: true, fontSize: 7.7 }
   );
 
-  ref.y += 4;
-  if (ref.y < 160) {
-    const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Áreas del establecimiento', sucursalClean, ejercicioClean, v15HeaderEmbed);
-    ref.pages.push(p2);
-    ref.page = p2;
-    ref.y = 714;
-  }
-
-  ref.y = drawSectionHeading(
-    ref.page,
-    fonts,
-    'ÁREAS DEL ESTABLECIMIENTO',
-    ref.y,
-    'Distribución funcional de espacios operativos y de atención al público.'
-  );
-
-  const activeAreas = data.areas.filter((a) => a.active);
-  const canonicalAreaText: Record<string, { name: string; description: string }> = {
-    atencion_cliente: {
-      name: 'Área de atención al cliente',
-      description: 'Generalmente incluye mostradores, salas de espera, y cajeros automáticos.'
-    },
-    oficinas: {
-      name: 'Oficinas administrativas',
-      description: 'Espacios donde se realizan tareas administrativas, incluyendo despachos de gerentes y personal.'
-    },
-    cajeros_atm: {
-      name: 'Cajeros automáticos',
-      description: 'Área destinada para los cajeros automáticos de autoservicio.'
-    },
-    sala_juntas: {
-      name: 'Sala de juntas o reuniones',
-      description: 'Lugar donde se llevan a cabo reuniones internas.'
-    },
-    seguridad_com: {
-      name: 'Área de seguridad/comunicaciones',
-      description: 'Espacio reservado para el control, monitoreo de seguridad y comunicaciones.'
-    },
-    banos: {
-      name: 'Baños',
-      description: 'Áreas de servicios sanitarios para empleados.'
-    },
-    almacen: {
-      name: 'Almacén',
-      description: 'Pequeña área para guardar suministros o documentos.'
-    },
-    boveda: {
-      name: 'Bóveda',
-      description: 'Área de alta seguridad destinada al resguardo de efectivo, documentos valiosos y otros bienes importantes.'
-    },
-    tableros: {
-      name: 'Área de tableros eléctricos',
-      description: 'Espacio donde se encuentran los tableros de distribución eléctrica, esenciales para el control y funcionamiento de la energía en el establecimiento.'
-    }
-  };
-  drawCorporateTable(
-    outDoc,
-    ref,
-    fonts,
-    ['Área operativa', 'Descripción'],
-    activeAreas.map((a) => {
-      const c = canonicalAreaText[a.id];
-      return [c ? c.name : a.name, c ? c.description : a.description];
-    }),
-    [175, 349],
-    { boldCol0: true, fontSize: 7.7 }
-  );
-
-  if (data.areasAdicionales?.trim()) {
-    drawParagraphs(outDoc, ref, fonts, [`Áreas adicionales o particularidades: ${data.areasAdicionales}`]);
-  }
+  ref.y -= 2;
+  appendDetailedAreasTable(outDoc, ref.pages, ref, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed);
   return ref.pages;
 }
 
@@ -743,6 +690,56 @@ export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PD
     [[`${data.numNiveles || '1'} nivel(es)`, data.escalerasResumen || 'Sin escaleras']],
     [160, 364],
     { boldCol0: true, fontSize: 8.8 }
+  );
+
+  // Fase 5 — Colindancias inmediatas del inmueble
+  if (ref.y < 230) {
+    const pCol = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Entorno inmediato', sucursalClean, ejercicioClean, v15HeaderEmbed);
+    ref.pages.push(pCol);
+    ref.page = pCol;
+    ref.y = 706;
+  } else {
+    ref.y -= 8;
+  }
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'COLINDANCIAS INMEDIATAS DEL INMUEBLE',
+    ref.y,
+    'Identificación de predios, construcciones, vialidades y actividades inmediatas.'
+  );
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    'La identificación de las colindancias permite reconocer las características de los predios, construcciones, vialidades y actividades que se desarrollan de manera inmediata alrededor del establecimiento, con la finalidad de identificar posibles condiciones de exposición y factores que puedan influir en la atención de una emergencia.',
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    8.2,
+    11.4
+  );
+  ref.y -= 6;
+  const colData = data.colindancias;
+  const colRow = (label: string, item?: { predio: string; giro: string; descripcion: string; riesgo: string }) => [
+    label,
+    item?.predio?.trim() || 'Por verificar en sitio',
+    item?.giro?.trim() || '—',
+    item?.descripcion?.trim() || 'Predio o vialidad inmediata colindante con el inmueble.',
+    item?.riesgo?.trim() || 'Bajo'
+  ];
+  drawCorporateTable(
+    outDoc,
+    ref,
+    fonts,
+    ['Orientación', 'Predio, establecimiento o vialidad', 'Giro / actividad', 'Descripción de la colindancia', 'Condición de riesgo'],
+    [
+      colRow('Norte', colData?.norte),
+      colRow('Sur', colData?.sur),
+      colRow('Este', colData?.este),
+      colRow('Oeste', colData?.oeste)
+    ],
+    [62, 132, 92, 152, 86],
+    { boldCol0: true, fontSize: 7.5 }
   );
   return ref.pages;
 }
@@ -1616,15 +1613,27 @@ export function renderRecursosMaterialesP37(ctx: DynamicRenderCtx): PDFPage[] {
   );
 
   const synced = data.planElements.length > 0 ? syncInventoriesFromPlanElements(data.planElements, data) : null;
-  const resourceRows =
+  const rawResourceRows =
     (synced?.resourceInventoryRows && synced.resourceInventoryRows.length > 0)
       ? synced.resourceInventoryRows
       : data.resourceInventoryRows;
+  const mpHasSignage = resolveMeetingPointHasSignage(data);
+  const resourceRows = rawResourceRows.filter(
+    (r) => mpHasSignage || !/punto\s*de\s*reuni[oó]n/i.test(r.equipo || '')
+  );
 
   const rows =
     resourceRows.length > 0
       ? resourceRows.map((r) => [r.cantidad || '0', r.equipo || '—', r.ubicacion || '—', r.medida || '20 x 25 cm'])
       : [['0', 'Sin recursos registrados', '—', '—']];
+  if (data.hasEmergencyLamps && (data.emergencyLamps?.length || 0) > 0) {
+    rows.push([
+      String(data.emergencyLamps!.length),
+      'Lámparas de emergencia',
+      'Zonas operativas y rutas de evacuación',
+      'Según equipo'
+    ]);
+  }
 
   drawCorporateTable(outDoc, ref, fonts, ['Cant.', 'Equipo / Recurso / Señalética', 'Ubicación / Área', 'Medidas estándar'], rows, [48, 206, 170, 100], {
     boldCol0: true,
@@ -2318,10 +2327,14 @@ export async function renderSenalizacionP65(ctx: DynamicRenderCtx): Promise<PDFP
   );
 
   const synced = data.planElements.length > 0 ? syncInventoriesFromPlanElements(data.planElements, data) : null;
-  const sigRows =
+  const rawSigRows =
     (synced?.signalInventoryRows && synced.signalInventoryRows.length > 0)
       ? synced.signalInventoryRows
       : data.signalInventoryRows;
+  const mpHasSignage = resolveMeetingPointHasSignage(data);
+  const sigRows = rawSigRows.filter(
+    (s) => mpHasSignage || !/punto\s*de\s*reuni[oó]n/i.test(s.typeOrNum || '')
+  );
 
   const rows =
     sigRows.length > 0
@@ -2938,37 +2951,9 @@ export async function renderEquipoIdentificacionP83(ctx: DynamicRenderCtx): Prom
   return ref.pages;
 }
 
-/** Págs. 126–127 — Continuidad de Operaciones (Sección dinámica) */
+/** Págs. 125–127 — Plan de Continuidad de Operaciones (12 componentes) */
 export function renderContinuidadP126(ctx: DynamicRenderCtx): PDFPage[] {
-  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
-  const ref = makeRef(outDoc, fonts, 'RECUPERACIÓN | Continuidad de operaciones', sucursalClean, ejercicioClean, v15HeaderEmbed);
-  ref.y = drawSectionHeading(
-    ref.page,
-    fonts,
-    'PLAN DE CONTINUIDAD DE OPERACIONES Y SEDE ALTERNA',
-    ref.y,
-    `Lineamientos de respuesta y reanudación operativa para ${commercialName}.`
-  );
-
-  drawParagraphs(outDoc, ref, fonts, [
-    'En caso de indisponibilidad temporal del inmueble derivada de una emergencia mayor, la gerencia de la sucursal coordinará la canalización de usuarios y la reanudación de procesos prioritarios hacia la sede alterna autorizada por la institución.',
-    data.alternateBranchName
-      ? `Sede alterna sugerida (${data.alternateBranchAuthorized ? 'Autorizada institucionalmente' : 'Sujeta a autorización institucional'}): ${data.alternateBranchName}${data.alternateBranchDistance ? ` (${data.alternateBranchDistance})` : ''}.`
-      : 'Sede alterna: Por definir con autorización institucional de Banamex.'
-  ]);
-
-  const rows: string[][] = [
-    [data.titularPuesto || 'Titular UIPC / Gerente', data.titularNombre?.trim() || 'Por asignar', data.telefonoInstitucional],
-    [data.suplentePuesto || 'Suplente UIPC', data.suplenteNombre?.trim() || 'Por asignar', data.telefonoInstitucional]
-  ];
-  for (const p of data.personnel.slice(0, 6)) {
-    rows.push([p.puesto || 'Brigadista', p.name || 'Por asignar', p.officePhone || data.telefonoInstitucional]);
-  }
-  drawCorporateTable(outDoc, ref, fonts, ['Puesto / Función', 'Responsable', 'Teléfono institucional'], rows, [180, 224, 120], {
-    boldCol0: true,
-    fontSize: 8.5
-  });
-  return ref.pages;
+  return renderContinuityPlanPages(ctx);
 }
 
 const SOFT_GREEN_BG = rgb(225 / 255, 243 / 255, 232 / 255);

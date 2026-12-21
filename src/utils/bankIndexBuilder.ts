@@ -73,6 +73,7 @@ export const BANK_TOC_ENTRIES: BankTocEntry[] = [
   { title: 'Inventario y contenido de botiquines', v15Page: 76, level: 'item' },
   { title: 'Punto de reunión', v15Page: 78, level: 'item' },
   { title: 'Detectores de humo', v15Page: 79, level: 'item' },
+  { title: 'Inventario y ubicación de lámparas de emergencia', v15Page: 7901, level: 'item' },
   { title: 'Dictamen eléctrico', v15Page: 80, level: 'item' },
   { title: 'Dictamen estructural', v15Page: 81, level: 'item' },
   { title: 'APARTADO 8 · Equipo de identificación', v15Page: 82, level: 'apartado' },
@@ -93,6 +94,7 @@ export const BANK_TOC_ENTRIES: BankTocEntry[] = [
   { title: 'B. SUBPROGRAMA · Auxilio', v15Page: 98, level: 'subprograma' },
   { title: 'Sistema de alertamiento', v15Page: 99, level: 'item' },
   { title: 'Plan de emergencia y evacuación', v15Page: 100, level: 'item' },
+  { title: 'Procedimiento de evacuación inclusiva', v15Page: 1005, level: 'item' },
   { title: 'Tarjeta de amenaza de bomba por teléfono (anverso y reverso)', v15Page: 115, level: 'item' },
   { title: 'C. SUBPROGRAMA · Recuperación', v15Page: 116, level: 'subprograma' },
   { title: 'Evaluación de daños y recuperación', v15Page: 117, level: 'item' },
@@ -202,7 +204,7 @@ export function buildInteractiveBankIndex(params: {
       fonts,
       pIdx === 0 ? 'ÍNDICE DE CONTENIDO' : 'ÍNDICE DE CONTENIDO (CONTINUACIÓN)',
       708,
-      `Índice interactivo actualizado automáticamente · Total de páginas: ${totalFinal} · Haz clic en cualquier apartado para ir directo.`
+      `Estructura general del programa · Total de páginas: ${totalFinal}`
     );
 
     const slice = activeEntries.slice(pIdx * ROWS_PER_PAGE, (pIdx + 1) * ROWS_PER_PAGE);

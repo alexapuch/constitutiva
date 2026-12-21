@@ -46,6 +46,10 @@ import {
   validateBankPIPCData
 } from '../../utils/pipcBankTypes';
 import {
+  isAtmOnlyOrInvalidAlternateBranch,
+  resolveMeetingPointHasSignage
+} from '../../utils/bankCatalogs';
+import {
   BANK_WORKSPACE_BLOCKS,
   mapIssueToBlockAndSub
 } from '../../utils/bankPIPCProgress';
@@ -153,8 +157,9 @@ export default function BankPIPCModalSection({
   const patch = (p: Partial<BankPIPCData>) => onChange({ ...data, ...p });
 
   // Si la sucursal tenía guardada la capacidad máxima con la fórmula vieja (100% de m² / 9.3, ej. 97 en 893.59 m²),
-  // migrar automáticamente al cálculo bancario realista (60% área útil).
+  // migrar automáticamente al cálculo bancario realista (60% área útil) únicamente si el usuario NO la editó manualmente.
   useEffect(() => {
+    if (data.manualCapacidadMaxima || data.manualCapacidadHabitual || data.manualPoblacionFlotante) return;
     const m2 = Math.max(0, parseFloat(String(data.superficieConstruida || '0').replace(/,/g, '')) || 0);
     if (m2 <= 0) return;
     const munCfg = MUNICIPALITY_PROFILES[data.municipalityId] || MUNICIPALITY_PROFILES.merida;
@@ -175,6 +180,22 @@ export default function BankPIPCModalSection({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.superficieConstruida, data.capacidadMaxima]);
+
+  // Invalidación selectiva de sedes alternas antiguas que corresponden únicamente a cajeros/ATM
+  useEffect(() => {
+    if (
+      !data.alternateBranchIsManual &&
+      data.alternateBranchName &&
+      isAtmOnlyOrInvalidAlternateBranch(data.alternateBranchName, data.sucursal)
+    ) {
+      patch({
+        alternateBranchName: '',
+        alternateBranchDistance: '',
+        alternateBranchAuthorized: false
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.alternateBranchName, data.alternateBranchIsManual]);
   const toggleSec = (n: number) => setOpenSec((cur) => (cur === n ? 0 : n));
   const profile = BANK_PROFILES[data.bankId];
   const issues = validateBankPIPCData(data);
@@ -666,45 +687,86 @@ export default function BankPIPCModalSection({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
-                    Capacidad máxima
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-gray-200">
+                      Capacidad máxima
+                    </label>
+                    {data.manualCapacidadMaxima && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const munCfg = MUNICIPALITY_PROFILES[data.municipalityId] || MUNICIPALITY_PROFILES.merida;
+                          const bankCfg = BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex;
+                          const caps = computeBankCapacities({
+                            superficieConstruida: data.superficieConstruida || '0',
+                            poblacionFija: data.poblacionFija || getRegisteredFixedPopulation(data),
+                            m2PerPerson: munCfg.ocupacionM2PorPersona,
+                            habitualFactor: bankCfg.ocupacionHabitualFactor
+                          });
+                          patch({
+                            capacidadMaxima: caps.capacidadMaxima,
+                            manualCapacidadMaxima: false
+                          });
+                        }}
+                        className="text-[10px] font-bold text-[#004650] dark:text-teal-300 hover:underline"
+                        title="Restablecer cálculo automático"
+                      >
+                        Auto
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="number"
                     min={0}
                     value={data.capacidadMaxima}
                     onChange={(e) => {
-                      const maxNum = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value, 10) || 0);
-                      const bankCfg = BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex;
-                      const habNum = Math.max(0, Math.floor(maxNum * bankCfg.ocupacionHabitualFactor));
-                      const fixedNum = Math.max(0, parseInt(data.poblacionFija || '0', 10) || 0);
-                      const floatNum = Math.max(0, habNum - fixedNum);
+                      const val = e.target.value === '' ? '' : String(Math.max(0, parseInt(e.target.value, 10) || 0));
                       patch({
-                        capacidadMaxima: e.target.value === '' ? '' : String(maxNum),
-                        capacidadHabitual: String(habNum),
-                        poblacionFlotante: String(floatNum)
+                        capacidadMaxima: val,
+                        manualCapacidadMaxima: true
                       });
                     }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
-                    Capacidad habitual
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-gray-200">
+                      Capacidad habitual
+                    </label>
+                    {data.manualCapacidadHabitual && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const munCfg = MUNICIPALITY_PROFILES[data.municipalityId] || MUNICIPALITY_PROFILES.merida;
+                          const bankCfg = BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex;
+                          const caps = computeBankCapacities({
+                            superficieConstruida: data.superficieConstruida || '0',
+                            poblacionFija: data.poblacionFija || getRegisteredFixedPopulation(data),
+                            m2PerPerson: munCfg.ocupacionM2PorPersona,
+                            habitualFactor: bankCfg.ocupacionHabitualFactor
+                          });
+                          patch({
+                            capacidadHabitual: caps.capacidadHabitual,
+                            manualCapacidadHabitual: false
+                          });
+                        }}
+                        className="text-[10px] font-bold text-[#004650] dark:text-teal-300 hover:underline"
+                        title="Restablecer cálculo automático"
+                      >
+                        Auto
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="number"
                     min={0}
                     value={data.capacidadHabitual}
                     onChange={(e) => {
-                      const maxNum = Math.max(0, parseInt(data.capacidadMaxima || '0', 10) || 0);
-                      const rawHab = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value, 10) || 0);
-                      const habNum = maxNum > 0 ? Math.min(rawHab, maxNum) : rawHab;
-                      const fixedNum = Math.max(0, parseInt(data.poblacionFija || '0', 10) || 0);
-                      const floatNum = Math.max(0, habNum - fixedNum);
+                      const val = e.target.value === '' ? '' : String(Math.max(0, parseInt(e.target.value, 10) || 0));
                       patch({
-                        capacidadHabitual: e.target.value === '' ? '' : String(habNum),
-                        poblacionFlotante: String(floatNum)
+                        capacidadHabitual: val,
+                        manualCapacidadHabitual: true
                       });
                     }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-semibold"
@@ -742,7 +804,7 @@ export default function BankPIPCModalSection({
                           : {};
                       patch({
                         poblacionFija: e.target.value === '' ? '' : String(rawFixed),
-                        poblacionFlotante: String(floatNum),
+                        ...(data.manualPoblacionFlotante ? {} : { poblacionFlotante: String(floatNum) }),
                         ...fireUpdate
                       });
                     }}
@@ -750,21 +812,53 @@ export default function BankPIPCModalSection({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1.5">
-                    Población flotante
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-gray-200">
+                      Población flotante
+                    </label>
+                    {data.manualPoblacionFlotante && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const habNum = Math.max(0, parseInt(data.capacidadHabitual || '0', 10) || 0);
+                          const fixedNum = Math.max(0, parseInt(data.poblacionFija || '0', 10) || 0);
+                          patch({
+                            poblacionFlotante: String(Math.max(0, habNum - fixedNum)),
+                            manualPoblacionFlotante: false
+                          });
+                        }}
+                        className="text-[10px] font-bold text-[#004650] dark:text-teal-300 hover:underline"
+                        title="Restablecer cálculo automático"
+                      >
+                        Auto
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="number"
                     min={0}
                     value={data.poblacionFlotante}
                     onChange={(e) => {
                       const rawFloat = e.target.value === '' ? '' : String(Math.max(0, parseInt(e.target.value, 10) || 0));
-                      patch({ poblacionFlotante: rawFloat });
+                      patch({ poblacionFlotante: rawFloat, manualPoblacionFlotante: true });
                     }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-semibold"
                   />
                 </div>
               </div>
+              {(() => {
+                const maxN = parseInt(data.capacidadMaxima || '0', 10) || 0;
+                const fixN = parseInt(data.poblacionFija || '0', 10) || 0;
+                const floN = parseInt(data.poblacionFlotante || '0', 10) || 0;
+                if (maxN > 0 && fixN + floN > maxN) {
+                  return (
+                    <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                      Aviso: la suma de población fija y flotante ({fixN + floN}) supera la capacidad máxima simultánea ({maxN}). Si corresponde a afluencia total durante la jornada, puedes conservarlo así.
+                    </p>
+                  );
+                }
+                return null;
+              })()}
               <p className="text-[11px] text-slate-500 dark:text-gray-400">
                 La capacidad máxima sugerida deberá confirmarse considerando las condiciones de evacuación y el aforo autorizado de la sucursal, cuando exista.
               </p>
@@ -1447,35 +1541,117 @@ export default function BankPIPCModalSection({
               mapsApiKey={mapsApiKey}
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Sede alterna Banamex cercana (Pág. 126)</label>
-                <input
-                  type="text"
-                  value={data.alternateBranchName}
-                  onChange={(e) => patch({ alternateBranchName: e.target.value })}
-                  placeholder="Ej. BANAMEX SUC. CENTRO MÉRIDA (sujeta a autorización)"
-                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold mb-1">Distancia / autorización</label>
-                <div className="flex items-center gap-2">
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-bold">Sede alterna Banamex cercana</label>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!mapsApiKey) {
+                          Swal.fire('Sin clave de Maps', 'Configura la clave de Google Maps para actualizar la sede alterna.', 'info');
+                          return;
+                        }
+                        try {
+                          const found = await findNearestAlternateBankBranch(data.lat, data.lng, data.bankId, mapsApiKey);
+                          if (found && !isAtmOnlyOrInvalidAlternateBranch(found.name, data.sucursal)) {
+                            patch({
+                              alternateBranchName: found.name,
+                              alternateBranchDistance: found.distanceKm,
+                              alternateBranchIsManual: false,
+                              alternateBranchAuthorized: false
+                            });
+                          } else {
+                            Swal.fire('Sin sucursal encontrada', 'No se encontró una sucursal Banamex presencial cercana distinta a un cajero automático.', 'info');
+                          }
+                        } catch (err: any) {
+                          Swal.fire('Error', err?.message || 'No se pudo actualizar la sede alterna.', 'error');
+                        }
+                      }}
+                      className="text-[10px] font-bold text-[#004650] dark:text-teal-300 hover:underline"
+                    >
+                      Actualizar sede alterna
+                    </button>
+                  </div>
                   <input
                     type="text"
-                    value={data.alternateBranchDistance}
-                    onChange={(e) => patch({ alternateBranchDistance: e.target.value })}
-                    placeholder="Ej. 1.4 km"
-                    className="w-28 px-2.5 py-1.5 rounded border border-slate-200 text-xs"
+                    value={data.alternateBranchName}
+                    onChange={(e) => patch({ alternateBranchName: e.target.value, alternateBranchIsManual: true })}
+                    placeholder="Ej. BANAMEX SUC. CENTRO MÉRIDA (sujeta a validación)"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs"
                   />
-                  <label className="flex items-center gap-1.5 text-[11px] font-semibold">
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold mb-1">Distancia / autorización</label>
+                  <div className="flex items-center gap-2">
                     <input
-                      type="checkbox"
-                      checked={data.alternateBranchAuthorized}
-                      onChange={(e) => patch({ alternateBranchAuthorized: e.target.checked })}
+                      type="text"
+                      value={data.alternateBranchDistance}
+                      onChange={(e) => patch({ alternateBranchDistance: e.target.value, alternateBranchIsManual: true })}
+                      placeholder="Ej. 1.4 km"
+                      className="w-28 px-2.5 py-1.5 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs"
                     />
-                    Autorizada institucionalmente
-                  </label>
+                    <label className="flex items-center gap-1.5 text-[11px] font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={data.alternateBranchAuthorized}
+                        onChange={(e) => patch({ alternateBranchAuthorized: e.target.checked })}
+                      />
+                      Autorizada institucionalmente
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              {/* Colindancias inmediatas (Norte, Sur, Este, Oeste) */}
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/40 border border-slate-200 dark:border-gray-700 space-y-2">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#004650] dark:text-teal-300">
+                  Colindancias inmediatas del inmueble
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {(['norte', 'sur', 'este', 'oeste'] as const).map((dir) => {
+                    const labels = { norte: 'Norte', sur: 'Sur', este: 'Este', oeste: 'Oeste' };
+                    const cur = data.colindancias?.[dir] || { predio: '', giro: '', descripcion: '', riesgo: 'Bajo' };
+                    const updateCol = (field: 'predio' | 'giro' | 'descripcion' | 'riesgo', val: string) =>
+                      patch({
+                        colindancias: {
+                          norte: data.colindancias?.norte || { predio: '', giro: '', descripcion: '', riesgo: 'Bajo' },
+                          sur: data.colindancias?.sur || { predio: '', giro: '', descripcion: '', riesgo: 'Bajo' },
+                          este: data.colindancias?.este || { predio: '', giro: '', descripcion: '', riesgo: 'Bajo' },
+                          oeste: data.colindancias?.oeste || { predio: '', giro: '', descripcion: '', riesgo: 'Bajo' },
+                          [dir]: { ...cur, [field]: val }
+                        }
+                      });
+                    return (
+                      <div key={dir} className="p-2 rounded-lg bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 space-y-1.5 text-[11px]">
+                        <div className="font-bold text-[#0f294a] dark:text-teal-200">{labels[dir]}</div>
+                        <input
+                          type="text"
+                          value={cur.predio}
+                          onChange={(e) => updateCol('predio', e.target.value)}
+                          placeholder="Predio, establecimiento o vialidad"
+                          className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
+                        />
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="text"
+                            value={cur.giro}
+                            onChange={(e) => updateCol('giro', e.target.value)}
+                            placeholder="Giro / actividad"
+                            className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
+                          />
+                          <input
+                            type="text"
+                            value={cur.riesgo}
+                            onChange={(e) => updateCol('riesgo', e.target.value)}
+                            placeholder="Riesgo (Bajo/Medio/Alto)"
+                            className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -1967,6 +2143,27 @@ export default function BankPIPCModalSection({
                   className="w-full px-2.5 py-1.5 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs resize-y"
                 />
               </div>
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <span className="font-bold text-slate-700 dark:text-gray-200">
+                  ¿Cuenta con señalización física?
+                </span>
+                <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                  <input
+                    type="radio"
+                    checked={resolveMeetingPointHasSignage(data) === true}
+                    onChange={() => patch({ meetingPointHasSignage: true })}
+                  />
+                  Sí
+                </label>
+                <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                  <input
+                    type="radio"
+                    checked={resolveMeetingPointHasSignage(data) === false}
+                    onChange={() => patch({ meetingPointHasSignage: false })}
+                  />
+                  No
+                </label>
+              </div>
               <div className="pt-1">
                 <BankImagePasteGrid
                   title="Evidencia fotográfica del punto de reunión (Pág. 78)"
@@ -1976,6 +2173,160 @@ export default function BankPIPCModalSection({
                   onCompressFile={onCompressFile}
                 />
               </div>
+            </div>
+
+            {/* Inventario condicional de lámparas de emergencia */}
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200 dark:border-gray-700 space-y-3">
+              <label className="flex items-center gap-2 text-xs font-bold text-[#0f294a] dark:text-blue-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(data.hasEmergencyLamps)}
+                  onChange={(e) => patch({ hasEmergencyLamps: e.target.checked })}
+                  className="rounded border-slate-300 text-[#004650]"
+                />
+                La sucursal cuenta con lámparas de emergencia
+              </label>
+              {data.hasEmergencyLamps && (
+                <div className="space-y-2.5 pt-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-slate-600 dark:text-gray-300">
+                      {(data.emergencyLamps || []).length} lámpara(s) registrada(s)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const list = data.emergencyLamps || [];
+                        patch({
+                          emergencyLamps: [
+                            ...list,
+                            {
+                              id: `le-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                              code: `LE-${String(list.length + 1).padStart(2, '0')}`,
+                              area: '',
+                              lampType: 'Lámpara autónoma de emergencia',
+                              physicalState: 'Bueno',
+                              functioning: 'Operativa'
+                            }
+                          ]
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0f294a] hover:bg-[#1a3d6b] text-white text-[11px] font-bold"
+                    >
+                      <Plus className="w-3 h-3" /> Agregar lámpara
+                    </button>
+                  </div>
+                  {(data.emergencyLamps || []).map((lamp, idx) => (
+                    <div key={lamp.id} className="p-2.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 space-y-2 text-[11px]">
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                        <span className="sm:col-span-1 font-extrabold text-[#004650] dark:text-teal-300">
+                          {lamp.code || `LE-${String(idx + 1).padStart(2, '0')}`}
+                        </span>
+                        <input
+                          type="text"
+                          value={lamp.area}
+                          onChange={(e) =>
+                            patch({
+                              emergencyLamps: (data.emergencyLamps || []).map((l) =>
+                                l.id === lamp.id ? { ...l, area: e.target.value } : l
+                              )
+                            })
+                          }
+                          placeholder="Ubicación (ej. Tableros eléctricos)"
+                          className="sm:col-span-3 px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
+                        />
+                        <select
+                          value={lamp.lampType}
+                          onChange={(e) =>
+                            patch({
+                              emergencyLamps: (data.emergencyLamps || []).map((l) =>
+                                l.id === lamp.id ? { ...l, lampType: e.target.value } : l
+                              )
+                            })
+                          }
+                          className="sm:col-span-3 px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
+                        >
+                          <option value="Lámpara autónoma de emergencia">Lámpara autónoma de emergencia</option>
+                          <option value="Lámpara fija recargable">Lámpara fija recargable</option>
+                          <option value="Luminaria de emergencia">Luminaria de emergencia</option>
+                          <option value="Otro">Otro</option>
+                        </select>
+                        <select
+                          value={lamp.physicalState}
+                          onChange={(e) =>
+                            patch({
+                              emergencyLamps: (data.emergencyLamps || []).map((l) =>
+                                l.id === lamp.id ? { ...l, physicalState: e.target.value } : l
+                              )
+                            })
+                          }
+                          className="sm:col-span-2 px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
+                        >
+                          <option value="Bueno">Bueno</option>
+                          <option value="Regular">Regular</option>
+                          <option value="Malo">Malo</option>
+                        </select>
+                        <select
+                          value={lamp.functioning}
+                          onChange={(e) =>
+                            patch({
+                              emergencyLamps: (data.emergencyLamps || []).map((l) =>
+                                l.id === lamp.id ? { ...l, functioning: e.target.value } : l
+                              )
+                            })
+                          }
+                          className="sm:col-span-2 px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
+                        >
+                          <option value="Operativa">Operativa</option>
+                          <option value="Fuera de servicio">Fuera de servicio</option>
+                          <option value="Pendiente de comprobación">Pendiente</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            patch({
+                              emergencyLamps: (data.emergencyLamps || [])
+                                .filter((l) => l.id !== lamp.id)
+                                .map((l, i) => ({ ...l, code: `LE-${String(i + 1).padStart(2, '0')}` }))
+                            })
+                          }
+                          className="sm:col-span-1 text-red-600 p-1 justify-self-center"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-100 dark:bg-gray-800 hover:bg-slate-200 cursor-pointer font-semibold">
+                          <Upload className="w-3 h-3" />
+                          {lamp.photoDataUrl ? 'Cambiar foto' : 'Subir foto'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              const url = await onCompressFile(file);
+                              patch({
+                                emergencyLamps: (data.emergencyLamps || []).map((l) =>
+                                  l.id === lamp.id ? { ...l, photoDataUrl: url } : l
+                                )
+                              });
+                            }}
+                          />
+                        </label>
+                        {lamp.photoDataUrl && (
+                          <img
+                            src={lamp.photoDataUrl}
+                            alt={lamp.code}
+                            className="h-9 w-9 object-cover rounded border border-slate-200"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200 dark:border-gray-700 space-y-3">

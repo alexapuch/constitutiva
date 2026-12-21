@@ -25,6 +25,15 @@ import { renderPlanLayerToDataUrl } from './bankPlanRenderer';
 import { buildInteractiveBankIndex } from './bankIndexBuilder';
 import { renderBombThreatCardPages } from './bankBombThreatPages';
 import {
+  getMeetingPointCharacteristicsText,
+  resolveMeetingPointHasSignage
+} from './bankCatalogs';
+import {
+  renderEmergencyLampsSection,
+  renderInclusiveEvacuationPages,
+  renderJobRiskEvaluationPages
+} from './bankNewSections';
+import {
   DynamicRenderCtx,
   renderAccesibilidadP15,
   renderAnalisisIncendioP54,
@@ -179,12 +188,14 @@ export async function generateBankPIPCPDF(
   //  1) la página exacta de "Amenaza de bomba u objeto sospechoso" dentro de Auxilio (págs. 98–115)
   //  2) la nota "Valoración inicial de referencia..." en páginas estáticas de riesgos circundantes (solo se oculta al descargar, no en vista previa)
   let bombThreatAfterPage = 109;
+  let evacuationAfterPage = 101;
   const disclaimerMaskTargets = new Map<number, { minY: number; maxY: number }>();
   try {
     const pdfjsLib = await import('pdfjs-dist');
     const scanDoc = await pdfjsLib.getDocument({ data: new Uint8Array(srcBytes.slice(0)) }).promise;
     const scanEnd = Math.min(scanDoc.numPages, 115);
     let foundPage = -1;
+    let foundEvacPage = -1;
     for (let pn = 98; pn <= scanEnd; pn++) {
       const sp = await scanDoc.getPage(pn);
       const tc = await sp.getTextContent();
@@ -192,8 +203,35 @@ export async function generateBankPIPCPDF(
       if (txt.includes('AMENAZA DE BOMBA') || txt.includes('OBJETO SOSPECHOSO')) {
         foundPage = pn;
       }
+      if (
+        foundEvacPage < 0 &&
+        (txt.includes('PROCEDIMIENTO DE EVACUACIÓN') || txt.includes('PROCEDIMIENTO DE EVACUACION')) &&
+        !txt.includes('ATENCIÓN MÉDICA') &&
+        !txt.includes('ATENCION MEDICA')
+      ) {
+        foundEvacPage = pn;
+      }
     }
     if (foundPage > 0) bombThreatAfterPage = foundPage;
+    if (foundEvacPage > 0) evacuationAfterPage = foundEvacPage;
+
+    // Detectar y limpiar la referencia residual "Word original" en páginas estáticas de Contingencias (pNum 120–124)
+    const cEnd = Math.min(scanDoc.numPages, 124);
+    for (let pn = 120; pn <= cEnd; pn++) {
+      const sp = await scanDoc.getPage(pn);
+      const tc = await sp.getTextContent();
+      const items: any[] = tc.items || [];
+      for (const it of items) {
+        const s = String(it?.str || '').toUpperCase();
+        if (s.includes('WORD ORIGINAL') || s.includes('MATRICES DEL WORD')) {
+          const iy = it?.transform?.[5];
+          if (typeof iy === 'number' && iy > 48) {
+            disclaimerMaskTargets.set(pn, { minY: iy - 5, maxY: iy + 13 });
+          }
+          break;
+        }
+      }
+    }
 
     if (!options.preview) {
       const rEnd = Math.min(scanDoc.numPages, 62);
@@ -705,6 +743,11 @@ export async function generateBankPIPCPDF(
         (await renderPlanLayerToDataUrl(data, 'punto_reunion', 0)) ||
         data.exportedLayerImages.punto_reunion ||
         data.planLevels[0]?.imageDataUrl;
+      const mpHasSignage = resolveMeetingPointHasSignage(data);
+      const mpDimsClean =
+        data.meetingPointDimensions && !/sin\s*se[ñn]alizaci[oó]n/i.test(data.meetingPointDimensions)
+          ? data.meetingPointDimensions
+          : 'Por definir en sitio';
       pushDynamicPages(
         78,
         await renderCroquisLayerPage(
@@ -714,16 +757,16 @@ export async function generateBankPIPCPDF(
           'Ubicación del punto de reunión externo para concentración segura del personal y visitantes.',
           prUrl || undefined,
           {
-            headers: ['Ubicación', 'Dimensiones', 'Características'],
+            headers: ['Ubicación', 'Dimensiones', 'Señalización', 'Características'],
             rows: [
               [
                 data.meetingPointLocation || 'Exterior de la sucursal (zona segura)',
-                data.meetingPointDimensions || 'Por definir',
-                data.meetingPointCharacteristics ||
-                  'Zona segura exterior, previamente definida y señalizada, donde el personal, clientes y visitantes se concentran y resguardan tras una evacuación para realizar el conteo y verificar la integridad de todos los ocupantes, alejada de cables eléctricos, estructuras inestables, caída de objetos y tránsito vehicular.'
+                mpDimsClean,
+                mpHasSignage ? 'Sí cuenta' : 'Sin señalización física',
+                getMeetingPointCharacteristicsText(data)
               ]
             ],
-            colWidths: [170, 114, 240]
+            colWidths: [118, 86, 86, 234]
           },
           data.meetingPointPhotos && data.meetingPointPhotos.length > 0
             ? {
@@ -774,14 +817,30 @@ export async function generateBankPIPCPDF(
           { layerId: 'detectores_humo', symbologyTypes: ['detector_humo'] }
         )
       );
+      if (data.hasEmergencyLamps) {
+        const lampPages = await renderEmergencyLampsSection(ctx);
+        if (lampPages.length > 0) {
+          pushDynamicPages(7901, lampPages);
+        }
+      }
       continue;
     }
     if (pNum === 83) {
       pushDynamicPages(83, await renderEquipoIdentificacionP83(ctx));
       continue;
     }
-    if (pNum === 126) {
-      pushDynamicPages(126, renderContinuidadP126(ctx));
+    if (pNum === 123) {
+      pushDynamicPages(123, renderJobRiskEvaluationPages(ctx));
+      continue;
+    }
+    if (pNum === 125) {
+      const contPages = renderContinuidadP126(ctx);
+      pushDynamicPages(125, contPages);
+      v15ToFinalPage.set(126, v15ToFinalPage.get(125)!);
+      v15ToFinalPage.set(127, v15ToFinalPage.get(125)!);
+      continue;
+    }
+    if (pNum === 126 || pNum === 127) {
       continue;
     }
 
@@ -899,6 +958,12 @@ export async function generateBankPIPCPDF(
         height: Math.max(16, discMask.maxY - discMask.minY),
         color: rgb(1, 1, 1)
       });
+    }
+
+    // Insertar las 5 páginas de Evacuación Inclusiva inmediatamente después del procedimiento general de evacuación
+    if (pNum === evacuationAfterPage) {
+      const inclPages = renderInclusiveEvacuationPages(ctx);
+      pushDynamicPages(1005, inclPages);
     }
 
     // Insertar las 2 tarjetas amarillas imprimibles (anverso y reverso) inmediatamente después

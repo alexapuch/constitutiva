@@ -442,6 +442,9 @@ export interface BankPIPCData {
   capacidadHabitual: string;
   poblacionFija: string;
   poblacionFlotante: string;
+  manualCapacidadMaxima?: boolean;
+  manualCapacidadHabitual?: boolean;
+  manualPoblacionFlotante?: boolean;
   superficieTotal: string;
   superficieConstruida: string;
   numNiveles: string;
@@ -469,6 +472,16 @@ export interface BankPIPCData {
   alternateBranchName: string;
   alternateBranchDistance: string;
   alternateBranchAuthorized: boolean;
+  alternateBranchAddress?: string;
+  alternateBranchPhone?: string;
+  alternateBranchTravelTime?: string;
+  alternateBranchIsManual?: boolean;
+  colindancias?: {
+    norte: { predio: string; giro: string; descripcion: string; riesgo: string };
+    sur: { predio: string; giro: string; descripcion: string; riesgo: string };
+    este: { predio: string; giro: string; descripcion: string; riesgo: string };
+    oeste: { predio: string; giro: string; descripcion: string; riesgo: string };
+  };
 
   // P15 Accesibilidad y P14 Fachada y P10 Evidencia general
   accessibilityArrows: SatelliteArrow[];
@@ -514,7 +527,20 @@ export interface BankPIPCData {
   meetingPointLocation: string;
   meetingPointCharacteristics: string;
   meetingPointDimensions: string;
+  meetingPointHasSignage?: boolean;
   meetingPointPhotos?: PastedEvidenceImage[];
+  hasEmergencyLamps?: boolean;
+  emergencyLamps?: Array<{
+    id: string;
+    code: string;
+    area: string;
+    lampType: string;
+    physicalState: string;
+    functioning: string;
+    autonomy?: string;
+    reviewDate?: string;
+    photoDataUrl?: string;
+  }>;
   smokeDetectors: BankSmokeDetectorItem[];
   smokeDetectorPhotos?: PastedEvidenceImage[];
   extinguisherPhotos?: PastedEvidenceImage[];
@@ -1845,6 +1871,9 @@ export function computeBankCapacities(params: {
   capacidadHabitual: string;
   poblacionFija: string;
   poblacionFlotante: string;
+  manualCapacidadMaxima?: boolean;
+  manualCapacidadHabitual?: boolean;
+  manualPoblacionFlotante?: boolean;
 } {
   const m2 = Math.max(0, parseFloat(String(params.superficieConstruida || '0').replace(/,/g, '')) || 0);
   const factorM2 = params.m2PerPerson && params.m2PerPerson > 0 ? params.m2PerPerson : 9.3;
