@@ -251,10 +251,20 @@ export function drawCorporateTable(
   headers: string[],
   rows: string[][],
   colWidths: number[],
-  options: { fontSize?: number; boldCol0?: boolean } = {}
+  options: {
+    fontSize?: number;
+    boldCol0?: boolean;
+    minRowH?: number;
+    rowPad?: number;
+    headerH?: number;
+    lineHFactor?: number;
+  } = {}
 ): void {
   const fontSize = options.fontSize ?? 8.8;
-  const lineH = fontSize * 1.25;
+  const lineH = fontSize * (options.lineHFactor ?? 1.25);
+  const rowPad = options.rowPad ?? 9;
+  const minRowH = options.minRowH ?? 19;
+  const baseHeaderH = options.headerH ?? 22;
   const totalW = colWidths.reduce((a, b) => a + b, 0);
 
   const drawHeaderRow = () => {
@@ -263,7 +273,7 @@ export function drawCorporateTable(
       wrapTextLines(cleanPdfText(hdr), fonts.bold, fontSize, Math.max(20, colWidths[i] - 12))
     );
     const maxHLines = Math.max(1, ...wrappedH.map((l) => l.length));
-    const h = Math.max(22, maxHLines * hLineH + 8);
+    const h = Math.max(baseHeaderH, maxHLines * hLineH + 6);
     ref.page.drawRectangle({
       x: 44,
       y: ref.y - h,
@@ -312,7 +322,7 @@ export function drawCorporateTable(
       return wrapTextLines(cell, f, fontSize, Math.max(20, colWidths[cIdx] - 12));
     });
     const maxLines = Math.max(1, ...wrappedCells.map((l) => l.length));
-    const rowH = Math.max(19, maxLines * lineH + 9);
+    const rowH = Math.max(minRowH, maxLines * lineH + rowPad);
 
     if (ref.y - rowH < 58) {
       const nextP = createBanamexPage(

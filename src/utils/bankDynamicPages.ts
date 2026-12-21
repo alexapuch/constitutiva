@@ -2832,15 +2832,30 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
 
   for (let i = 0; i < items.length; i++) {
     const b = items[i];
+    const mats = (b.materials || []).filter(
+      (m) => m.status !== 'no_aplica' && String(m.quantity).trim() !== '0'
+    );
     const photoUrl = b.photoDataUrl || b.recoveredPhotoDataUrl;
     const croquisUrl = await renderBotiquinHighlightedCroquis(data, i, b.sourceItemId);
-    if (photoUrl || croquisUrl) {
-      if (ref.y - 185 < 65) {
-        const next = makeRef(outDoc, fonts, 'PREVENCIÓN | Botiquines', sucursalClean, ejercicioClean, v15HeaderEmbed);
-        ref.pages.push(next.page);
-        ref.page = next.page;
-        ref.y = next.y;
-      }
+    const hasVisual = Boolean(photoUrl || croquisUrl);
+    const hasObs = Boolean(b.generalObservations && b.generalObservations.trim());
+
+    // Garantizar que cada botiquín (foto/croquis + tabla completa de insumos + obs) quede en 1 sola página
+    const visualH = hasVisual ? (mats.length >= 16 ? 150 : 168) : 0;
+    const estHeadingH = 26;
+    const estTableH = mats.length > 0 ? 20 + mats.length * 16.5 : 0;
+    const estObsH = hasObs ? 28 : 0;
+    const neededH = visualH + estHeadingH + estTableH + estObsH;
+
+    if (ref.y - neededH < 60 && ref.y < 690) {
+      const next = makeRef(outDoc, fonts, 'PREVENCIÓN | Botiquines', sucursalClean, ejercicioClean, v15HeaderEmbed);
+      ref.pages.push(next.page);
+      ref.page = next.page;
+      ref.y = next.y;
+    }
+
+    if (hasVisual) {
+      const boxH = mats.length >= 16 ? 132 : 148;
       const numLabel = String(i + 1).padStart(2, '0');
       const catLabel = b.category === 'portatil' ? 'Portátil' : 'Fijo';
       const locLabel = b.ubicacion ? ` (${b.ubicacion})` : '';
@@ -2874,10 +2889,10 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
           font: fonts.bold,
           color: BANAMEX_RED
         });
-        ref.y -= 16;
-        drawFittedImageInBox(ref.page, photoIm, 44, ref.y - 155, 194, 155);
-        drawFittedImageInBox(ref.page, croqIm, 248, ref.y - 155, 320, 155);
-        ref.y -= 167;
+        ref.y -= 15;
+        drawFittedImageInBox(ref.page, photoIm, 44, ref.y - boxH, 194, boxH);
+        drawFittedImageInBox(ref.page, croqIm, 248, ref.y - boxH, 320, boxH);
+        ref.y -= boxH + 10;
       } else if (photoIm) {
         ref.page.drawText(cleanPdfText(`Fotografía — Botiquín ${catLabel} #${numLabel}${locLabel}`), {
           x: 44,
@@ -2886,9 +2901,9 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
           font: fonts.bold,
           color: BANAMEX_TEAL
         });
-        ref.y -= 16;
-        drawFittedImageInBox(ref.page, photoIm, 44, ref.y - 140, 220, 140);
-        ref.y -= 152;
+        ref.y -= 15;
+        drawFittedImageInBox(ref.page, photoIm, 44, ref.y - boxH, 220, boxH);
+        ref.y -= boxH + 10;
       } else if (croqIm) {
         ref.page.drawText(cleanPdfText(`Ubicación en croquis — Botiquín ${catLabel} #${numLabel}${locLabel} (círculo rojo)`), {
           x: 44,
@@ -2897,15 +2912,12 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
           font: fonts.bold,
           color: BANAMEX_RED
         });
-        ref.y -= 16;
-        drawFittedImageInBox(ref.page, croqIm, 44, ref.y - 185, 524, 185);
-        ref.y -= 197;
+        ref.y -= 15;
+        drawFittedImageInBox(ref.page, croqIm, 44, ref.y - boxH, 524, boxH);
+        ref.y -= boxH + 10;
       }
     }
 
-    const mats = (b.materials || []).filter(
-      (m) => m.status !== 'no_aplica' && String(m.quantity).trim() !== '0'
-    );
     if (mats.length === 0) continue;
     ref.y = drawSectionHeading(
       ref.page,
@@ -2913,6 +2925,16 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
       `BOTIQUÍN ${b.category === 'portatil' ? 'PORTÁTIL' : 'FIJO'} #${String(i + 1).padStart(2, '0')} — ${b.ubicacion || 'Sin ubicación'}`,
       ref.y
     );
+
+    // Calcular altura compacta dinámica para evitar filas huérfanas en otra hoja
+    const availH = Math.max(120, ref.y - 62 - estObsH);
+    const fitHeaderH = 19;
+    const perRow = (availH - fitHeaderH) / Math.max(1, mats.length);
+    const useCompact = perRow < 19.5;
+    const matFontSize = perRow < 14.5 ? 7.0 : perRow < 16.5 ? 7.4 : useCompact ? 7.8 : 8.2;
+    const matMinRowH = useCompact ? Math.max(12.5, Math.min(18, perRow - 0.5)) : 19;
+    const matRowPad = useCompact ? 4.5 : 8;
+
     drawCorporateTable(
       outDoc,
       ref,
@@ -2925,13 +2947,25 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
         m.status
       ]),
       [304, 50, 80, 90],
-      { boldCol0: true, fontSize: 8.2 }
+      {
+        boldCol0: true,
+        fontSize: matFontSize,
+        minRowH: matMinRowH,
+        rowPad: matRowPad,
+        headerH: fitHeaderH,
+        lineHFactor: useCompact ? 1.15 : 1.25
+      }
     );
-    if (b.generalObservations && b.generalObservations.trim()) {
-      ref.y -= 4;
-      drawParagraphs(outDoc, ref, fonts, [
-        `Observaciones generales del botiquín: ${b.generalObservations.trim()}`
-      ]);
+    if (hasObs) {
+      ref.y -= 3;
+      drawParagraphs(
+        outDoc,
+        ref,
+        fonts,
+        [`Observaciones generales del botiquín: ${b.generalObservations!.trim()}`],
+        8.2,
+        11
+      );
     }
   }
   return ref.pages;
