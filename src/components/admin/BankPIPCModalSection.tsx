@@ -2969,7 +2969,11 @@ export default function BankPIPCModalSection({
                       <input
                         type="number"
                         min={0}
-                        value={data.fireFlammableLiqLiters}
+                        value={
+                          data.fireFlammableLiqLiters && data.fireFlammableLiqLiters !== '0'
+                            ? data.fireFlammableLiqLiters
+                            : String(fireEval.flamm)
+                        }
                         onChange={(e) => updateFireField({ fireFlammableLiqLiters: e.target.value })}
                         className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 font-semibold"
                       />
@@ -2979,7 +2983,11 @@ export default function BankPIPCModalSection({
                       <input
                         type="number"
                         min={0}
-                        value={data.fireCombustibleLiqLiters}
+                        value={
+                          data.fireCombustibleLiqLiters && data.fireCombustibleLiqLiters !== '0'
+                            ? data.fireCombustibleLiqLiters
+                            : String(fireEval.comb)
+                        }
                         onChange={(e) => updateFireField({ fireCombustibleLiqLiters: e.target.value })}
                         className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 font-semibold"
                       />
@@ -3035,9 +3043,15 @@ export default function BankPIPCModalSection({
                       <button
                         type="button"
                         onClick={() => {
-                          const globalKg = computeBankSolidsGlobalEstimate(data.superficieConstruida || '0');
+                          const recalc = computeBankFireRiskFromM2(
+                            data.superficieConstruida || '0',
+                            regWorkers,
+                            'global_20kg_m2'
+                          );
                           updateFireField({
-                            fireSolidsKg: String(globalKg),
+                            fireFlammableLiqLiters: recalc.fireFlammableLiqLiters,
+                            fireCombustibleLiqLiters: recalc.fireCombustibleLiqLiters,
+                            fireSolidsKg: recalc.fireSolidsKg,
                             fireSolidsIsEstimate: true,
                             fireSolidsMethod: 'global_20kg_m2'
                           });
@@ -3055,6 +3069,8 @@ export default function BankPIPCModalSection({
                             'desglose_personal'
                           );
                           updateFireField({
+                            fireFlammableLiqLiters: recalc.fireFlammableLiqLiters,
+                            fireCombustibleLiqLiters: recalc.fireCombustibleLiqLiters,
                             fireSolidsKg: recalc.fireSolidsKg,
                             fireSolidsBreakdown: recalc.fireSolidsBreakdown,
                             fireSolidsIsEstimate: true,
@@ -3072,7 +3088,7 @@ export default function BankPIPCModalSection({
                   {showSolidsBreakdown && (
                     <div className="p-3 rounded-lg bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 space-y-2">
                       <div className="text-[11px] text-slate-500 dark:text-gray-400">
-                        Referencia preliminar global: {BANK_SOLIDS_PRELIMINARY_KG_PER_M2} kg/m² (Baldwin et al., 1970; Culver, 1976; Ding et al., 2024). Si sustituyes por el desglose, se consideran 60 kg/trabajador (NOM-002 oficinas) más los demás materiales sin sumar ambas metodologías.
+                        Estimación global de referencia: {BANK_SOLIDS_PRELIMINARY_KG_PER_M2} kg/m² (mobiliario, archivo, papelería y equipos). Si sustituyes por el desglose, se consideran 60 kg/trabajador más los demás materiales sin sumar ambas metodologías.
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                         <div>
