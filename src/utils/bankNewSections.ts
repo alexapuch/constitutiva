@@ -1061,13 +1061,13 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
     pIntro,
     'El presente apartado evalúa de manera individual los riesgos asociados a cada perfil laboral registrado en la sucursal, diferenciando las funciones ordinarias del puesto respecto de las responsabilidades complementarias asignadas en las brigadas de emergencia.',
     44,
-    introState.y,
+    introState.y - 2,
     524,
     fonts.regular,
-    9,
-    12.5
+    10.5,
+    15
   );
-  introState.y -= 8;
+  introState.y -= 10;
   introState.y = drawJustified(
     pIntro,
     'Las valoraciones presentadas tienen carácter orientativo para fines de prevención y planeación interna de autoprotección, y no sustituyen mediciones instrumentales específicas realizadas en sitio.',
@@ -1075,21 +1075,21 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
     introState.y,
     524,
     fonts.regular,
-    8.7,
-    12,
+    10.2,
+    14.5,
     BANAMEX_MUTED
   );
-  introState.y -= 10;
+  introState.y -= 20;
 
   // Simbología de valoración
   pIntro.drawText('METODOLOGÍA DE VALORACIÓN ORIENTATIVA (PROBABILIDAD × SEVERIDAD)', {
     x: 44,
     y: introState.y,
-    size: 8.8,
+    size: 10,
     font: fonts.bold,
     color: BANAMEX_TEAL
   });
-  introState.y -= 10;
+  introState.y -= 12;
   drawStyledTable(
     outDoc,
     pages,
@@ -1106,18 +1106,19 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
       ['Alto', 'Probabilidad media/alta con severidad grave', 'Control prioritario, capacitación y protocolos estrictos.']
     ],
     [100, 194, 230],
-    { fontSize: 8, levelCol: 0, centerCols: [0] }
+    { fontSize: 9.4, lineH: 13, padY: 7, headerH: 25, levelCol: 0, centerCols: [0] }
   );
 
+  introState.y -= 14;
   // Perfiles incluidos
   pIntro.drawText('PERFILES LABORALES IDENTIFICADOS EN LA SUCURSAL', {
     x: 44,
-    y: introState.y - 4,
-    size: 8.8,
+    y: introState.y,
+    size: 10,
     font: fonts.bold,
     color: BANAMEX_TEAL
   });
-  introState.y -= 14;
+  introState.y -= 12;
   drawStyledTable(
     outDoc,
     pages,
@@ -1133,8 +1134,8 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
       rp.profile.title,
       rp.employees.join(', ')
     ]),
-    [34, 210, 280],
-    { fontSize: 7.9, boldCols: [0, 1], centerCols: [0] }
+    [36, 208, 280],
+    { fontSize: 9.2, lineH: 12.8, padY: 6.5, headerH: 24, boldCols: [0, 1], centerCols: [0] }
   );
 
   // Una ficha técnica limpia por perfil laboral
@@ -1145,30 +1146,48 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
 
     st.y = drawSectionHeading(pg, fonts, rp.profile.title, st.y, `Área: ${rp.profile.area}`);
 
-    // Encabezado ficha
+    // Encabezado ficha con salto de línea dinámico (nunca trunca nombres largos)
+    const empFontSize = 8.9;
+    const empLineH = 12.2;
+    const empLines = wrapTextLines(cleanPdfText(rp.employees.join(', ')), fonts.regular, empFontSize, 384);
+    const acts = rp.profile.activities.join(' · ');
+    const actFontSize = 8.6;
+    const actLineH = 11.8;
+    const actLines = wrapTextLines(cleanPdfText(acts), fonts.regular, actFontSize, 384);
+
+    const cardTop = st.y - 2;
+    const empBlockH = Math.max(1, empLines.length) * empLineH;
+    const actBlockH = Math.max(1, actLines.length) * actLineH;
+    const cardH = 11 + empBlockH + 8 + actBlockH + 10;
+
     pg.drawRectangle({
       x: 44,
-      y: st.y - 48,
+      y: cardTop - cardH,
       width: 524,
-      height: 48,
+      height: cardH,
       color: BANAMEX_CARD_BG,
       borderColor: BANAMEX_BORDER,
-      borderWidth: 0.6
+      borderWidth: 0.7
     });
-    pg.drawText('Personal correspondiente:', { x: 52, y: st.y - 14, size: 7.8, font: fonts.bold, color: BANAMEX_TEAL });
-    pg.drawText(cleanPdfText(rp.employees.join(', ')).slice(0, 92), { x: 162, y: st.y - 14, size: 7.8, font: fonts.regular, color: BANAMEX_DARK_TEXT });
-    pg.drawText('Actividades principales:', { x: 52, y: st.y - 28, size: 7.8, font: fonts.bold, color: BANAMEX_TEAL });
-    const acts = rp.profile.activities.join(' · ');
-    const actLines = wrapTextLines(cleanPdfText(acts), fonts.regular, 7.6, 400);
-    pg.drawText(actLines[0] || '', { x: 162, y: st.y - 28, size: 7.6, font: fonts.regular, color: BANAMEX_DARK_TEXT });
-    if (actLines[1]) {
-      pg.drawText(actLines[1], { x: 162, y: st.y - 39, size: 7.6, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+    pg.drawRectangle({ x: 44, y: cardTop - cardH, width: 3.5, height: cardH, color: BANAMEX_TEAL });
+
+    let hy = cardTop - 16;
+    pg.drawText('Personal correspondiente:', { x: 54, y: hy, size: empFontSize, font: fonts.bold, color: BANAMEX_TEAL });
+    for (const ln of empLines) {
+      pg.drawText(ln, { x: 176, y: hy, size: empFontSize, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+      hy -= empLineH;
     }
-    st.y -= 60;
+    hy -= 6;
+    pg.drawText('Actividades principales:', { x: 54, y: hy, size: actFontSize, font: fonts.bold, color: BANAMEX_TEAL });
+    for (const ln of actLines) {
+      pg.drawText(ln, { x: 176, y: hy, size: actFontSize, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+      hy -= actLineH;
+    }
+    st.y = cardTop - cardH - 18;
 
     // Bloque A
-    st.page.drawText('BLOQUE A · IDENTIFICACIÓN Y VALORACIÓN DE RIESGOS', { x: 44, y: st.y, size: 8.6, font: fonts.bold, color: BANAMEX_TEAL });
-    st.y -= 8;
+    st.page.drawText('BLOQUE A · IDENTIFICACIÓN Y VALORACIÓN DE RIESGOS', { x: 44, y: st.y, size: 9.8, font: fonts.bold, color: BANAMEX_TEAL });
+    st.y -= 10;
     drawStyledTable(
       outDoc,
       pages,
@@ -1181,12 +1200,13 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
       ['Actividad', 'Peligro', 'Riesgo asociado', 'Consecuencia', 'Prob.', 'Sev.', 'Nivel'],
       rp.profile.blockA.map((r) => [r.actividad, r.peligro, r.riesgo, r.consecuencia, r.probabilidad, r.severidad, r.nivel]),
       [96, 86, 86, 94, 52, 58, 52],
-      { fontSize: 7.1, lineH: 9.2, padY: 3.5, centerCols: [4, 5, 6], levelCol: 6 }
+      { fontSize: 8.2, lineH: 11, padY: 5.5, headerH: 23, centerCols: [4, 5, 6], levelCol: 6 }
     );
 
+    st.y -= 10;
     // Bloque B
-    st.page.drawText('BLOQUE B · MEDIDAS PREVENTIVAS Y AUTOPROTECCIÓN', { x: 44, y: st.y, size: 8.6, font: fonts.bold, color: BANAMEX_TEAL });
-    st.y -= 8;
+    st.page.drawText('BLOQUE B · MEDIDAS PREVENTIVAS Y AUTOPROTECCIÓN', { x: 44, y: st.y, size: 9.8, font: fonts.bold, color: BANAMEX_TEAL });
+    st.y -= 10;
     drawStyledTable(
       outDoc,
       pages,
@@ -1199,9 +1219,10 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
       ['Riesgo identificado', 'Medidas preventivas', 'Acciones de autoprotección', 'Responsable'],
       rp.profile.blockB.map((r) => [r.riesgo, r.medidas, r.autoproteccion, r.responsable]),
       [104, 168, 168, 84],
-      { fontSize: 7.2, lineH: 9.4, padY: 3.5, boldCols: [0] }
+      { fontSize: 8.4, lineH: 11.4, padY: 5.8, headerH: 23, boldCols: [0] }
     );
 
+    st.y -= 8;
     // Bloque C
     if (st.y < 120) {
       const np = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
@@ -1209,9 +1230,9 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
       st.page = np;
       st.y = 706;
     }
-    st.page.drawText('BLOQUE C · RECOMENDACIONES GENERALES', { x: 44, y: st.y, size: 8.6, font: fonts.bold, color: BANAMEX_TEAL });
-    st.y -= 13;
-    drawBulletList(st.page, fonts, rp.profile.recommendations, 44, st.y, 524, 8.2, 11.4);
+    st.page.drawText('BLOQUE C · RECOMENDACIONES GENERALES', { x: 44, y: st.y, size: 9.8, font: fonts.bold, color: BANAMEX_TEAL });
+    st.y -= 15;
+    drawBulletList(st.page, fonts, rp.profile.recommendations, 44, st.y, 524, 9.6, 13.8);
   }
 
   return pages;
