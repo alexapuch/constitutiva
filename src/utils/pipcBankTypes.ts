@@ -2367,75 +2367,32 @@ export async function detectImmediateColindancias(
   };
 
   try {
-    // 1. Priorizar los riesgos circundantes seleccionados que caigan en cada rumbo cardinal
-    const priorityBuckets: Record<
-      keyof BankColindancias,
-      Array<{ name: string; types: string[]; distM: number; addr: string; riskLevel?: string; riskDescription?: string }>
-    > = {
-      norte: [],
-      sur: [],
-      este: [],
-      oeste: []
-    };
-
-    for (const r of prioritizedRisks || []) {
-      const rLat = r?.lat;
-      const rLng = r?.lng;
-      const name = String(r?.name || '').trim();
-      if (!name || typeof rLat !== 'number' || typeof rLng !== 'number') continue;
-      const distM = Math.round(haversineMeters(lat, lng, rLat, rLng));
-      if (distM < 8) continue;
-      const lower = name.toLowerCase();
-      if (originLower && originLower.length > 3 && lower.includes(originLower) && distM < 30) continue;
-      if (/banamex|citibanamex/i.test(name) && distM < 25) continue;
-      const b = compassBearingDeg(lat, lng, rLat, rLng);
-      const dir: keyof BankColindancias =
-        b >= 315 || b < 45 ? 'norte' : b < 135 ? 'este' : b < 225 ? 'sur' : 'oeste';
-      priorityBuckets[dir].push({
-        name,
-        types: Array.isArray(r?.types) ? r.types : [],
-        distM,
-        addr: '',
-        riskLevel: r?.riskLevel,
-        riskDescription: r?.riskDescription
-      });
-    }
-    (['norte', 'sur', 'este', 'oeste'] as const).forEach((d) =>
-      priorityBuckets[d].sort((a, b) => a.distM - b.distM)
-    );
-
-    const missingDirs = (['norte', 'sur', 'este', 'oeste'] as const).filter(
-      (d) => priorityBuckets[d].length === 0
-    );
-
-    // Solo consultar Places Nearby / Geocoding si falta algún rumbo por cubrir con los riesgos circundantes
-    const [nearbyRes, geoRes] =
-      missingDirs.length > 0
-        ? await Promise.all([
-            fetch('https://places.googleapis.com/v1/places:searchNearby', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'X-Goog-Api-Key': mapsApiKey,
-                'X-Goog-FieldMask': 'places.displayName,places.location,places.types,places.formattedAddress'
-              },
-              body: JSON.stringify({
-                languageCode: 'es',
-                rankPreference: 'DISTANCE',
-                maxResultCount: 20,
-                locationRestriction: {
-                  circle: {
-                    center: { latitude: lat, longitude: lng },
-                    radius: 95
-                  }
-                }
-              })
-            }).catch(() => null),
-            fetch(
-              `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&language=es&result_type=route&key=${encodeURIComponent(mapsApiKey)}`
-            ).catch(() => null)
-          ])
-        : [null, null];
+    // 1. Consultar SIEMPRE Google Places Nearby con radio corto (65 m, ordenado por DISTANCIA)
+    //    y Geocoding (nombre de vialidad) para encontrar los vecinos REALMENTE colindantes.
+    const [nearbyRes, geoRes] = await Promise.all([
+      fetch('https://places.googleapis.com/v1/places:searchNearby', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': mapsApiKey,
+          'X-Goog-FieldMask': 'places.displayName,places.location,places.types,places.formattedAddress,places.businessStatus'
+        },
+        body: JSON.stringify({
+          languageCode: 'es',
+          rankPreference: 'DISTANCE',
+          maxResultCount: 20,
+          locationRestriction: {
+            circle: {
+              center: { latitude: lat, longitude: lng },
+              radius: 65
+            }
+          }
+        })
+      }).catch(() => null),
+      fetch(
+        `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&language=es&result_type=route&key=${encodeURIComponent(mapsApiKey)}`
+      ).catch(() => null)
+    ]);
 
     let streetFallback = '';
     if (geoRes && geoRes.ok) {
@@ -2463,13 +2420,14 @@ export async function detectImmediateColindancias(
         const pLat = p?.location?.latitude;
         const pLng = p?.location?.longitude;
         if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
+        if (p?.businessStatus === 'CLOSED_PERMANENTLY') continue;
         const name = String(p?.displayName?.text || '').trim();
         if (!name) continue;
         const distM = Math.round(haversineMeters(lat, lng, pLat, pLng));
-        if (distM < 8) continue;
+        if (distM < 6) continue;
         const lower = name.toLowerCase();
         if (originLower && originLower.length > 3 && lower.includes(originLower) && distM < 30) continue;
-        if (/banamex|citibanamex/i.test(name) && distM < 25) continue;
+        if (/banamex|citibanamex/i.test(name) && distM < 30) continue;
         const types: string[] = Array.isArray(p?.types) ? p.types : [];
         const addr = String(p?.formattedAddress || '').trim();
         const b = compassBearingDeg(lat, lng, pLat, pLng);
@@ -2481,6 +2439,47 @@ export async function detectImmediateColindancias(
         buckets[d].sort((a, b) => a.distM - b.distM)
       );
     }
+
+    // 2. Solo priorizar un riesgo circundante si REALMENTE está inmediato (<= 45 m)
+    //    y no hay otro establecimiento mucho más cerca en ese rumbo cardinal.
+    const priorityBuckets: Record<
+      keyof BankColindancias,
+      Array<{ name: string; types: string[]; distM: number; addr: string; riskLevel?: string; riskDescription?: string }>
+    > = {
+      norte: [],
+      sur: [],
+      este: [],
+      oeste: []
+    };
+
+    for (const r of prioritizedRisks || []) {
+      const rLat = r?.lat;
+      const rLng = r?.lng;
+      const name = String(r?.name || '').trim();
+      if (!name || typeof rLat !== 'number' || typeof rLng !== 'number') continue;
+      const distM = Math.round(haversineMeters(lat, lng, rLat, rLng));
+      if (distM < 6 || distM > 45) continue;
+      const lower = name.toLowerCase();
+      if (originLower && originLower.length > 3 && lower.includes(originLower) && distM < 30) continue;
+      if (/banamex|citibanamex/i.test(name) && distM < 30) continue;
+      const b = compassBearingDeg(lat, lng, rLat, rLng);
+      const dir: keyof BankColindancias =
+        b >= 315 || b < 45 ? 'norte' : b < 135 ? 'este' : b < 225 ? 'sur' : 'oeste';
+      const nearestOther = buckets[dir][0];
+      if (!nearestOther || distM <= nearestOther.distM + 10) {
+        priorityBuckets[dir].push({
+          name,
+          types: Array.isArray(r?.types) ? r.types : [],
+          distM,
+          addr: '',
+          riskLevel: r?.riskLevel,
+          riskDescription: r?.riskDescription
+        });
+      }
+    }
+    (['norte', 'sur', 'este', 'oeste'] as const).forEach((d) =>
+      priorityBuckets[d].sort((a, b) => a.distM - b.distM)
+    );
 
     return {
       norte: pickBest('Norte', priorityBuckets.norte, buckets.norte, streetFallback),
