@@ -467,6 +467,8 @@ export interface BankPIPCData {
   sateliteMapDataUrl?: string;
   nearbySixPlaces: { name: string; category: string }[];
   surroundingRisks: RiskData[];
+  /** Override manual sobre la existencia de gasolineras en el entorno (V15 P49); undefined = detección automática */
+  hasGasStationRisk?: boolean;
   externalHazardMarkers?: ExternalHazardMarker[];
   surroundingDescription: string;
   colindanciasNote: string;
@@ -2496,4 +2498,26 @@ export async function detectImmediateColindancias(
   } catch {
     return null;
   }
+}
+
+const GAS_STATION_REGEX =
+  /gasoliner|estaci[oó]n\s+de\s+(servicio|combustible)|despacho\s+de\s+combustible|pemex|combustibles/i;
+
+/**
+ * Detecta si dentro de los riesgos circundantes registrados existe alguna gasolinera
+ * o estación de servicio/despacho de combustible.
+ */
+export function detectGasStationInSurroundingRisks(data: BankPIPCData): boolean {
+  const list = data.surroundingRisks || [];
+  for (const r of list) {
+    const typesStr = Array.isArray((r as any).types) ? (r as any).types.join(' ') : '';
+    const hay = `${r.name || ''} ${typesStr} ${r.riskDescription || ''} ${(r as any).category || ''}`;
+    if (GAS_STATION_REGEX.test(hay)) return true;
+  }
+  const six = data.nearbySixPlaces || [];
+  for (const p of six) {
+    const hay = `${p.name || ''} ${p.category || ''}`;
+    if (GAS_STATION_REGEX.test(hay)) return true;
+  }
+  return false;
 }

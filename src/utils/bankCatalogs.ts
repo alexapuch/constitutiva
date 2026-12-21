@@ -473,6 +473,7 @@ export const BANK_JOB_RISK_PROFILES: BankJobRiskProfile[] = [
       'Procesamiento y resguardo documental.'
     ],
     matchRegex: /ejecutivo|asesor|banquero|priority|promotor/i,
+    excludeRegex: /ejecutivo\s+de\s+caja/i,
     blockA: [
       { actividad: 'Trabajo en escritorio y PC', peligro: 'Posturas prolongadas y teclado', riesgo: 'Ergonómico y fatiga visual', consecuencia: 'Lumbalgia, tendinitis o cansancio', probabilidad: 'Media', severidad: 'Moderada', nivel: 'Medio' },
       { actividad: 'Uso de equipos electrónicos', peligro: 'Cableado bajo escritorio', riesgo: 'Riesgo eléctrico y tropiezo', consecuencia: 'Descarga o caída', probabilidad: 'Baja', severidad: 'Moderada', nivel: 'Bajo' },
@@ -491,29 +492,126 @@ export const BANK_JOB_RISK_PROFILES: BankJobRiskProfile[] = [
   },
   {
     id: 'cajero',
-    title: 'CAJERO O PERSONAL DE VENTANILLA',
-    area: 'Área de cajas o ventanillas',
+    title: 'OPERADOR CAJERO',
+    area: 'Área de cajas y ventanillas / Atención y operaciones bancarias',
     activities: [
-      'Procesamiento de transacciones bancarias.',
-      'Atención directa a usuarios en ventanilla.',
-      'Recepción y manejo de efectivo.',
-      'Uso de equipos electrónicos y contadoras.'
+      'Atención directa a clientes y usuarios en ventanilla, recepción y entrega de efectivo, procesamiento de depósitos y retiros, cobro de servicios y verificación documental.',
+      'Utilización de equipos de cómputo y dispositivos electrónicos, clasificación y conteo de efectivo, elaboración de cortes y actividades administrativas de caja.'
     ],
-    matchRegex: /\bcajer[oa]\b|ventanilla/i,
+    matchRegex:
+      /operador\s*cajero|operador\s*de\s*caja|ejecutivo\s*de\s*caja|personal\s*de\s*ventanilla|cajero\s*(bancario|de\s*sucursal|de\s*ventanilla|principal)|\bcajer[oa]\b|\bventanilla\b/i,
     blockA: [
-      { actividad: 'Operación en ventanilla', peligro: 'Movimientos repetitivos y postura', riesgo: 'Riesgo ergonómico', consecuencia: 'Lesión en muñecas, cuello o espalda', probabilidad: 'Alta', severidad: 'Moderada', nivel: 'Medio' },
-      { actividad: 'Manejo de efectivo y público', peligro: 'Exposición a violencia externa', riesgo: 'Asalto o agresión física/verbal', consecuencia: 'Lesión grave o trauma emocional', probabilidad: 'Media', severidad: 'Grave', nivel: 'Alto' },
-      { actividad: 'Lectura continua de pantalla', peligro: 'Iluminación y concentración', riesgo: 'Fatiga visual y estrés', consecuencia: 'Cefalea o agotamiento', probabilidad: 'Media', severidad: 'Leve', nivel: 'Bajo' },
-      { actividad: 'Uso de equipos de caja', peligro: 'Alimentación eléctrica', riesgo: 'Contacto eléctrico', consecuencia: 'Descarga o corto circuito', probabilidad: 'Baja', severidad: 'Moderada', nivel: 'Bajo' }
+      {
+        actividad: 'Manejo de efectivo y valores',
+        peligro: 'Actos de violencia, amenazas o intentos de asalto',
+        riesgo: 'Agresión física, intimidación y afectación psicológica',
+        consecuencia: 'Lesiones, crisis emocional o afectación grave',
+        probabilidad: 'Media',
+        severidad: 'Grave',
+        nivel: 'Alto'
+      },
+      {
+        actividad: 'Atención directa en ventanilla',
+        peligro: 'Usuarios inconformes y situaciones de tensión',
+        riesgo: 'Agresiones verbales, conflictos y estrés',
+        consecuencia: 'Alteraciones emocionales y ansiedad',
+        probabilidad: 'Media',
+        severidad: 'Moderada',
+        nivel: 'Medio'
+      },
+      {
+        actividad: 'Conteo y clasificación de efectivo',
+        peligro: 'Movimientos repetitivos de manos, dedos y muñecas',
+        riesgo: 'Sobrecarga musculoesquelética',
+        consecuencia: 'Fatiga muscular, molestias articulares y tendinitis',
+        probabilidad: 'Alta',
+        severidad: 'Moderada',
+        nivel: 'Medio'
+      },
+      {
+        actividad: 'Permanencia prolongada en el puesto',
+        peligro: 'Posturas estáticas prolongadas',
+        riesgo: 'Sobrecarga postural',
+        consecuencia: 'Lumbalgia, cervicalgia y molestias musculares',
+        probabilidad: 'Media',
+        severidad: 'Moderada',
+        nivel: 'Medio'
+      },
+      {
+        actividad: 'Uso de equipos de cómputo y pantallas',
+        peligro: 'Exposición prolongada y demanda visual continua',
+        riesgo: 'Fatiga visual y mental',
+        consecuencia: 'Cefalea, cansancio visual y menor concentración',
+        probabilidad: 'Media',
+        severidad: 'Leve',
+        nivel: 'Bajo'
+      },
+      {
+        actividad: 'Operación de equipos eléctricos',
+        peligro: 'Equipos energizados y posibles fallas',
+        riesgo: 'Contacto eléctrico, cortocircuito o conato',
+        consecuencia: 'Descarga eléctrica, quemaduras o humo',
+        probabilidad: 'Baja',
+        severidad: 'Grave',
+        nivel: 'Medio'
+      },
+      {
+        actividad: 'Manejo de papelería y combustibles',
+        peligro: 'Acumulación junto a equipos eléctricos',
+        riesgo: 'Inicio y propagación de incendio',
+        consecuencia: 'Quemaduras e inhalación de humo',
+        probabilidad: 'Baja',
+        severidad: 'Grave',
+        nivel: 'Medio'
+      },
+      {
+        actividad: 'Evacuación desde cajas y ventanillas',
+        peligro: 'Accesos controlados, obstáculos o mobiliario',
+        riesgo: 'Retraso en desalojo o caídas',
+        consecuencia: 'Golpes, lesiones y mayor exposición',
+        probabilidad: 'Baja',
+        severidad: 'Grave',
+        nivel: 'Medio'
+      },
+      {
+        actividad: 'Corte y cierre de operaciones',
+        peligro: 'Exigencia de precisión y presión de tiempo',
+        riesgo: 'Fatiga mental y estrés laboral',
+        consecuencia: 'Agotamiento y disminución de la atención',
+        probabilidad: 'Media',
+        severidad: 'Leve',
+        nivel: 'Bajo'
+      }
     ],
     blockB: [
-      { riesgo: 'Violencia externa', medidas: 'Protocolos bancarios de manejo de efectivo y dispositivos de alerta.', autoproteccion: 'No oponer resistencia ante amenazas y priorizar la integridad física.', responsable: 'Seguridad / Gerencia' },
-      { riesgo: 'Ergonomía y fatiga visual', medidas: 'Sillas con soporte lumbar, tapetes antifatiga y pausas programadas.', autoproteccion: 'Alternar movimientos y realizar ejercicios de muñecas y espalda.', responsable: 'Gerencia / RH' },
-      { riesgo: 'Riesgo eléctrico', medidas: 'Mantenimiento preventivo a equipos de cómputo y contadoras.', autoproteccion: 'Evitar líquidos cerca de equipos eléctricos y reportar fallas.', responsable: 'Mantenimiento' }
+      {
+        riesgo: 'Violencia externa y conflictos',
+        medidas: 'Cumplir protocolos institucionales de seguridad bancaria y canales de alerta.',
+        autoproteccion: 'Mantener la calma, evitar confrontaciones y priorizar la integridad física.',
+        responsable: 'Seguridad / Gerencia'
+      },
+      {
+        riesgo: 'Ergonomía y movimientos repetitivos',
+        medidas: 'Organización ergonómica del puesto, ajuste de silla y pausas de recuperación.',
+        autoproteccion: 'Alternar posturas y realizar estiramientos breves de manos, muñecas y espalda.',
+        responsable: 'Gerencia / RH'
+      },
+      {
+        riesgo: 'Riesgo eléctrico e incendio',
+        medidas: 'Uso adecuado de equipos, control de papelería y revisión de conexiones.',
+        autoproteccion: 'Mantener orden y limpieza, evitar líquidos cerca de equipos y reportar fallas.',
+        responsable: 'Mantenimiento'
+      },
+      {
+        riesgo: 'Evacuación y emergencias',
+        medidas: 'Conservar rutas libres de obstáculos y participar en capacitación y simulacros.',
+        autoproteccion: 'Identificar salidas y medios de alertamiento; evacuar con orden.',
+        responsable: 'UIPC / Brigadas'
+      }
     ],
     recommendations: [
-      'Resguardar el efectivo conforme a los procedimientos internos antes de evacuar cuando sea seguro.',
-      'Reportar de inmediato cualquier falla en botones de pánico o sistemas de comunicación.'
+      'Ante incendio o humo, emergencia médica, evacuación, falla eléctrica, violencia o fenómeno hidrometeorológico, activar los protocolos institucionales de emergencia.',
+      'La protección de la vida y la integridad física de las personas tiene prioridad absoluta sobre la continuidad de operaciones, documentos y bienes materiales.'
     ]
   },
   {
@@ -660,14 +758,29 @@ export function resolveBranchJobRiskProfiles(data: BankPIPCData): ResolvedJobRis
     allEntries.push({ name: p.name.trim(), puesto: p.puesto?.trim() || 'EJECUTIVO' });
   }
 
+  const normalizeRole = (s: string) =>
+    String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
   const map = new Map<string, { profile: BankJobRiskProfile; employees: Set<string> }>();
   for (const entry of allEntries) {
+    const normPuesto = normalizeRole(entry.puesto);
     let matched: BankJobRiskProfile | undefined;
-    for (const prof of BANK_JOB_RISK_PROFILES) {
-      if (prof.excludeRegex?.test(entry.puesto)) continue;
-      if (prof.matchRegex.test(entry.puesto)) {
-        matched = prof;
-        break;
+    // Evaluar primero operador cajero si el puesto laboral coincide explícitamente (incluso si es suplente UIPC)
+    const cajeroProf = BANK_JOB_RISK_PROFILES.find((p) => p.id === 'cajero');
+    if (cajeroProf && cajeroProf.matchRegex.test(normPuesto)) {
+      matched = cajeroProf;
+    } else {
+      for (const prof of BANK_JOB_RISK_PROFILES) {
+        if (prof.excludeRegex?.test(normPuesto)) continue;
+        if (prof.matchRegex.test(normPuesto)) {
+          matched = prof;
+          break;
+        }
       }
     }
     if (!matched) {

@@ -6,6 +6,7 @@ import {
   BankDocSlotId,
   BankPIPCData,
   PIPC_BANAMEX_MERIDA_V15_URL,
+  detectGasStationInSurroundingRisks,
   translatePlaceToSpanishCategory
 } from './pipcBankTypes';
 import { savePdf } from './savePdf';
@@ -987,6 +988,25 @@ export async function generateBankPIPCPDF(
       drawMaskedText(page, `${sucursalClean} · SIRH ${sirhClean} · ${ejercicioClean}`, 66, 212, 430, 16, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_CARD_BG);
     } else if (pNum === 34) {
       drawMaskedText(page, `CRONOGRAMA DE ACTIVIDADES ${ejercicioClean}`, 44, 629, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
+    } else if (pNum === 49) {
+      // Matriz "Riesgos estructurales al exterior del inmueble" — fila "Gasolineras" (y = 499.5, Sí = 450.3, No = 526.3)
+      const gasYes =
+        typeof data.hasGasStationRisk === 'boolean'
+          ? data.hasGasStationRisk
+          : detectGasStationInSurroundingRisks(data);
+      const cellRowY = 496;
+      const cellH = 14;
+      // Limpiar ambas celdas antes de colocar exactamente una sola marca X
+      page.drawRectangle({ x: 432, y: cellRowY, width: 42, height: cellH, color: rgb(1, 1, 1) });
+      page.drawRectangle({ x: 508, y: cellRowY, width: 42, height: cellH, color: rgb(1, 1, 1) });
+      const targetX = gasYes ? 450.3 : 526.3;
+      page.drawText('X', {
+        x: targetX,
+        y: 499.5,
+        size: 10,
+        font: fontBold,
+        color: BANAMEX_DARK_TEXT
+      });
     } else if (pNum === 93) {
       drawMaskedText(page, `Calendario de simulacros ${ejercicioClean}`, 44, 681, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
     }

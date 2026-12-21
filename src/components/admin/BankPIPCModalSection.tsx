@@ -42,6 +42,7 @@ import {
   getRegisteredFixedPopulation,
   searchCustomSurroundingPlace,
   syncInventoriesFromPlanElements,
+  detectGasStationInSurroundingRisks,
   syncPlanFromInventoryEdits,
   translatePlaceToSpanishCategory,
   validateBankPIPCData
@@ -1280,6 +1281,66 @@ export default function BankPIPCModalSection({
                 <span>{busyGeo ? 'Consultando Maps...' : 'Confirmar y consultar Maps'}</span>
               </button>
             </div>
+
+            {(() => {
+              const autoGas = detectGasStationInSurroundingRisks(data);
+              const isManual = typeof data.hasGasStationRisk === 'boolean';
+              const effectiveGas = isManual ? Boolean(data.hasGasStationRisk) : autoGas;
+              const hasMismatch = isManual && Boolean(data.hasGasStationRisk) !== autoGas;
+              return (
+                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 text-xs space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-[#0f294a] dark:text-blue-200">
+                        Gasolineras en el entorno del inmueble
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-gray-400">
+                        Indicar si se identificaron estaciones de servicio o almacenamiento/despacho de combustibles que representen riesgo externo.
+                      </div>
+                    </div>
+                    <div className="inline-flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => patch({ hasGasStationRisk: true })}
+                        className={`px-2.5 py-1 rounded border text-[11px] font-bold transition-colors ${
+                          effectiveGas
+                            ? 'bg-[#C8102E] text-white border-[#C8102E]'
+                            : 'bg-white dark:bg-gray-900 text-slate-600 dark:text-gray-300 border-slate-300 dark:border-gray-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        Sí
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => patch({ hasGasStationRisk: false })}
+                        className={`px-2.5 py-1 rounded border text-[11px] font-bold transition-colors ${
+                          !effectiveGas
+                            ? 'bg-[#004650] text-white border-[#004650]'
+                            : 'bg-white dark:bg-gray-900 text-slate-600 dark:text-gray-300 border-slate-300 dark:border-gray-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        No
+                      </button>
+                      {isManual && (
+                        <button
+                          type="button"
+                          onClick={() => patch({ hasGasStationRisk: undefined })}
+                          className="px-2 py-1 rounded border border-slate-300 dark:border-gray-600 bg-slate-100 dark:bg-gray-800 text-[10px] font-semibold text-slate-600 dark:text-gray-300 hover:bg-slate-200"
+                          title="Restablecer detección automática desde riesgos circundantes"
+                        >
+                          Auto
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {hasMismatch && (
+                    <div className="text-[10.5px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700/50 rounded px-2 py-1">
+                      Nota: tu selección manual ({effectiveGas ? 'Sí' : 'No'}) difiere de lo detectado automáticamente en riesgos circundantes ({autoGas ? 'Sí' : 'No'}). Se respetará tu elección al generar el PDF.
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {data.nearbySixPlaces.length > 0 && (
               <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 text-xs space-y-2">
