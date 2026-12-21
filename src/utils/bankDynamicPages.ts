@@ -2983,9 +2983,9 @@ export async function renderEquipoIdentificacionP83(ctx: DynamicRenderCtx): Prom
   return ref.pages;
 }
 
-/** Págs. 125–127 — Plan de Continuidad de Operaciones (12 componentes) */
-export function renderContinuidadP126(ctx: DynamicRenderCtx): PDFPage[] {
-  return renderContinuityPlanPages(ctx);
+/** Págs. 125–127 — Plan de Continuidad de Operaciones (12 componentes + mapa satelital de sede alterna) */
+export async function renderContinuidadP126(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  return await renderContinuityPlanPages(ctx);
 }
 
 const SOFT_GREEN_BG = rgb(225 / 255, 243 / 255, 232 / 255);

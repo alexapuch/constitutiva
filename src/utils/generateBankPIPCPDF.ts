@@ -838,7 +838,7 @@ export async function generateBankPIPCPDF(
       continue;
     }
     if (pNum === 125) {
-      const contPages = renderContinuidadP126(ctx);
+      const contPages = await renderContinuidadP126(ctx);
       pushDynamicPages(125, contPages);
       v15ToFinalPage.set(126, v15ToFinalPage.get(125)!);
       v15ToFinalPage.set(127, v15ToFinalPage.get(125)!);

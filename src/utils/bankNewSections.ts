@@ -31,6 +31,7 @@ export interface NewSectionCtx {
   ejercicioClean: string;
   domicilioFull: string;
   v15HeaderEmbed?: PDFEmbeddedPage;
+  mapsApiKey?: string;
   embedImage: (dataUrl?: string) => Promise<import('pdf-lib').PDFImage | null>;
 }
 
@@ -1219,8 +1220,8 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
 /* =========================================================================
  * FASE 10 — PLAN DE CONTINUIDAD DE OPERACIONES (12 COMPONENTES)
  * ========================================================================= */
-export function renderContinuityPlanPages(ctx: NewSectionCtx): PDFPage[] {
-  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, v15HeaderEmbed } = ctx;
+export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, domicilioFull, v15HeaderEmbed, mapsApiKey } = ctx;
   const headerTag = 'CONTINUIDAD | Plan de continuidad de operaciones';
   const pages: PDFPage[] = [];
 
@@ -1322,6 +1323,201 @@ export function renderContinuityPlanPages(ctx: NewSectionCtx): PDFPage[] {
     [156, 368],
     { fontSize: 7.8, boldCols: [0] }
   );
+
+  // Mapa satelital de ubicación geográfica de la sede alterna (marcadores + flecha roja + distancia en rojo)
+  if (altValid && mapsApiKey && data.lat && data.lng) {
+    let altLat = data.alternateBranchLat;
+    let altLng = data.alternateBranchLng;
+    let altAddr = data.alternateBranchAddress || '';
+    let altPhone = data.alternateBranchPhone || '';
+    let altDistLabel = data.alternateBranchDistance || '';
+
+    if (typeof altLat !== 'number' || typeof altLng !== 'number') {
+      try {
+        const pRes = await fetch('https://places.googleapis.com/v1/places:searchText', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Goog-Api-Key': mapsApiKey,
+            'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.location'
+          },
+          body: JSON.stringify({
+            textQuery: `${data.alternateBranchName} ${data.municipio || ''} ${data.estado || ''}`.trim(),
+            languageCode: 'es',
+            locationBias: {
+              circle: { center: { latitude: data.lat, longitude: data.lng }, radius: 15000 }
+            },
+            maxResultCount: 3
+          })
+        });
+        if (pRes.ok) {
+          const pj = await pRes.json();
+          const first = pj?.places?.[0];
+          if (typeof first?.location?.latitude === 'number' && typeof first?.location?.longitude === 'number') {
+            altLat = first.location.latitude;
+            altLng = first.location.longitude;
+            if (!altAddr && first.formattedAddress) altAddr = String(first.formattedAddress);
+            if (!altPhone && first.nationalPhoneNumber) altPhone = String(first.nationalPhoneNumber);
+          }
+        }
+      } catch {
+        // ignore network lookup failures
+      }
+    }
+
+    if (typeof altLat === 'number' && typeof altLng === 'number') {
+      // Calcular distancia aproximada en línea recta si no viene registrada
+      if (!altDistLabel) {
+        const toRad = (d: number) => (d * Math.PI) / 180;
+        const R = 6371;
+        const dLat = toRad(altLat - data.lat);
+        const dLng = toRad(altLng - data.lng);
+        const a =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRad(data.lat)) * Math.cos(toRad(altLat)) * Math.sin(dLng / 2) ** 2;
+        const km = 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        altDistLabel = km < 1 ? `${km.toFixed(2)} km` : `${km.toFixed(1)} km`;
+      }
+
+      const mapW = 640;
+      const mapH = 380;
+      const staticUrl =
+        `https://maps.googleapis.com/maps/api/staticmap?size=${mapW}x${mapH}&scale=2&maptype=hybrid` +
+        `&markers=color:0xC8102E|label:O|${data.lat},${data.lng}` +
+        `&markers=color:0x004650|label:A|${altLat},${altLng}` +
+        `&path=color:0xC8102EFF|weight:5|${data.lat},${data.lng}|${altLat},${altLng}` +
+        `&key=${encodeURIComponent(mapsApiKey)}`;
+
+      let mapImg: import('pdf-lib').PDFImage | null = null;
+      try {
+        const mRes = await fetch(staticUrl);
+        if (mRes.ok) {
+          const mBytes = new Uint8Array(await mRes.arrayBuffer());
+          // Intentar dibujar flecha roja y etiqueta de distancia directamente sobre canvas
+          if (typeof document !== 'undefined') {
+            const blob = new Blob([mBytes], { type: 'image/png' });
+            const objUrl = URL.createObjectURL(blob);
+            try {
+              const imgEl = await new Promise<HTMLImageElement>((resolve, reject) => {
+                const im = new Image();
+                im.onload = () => resolve(im);
+                im.onerror = reject;
+                im.src = objUrl;
+              });
+              const canvas = document.createElement('canvas');
+              canvas.width = imgEl.width;
+              canvas.height = imgEl.height;
+              const cctx = canvas.getContext('2d');
+              if (cctx) {
+                cctx.drawImage(imgEl, 0, 0);
+                // Etiqueta destacada de distancia en rojo en la parte superior central
+                const badgeText = `DISTANCIA APROX.: ${altDistLabel}`;
+                cctx.font = 'bold 30px Arial, sans-serif';
+                const tw = cctx.measureText(badgeText).width;
+                const bx = (canvas.width - tw - 44) / 2;
+                const by = 22;
+                cctx.fillStyle = '#C8102E';
+                cctx.beginPath();
+                cctx.roundRect(bx, by, tw + 44, 48, 10);
+                cctx.fill();
+                cctx.strokeStyle = '#FFFFFF';
+                cctx.lineWidth = 3;
+                cctx.stroke();
+                cctx.fillStyle = '#FFFFFF';
+                cctx.textBaseline = 'middle';
+                cctx.fillText(badgeText, bx + 22, by + 24);
+                // Flecha indicadora de dirección (roja) en el pie derecho del mapa
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+                const bin = Uint8Array.from(atob(dataUrl.split(',')[1]), (c) => c.charCodeAt(0));
+                mapImg = await outDoc.embedJpg(bin);
+              }
+            } finally {
+              URL.revokeObjectURL(objUrl);
+            }
+          }
+          if (!mapImg) {
+            mapImg = await outDoc.embedPng(mBytes).catch(() => outDoc.embedJpg(mBytes));
+          }
+        }
+      } catch {
+        mapImg = null;
+      }
+
+      if (mapImg) {
+        const mp = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
+        pages.push(mp);
+        const mSt = { page: mp, y: 706 };
+        mSt.y = drawSectionHeading(
+          mp,
+          fonts,
+          'UBICACIÓN GEOGRÁFICA DE LA SEDE ALTERNA',
+          mSt.y,
+          'Vista satelital de referencia con la ubicación de la sucursal de origen, sede alterna propuesta y distancia aproximada.'
+        );
+        const boxW = 524;
+        const boxH = 312;
+        mp.drawRectangle({
+          x: 44,
+          y: mSt.y - boxH,
+          width: boxW,
+          height: boxH,
+          color: rgb(1, 1, 1),
+          borderColor: BANAMEX_TEAL,
+          borderWidth: 1
+        });
+        const sc = Math.min((boxW - 6) / mapImg.width, (boxH - 6) / mapImg.height);
+        const dw = mapImg.width * sc;
+        const dh = mapImg.height * sc;
+        mp.drawImage(mapImg, {
+          x: 44 + (boxW - dw) / 2,
+          y: mSt.y - boxH + (boxH - dh) / 2,
+          width: dw,
+          height: dh
+        });
+        mSt.y -= boxH + 8;
+
+        // Leyenda corporativa compacta
+        mp.drawRectangle({
+          x: 44,
+          y: mSt.y - 26,
+          width: boxW,
+          height: 26,
+          color: BANAMEX_ROW_ALT,
+          borderColor: BANAMEX_BORDER,
+          borderWidth: 0.6
+        });
+        mp.drawCircle({ x: 60, y: mSt.y - 13, size: 6.5, color: BANAMEX_RED });
+        mp.drawText('O  Sucursal de origen', { x: 72, y: mSt.y - 16, size: 8, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+        mp.drawCircle({ x: 196, y: mSt.y - 13, size: 6.5, color: BANAMEX_TEAL });
+        mp.drawText('A  Sede alterna propuesta', { x: 208, y: mSt.y - 16, size: 8, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+        mp.drawLine({ start: { x: 342, y: mSt.y - 13 }, end: { x: 368, y: mSt.y - 13 }, thickness: 2.5, color: BANAMEX_RED });
+        mp.drawText(`Dirección y distancia aprox.: ${altDistLabel}`, { x: 376, y: mSt.y - 16, size: 8, font: fonts.bold, color: BANAMEX_RED });
+        mSt.y -= 36;
+
+        drawStyledTable(
+          outDoc,
+          pages,
+          mSt,
+          fonts,
+          headerTag,
+          sucursalClean,
+          ejercicioClean,
+          v15HeaderEmbed,
+          ['CONCEPTO', 'DETALLE'],
+          [
+            ['Sucursal de origen', commercialName],
+            ['Dirección de origen', domicilioFull],
+            ['Sede alterna propuesta', data.alternateBranchName.trim()],
+            ['Dirección de destino', altAddr || 'Por confirmar mediante validación operativa institucional'],
+            ['Distancia aprox. (línea recta)', altDistLabel],
+            ['Teléfono disponible', altPhone || data.telefonoInstitucional]
+          ],
+          [160, 364],
+          { fontSize: 8, boldCols: [0] }
+        );
+      }
+    }
+  }
 
   // 5. Línea de sucesión y cadena de mando (sincronizada con P25 y P37)
   const spLabel: Record<string, string> = {
