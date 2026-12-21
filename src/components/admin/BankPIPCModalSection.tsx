@@ -66,6 +66,7 @@ import PIPCBotiquinesPanel from './PIPCBotiquinesPanel';
 import { createEmptyBotiquinRecord } from '../../utils/pipcBotiquines';
 import BankAccessibilityEditor from './BankAccessibilityEditor';
 import BankExternalHazardsEditor from './BankExternalHazardsEditor';
+import BankExternalMatricesPanel from './BankExternalMatricesPanel';
 import BankPlanEditor from './BankPlanEditor';
 import BankImagePasteGrid from './BankImagePasteGrid';
 import BankDocumentsUploader from './BankDocumentsUploader';
@@ -3013,6 +3014,8 @@ export default function BankPIPCModalSection({
                 ))}
               </div>
             </div>
+
+            <BankExternalMatricesPanel data={data} patch={patch} />
 
             {(() => {
               const fireEval = computeBankFireRiskEvaluation(data);

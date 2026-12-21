@@ -469,6 +469,12 @@ export interface BankPIPCData {
   surroundingRisks: RiskData[];
   /** Override manual sobre la existencia de gasolineras en el entorno (V15 P49); undefined = detección automática */
   hasGasStationRisk?: boolean;
+  /** Overrides editables por fila para Riesgos circundantes (V15 P48) */
+  extP48SurroundingLevels?: Record<string, 'ninguno' | 'bajo' | 'intermedio' | 'alto'>;
+  /** Overrides editables por fila para Riesgos estructurales al exterior (V15 P49) */
+  extP49StructuralFlags?: Record<string, boolean>;
+  /** Overrides editables por fila para Recursos externos del inmueble (V15 P50) */
+  extP50ResourcesFlags?: Record<string, boolean>;
   externalHazardMarkers?: ExternalHazardMarker[];
   surroundingDescription: string;
   colindanciasNote: string;
