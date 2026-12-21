@@ -989,21 +989,51 @@ export async function generateBankPIPCPDF(
     } else if (pNum === 34) {
       drawMaskedText(page, `CRONOGRAMA DE ACTIVIDADES ${ejercicioClean}`, 44, 629, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
     } else if (pNum === 49) {
-      // Matriz "Riesgos estructurales al exterior del inmueble" — fila "Gasolineras" (y = 499.5, Sí = 450.3, No = 526.3)
+      // Matriz "Riesgos estructurales al exterior del inmueble" — fila "Gasolineras"
+      // Coordenadas y RGB exactos extraídos de V15 P49 (origen tabla: x=44, y=200.05):
+      //   Sí: x=416 (w=76), No: x=492 (w=76), fila Gasolineras: yBot=493.80 (h=20.65)
       const gasYes =
         typeof data.hasGasStationRisk === 'boolean'
           ? data.hasGasStationRisk
           : detectGasStationInSurroundingRisks(data);
-      const cellRowY = 496;
-      const cellH = 14;
-      // Limpiar ambas celdas antes de colocar exactamente una sola marca X
-      page.drawRectangle({ x: 432, y: cellRowY, width: 42, height: cellH, color: rgb(1, 1, 1) });
-      page.drawRectangle({ x: 508, y: cellRowY, width: 42, height: cellH, color: rgb(1, 1, 1) });
-      const targetX = gasYes ? 450.3 : 526.3;
-      page.drawText('X', {
-        x: targetX,
-        y: 499.5,
-        size: 10,
+      const siX = 416;
+      const noX = 492;
+      const colW = 76;
+      const rowBotY = 493.8;
+      const rowH = 20.65;
+      const greenFill = rgb(0.862745, 0.909804, 0.886275);
+      const roseFill = rgb(0.917647, 0.72549, 0.74902);
+      const cellBorder = rgb(0.835294, 0.878431, 0.886275);
+      const xStr = 'X';
+      const xSize = 9.5;
+      const xW = fontBold.widthOfTextAtSize(xStr, xSize);
+
+      // Celda Sí
+      page.drawRectangle({
+        x: siX,
+        y: rowBotY,
+        width: colW,
+        height: rowH,
+        color: gasYes ? greenFill : rgb(1, 1, 1),
+        borderColor: cellBorder,
+        borderWidth: 0.45
+      });
+      // Celda No
+      page.drawRectangle({
+        x: noX,
+        y: rowBotY,
+        width: colW,
+        height: rowH,
+        color: gasYes ? rgb(1, 1, 1) : roseFill,
+        borderColor: cellBorder,
+        borderWidth: 0.45
+      });
+      // Marca X centrada únicamente en la columna activa
+      const activeColX = gasYes ? siX : noX;
+      page.drawText(xStr, {
+        x: activeColX + (colW - xW) / 2,
+        y: 500.2,
+        size: xSize,
         font: fontBold,
         color: BANAMEX_DARK_TEXT
       });
