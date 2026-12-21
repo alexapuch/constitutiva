@@ -167,21 +167,29 @@ export function drawSectionHeading(
   y: number,
   subtitle?: string
 ): number {
+  const titleSize = 13;
+  const lineH = 15.5;
+  const titleLines = wrapTextLines(cleanPdfText(title), fonts.bold, titleSize, 514);
+  const barH = Math.max(18, titleLines.length * lineH + 2.5);
   page.drawRectangle({
     x: 44,
-    y: y - 16,
+    y: y - barH + 2,
     width: 4,
-    height: 18,
+    height: barH,
     color: BANAMEX_RED
   });
-  page.drawText(cleanPdfText(title), {
-    x: 54,
-    y: y - 12,
-    size: 13,
-    font: fonts.bold,
-    color: BANAMEX_TEAL
-  });
-  let nextY = y - 24;
+  let ty = y - 12;
+  for (const tln of titleLines) {
+    page.drawText(tln, {
+      x: 54,
+      y: ty,
+      size: titleSize,
+      font: fonts.bold,
+      color: BANAMEX_TEAL
+    });
+    ty -= lineH;
+  }
+  let nextY = y - (titleLines.length * lineH + 9);
   if (subtitle) {
     const lines = wrapTextLines(subtitle, fonts.regular, 9, 520);
     for (const ln of lines) {
