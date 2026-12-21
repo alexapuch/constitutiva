@@ -1546,9 +1546,12 @@ export function getEffectiveLayerElements(
       (el.kind === 'arrow' && (!el.color || el.color === '#16a34a' || el.color === '#dc2626'))
     );
   } else if (layer === 'equipos_emergencia') {
-    tryInherit(['senalizacion', 'detectores_humo'], (el) =>
+    tryInherit(['senalizacion', 'detectores_humo', 'lamparas_emergencia'], (el) =>
       el.kind === 'signal' &&
-      (el.signalType === 'extintor' || el.signalType === 'botiquin' || el.signalType === 'detector_humo')
+      (el.signalType === 'extintor' ||
+        el.signalType === 'botiquin' ||
+        el.signalType === 'detector_humo' ||
+        el.signalType === 'lampara_emergencia')
     );
   } else if (layer === 'riesgos_internos') {
     tryInherit(['senalizacion', 'equipos_emergencia'], (el) => el.kind === 'signal' && el.signalType === 'riesgo_electrico');
