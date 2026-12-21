@@ -613,10 +613,78 @@ function drawInclusivePictogramStrip(
   return yTop - boxH - 12;
 }
 
-export function renderInclusiveEvacuationPages(ctx: NewSectionCtx): PDFPage[] {
+async function loadStaticInclusivePhoto(
+  outDoc: PDFDocument,
+  fileName: string
+): Promise<import('pdf-lib').PDFImage | null> {
+  try {
+    const res = await fetch(`/evacuacion_inclusiva/${fileName}`);
+    if (!res.ok) return null;
+    const bytes = await res.arrayBuffer();
+    return await outDoc.embedJpg(new Uint8Array(bytes));
+  } catch {
+    return null;
+  }
+}
+
+function drawFramedPhoto(
+  page: PDFPage,
+  img: import('pdf-lib').PDFImage | null,
+  x: number,
+  yTop: number,
+  w: number,
+  h: number,
+  caption: string,
+  fonts: BankFonts
+) {
+  page.drawRectangle({
+    x,
+    y: yTop - h,
+    width: w,
+    height: h,
+    color: rgb(1, 1, 1),
+    borderColor: BANAMEX_BORDER,
+    borderWidth: 0.7
+  });
+  const capH = 15;
+  const imgH = h - capH - 4;
+  if (img) {
+    const sc = Math.min((w - 6) / img.width, imgH / img.height);
+    const dw = img.width * sc;
+    const dh = img.height * sc;
+    page.drawImage(img, {
+      x: x + (w - dw) / 2,
+      y: yTop - 2 - imgH + (imgH - dh) / 2,
+      width: dw,
+      height: dh
+    });
+  }
+  page.drawRectangle({ x, y: yTop - h, width: w, height: capH, color: BANAMEX_ROW_ALT });
+  const cw = fonts.bold.widthOfTextAtSize(cleanPdfText(caption), 6.8);
+  page.drawText(cleanPdfText(caption), {
+    x: x + Math.max(4, (w - cw) / 2),
+    y: yTop - h + 5,
+    size: 6.8,
+    font: fonts.bold,
+    color: BANAMEX_TEAL
+  });
+}
+
+export async function renderInclusiveEvacuationPages(ctx: NewSectionCtx): Promise<PDFPage[]> {
   const { outDoc, fonts, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
   const headerTag = 'AUXILIO | Evacuación inclusiva';
   const pages: PDFPage[] = [];
+
+  const [img01, img02, img03, img04, img05, img06, img07, img08] = await Promise.all([
+    loadStaticInclusivePhoto(outDoc, 'evacuacion_inclusiva_general.jpg'),
+    loadStaticInclusivePhoto(outDoc, 'evacuacion_silla_ruedas.jpg'),
+    loadStaticInclusivePhoto(outDoc, 'evacuacion_movilidad_reducida.jpg'),
+    loadStaticInclusivePhoto(outDoc, 'evacuacion_discapacidad_visual.jpg'),
+    loadStaticInclusivePhoto(outDoc, 'evacuacion_discapacidad_auditiva.jpg'),
+    loadStaticInclusivePhoto(outDoc, 'evacuacion_apoyo_cognitivo.jpg'),
+    loadStaticInclusivePhoto(outDoc, 'evacuacion_adultos_mayores.jpg'),
+    loadStaticInclusivePhoto(outDoc, 'evacuacion_grupos_prioritarios.jpg')
+  ]);
 
   // Página 1: Lineamientos generales
   const p1 = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
@@ -636,10 +704,15 @@ export function renderInclusiveEvacuationPages(ctx: NewSectionCtx): PDFPage[] {
     44,
     y,
     524,
-    68,
+    62,
     BANAMEX_RED
   );
-  y -= 82;
+  y -= 72;
+
+  if (img01) {
+    drawFramedPhoto(p1, img01, 114, y, 384, 152, 'Ilustración: orientación tranquila y ordenada durante la evacuación', fonts);
+    y -= 164;
+  }
 
   y = drawInclusivePictogramStrip(p1, fonts, 44, y, 524, [
     'Identificarse como brigadista con calma',
@@ -656,21 +729,21 @@ export function renderInclusiveEvacuationPages(ctx: NewSectionCtx): PDFPage[] {
     { t: '5. Comunicación accesible', b: 'Emplear mensajes breves, claros y tranquilos, verificando visual o verbalmente la comprensión de las indicaciones de seguridad.' }
   ];
   for (const s of sections1) {
-    p1.drawText(cleanPdfText(s.t), { x: 44, y, size: 9.2, font: fonts.bold, color: BANAMEX_TEAL });
-    y -= 12.5;
-    y = drawJustified(p1, s.b, 44, y, 524, fonts.regular, 8.6, 11.9);
-    y -= 6;
+    p1.drawText(cleanPdfText(s.t), { x: 44, y, size: 8.6, font: fonts.bold, color: BANAMEX_TEAL });
+    y -= 11;
+    y = drawJustified(p1, s.b, 44, y, 524, fonts.regular, 8, 10.6);
+    y -= 4;
   }
 
-  p1.drawText('6. Acciones clave y acompañamiento al punto de reunión', { x: 44, y, size: 9.2, font: fonts.bold, color: BANAMEX_TEAL });
-  y -= 13;
+  p1.drawText('6. Acciones clave y acompañamiento al punto de reunión', { x: 44, y, size: 8.6, font: fonts.bold, color: BANAMEX_TEAL });
+  y -= 11;
   drawBulletList(p1, fonts, [
     'Presentarse e identificarse claramente como brigadista de la sucursal.',
     'Preguntar siempre si la persona requiere asistencia y consultar cómo desea ser auxiliada.',
     'Explicar brevemente la situación y respetar en todo momento su autonomía y dignidad.',
     'Evitar separaciones innecesarias de acompañantes, dispositivos de apoyo o animales de asistencia.',
     'Coordinar el desplazamiento por rutas accesibles, libres de obstáculos, verificando la llegada y contabilización en el punto de reunión.'
-  ], 44, y, 524, 8.5, 11.8);
+  ], 44, y, 524, 7.9, 10.4);
 
   // Página 2: Discapacidad motriz y movilidad reducida
   const p2 = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
@@ -696,10 +769,16 @@ export function renderInclusiveEvacuationPages(ctx: NewSectionCtx): PDFPage[] {
     44,
     y,
     524,
-    60,
+    54,
     BANAMEX_RED
   );
-  y -= 74;
+  y -= 64;
+
+  if (img02 || img03) {
+    drawFramedPhoto(p2, img02, 44, y, 254, 134, 'Asistencia a persona usuaria de silla de ruedas', fonts);
+    drawFramedPhoto(p2, img03, 314, y, 254, 134, 'Acompañamiento a movilidad reducida', fonts);
+    y -= 148;
+  }
 
   const motrizBlocks = [
     {
@@ -730,11 +809,11 @@ export function renderInclusiveEvacuationPages(ctx: NewSectionCtx): PDFPage[] {
     }
   ];
   for (const blk of motrizBlocks) {
-    p2.drawRectangle({ x: 44, y: y - 18, width: 524, height: 18, color: BANAMEX_TEAL });
-    p2.drawText(blk.title, { x: 54, y: y - 12.5, size: 8.6, font: fonts.bold, color: rgb(1, 1, 1) });
-    y -= 28;
-    y = drawBulletList(p2, fonts, blk.items, 44, y, 524, 8.7, 12.2);
-    y -= 10;
+    p2.drawRectangle({ x: 44, y: y - 16, width: 524, height: 16, color: BANAMEX_TEAL });
+    p2.drawText(blk.title, { x: 54, y: y - 11.2, size: 8.2, font: fonts.bold, color: rgb(1, 1, 1) });
+    y -= 24;
+    y = drawBulletList(p2, fonts, blk.items, 44, y, 524, 8.1, 10.9);
+    y -= 6;
   }
 
   // Página 3: Discapacidad visual y auditiva (dividida en 2 apartados)
@@ -748,16 +827,29 @@ export function renderInclusiveEvacuationPages(ctx: NewSectionCtx): PDFPage[] {
     'Protocolos de comunicación accesible y acompañamiento durante la evacuación.'
   );
   const colW3 = 254;
-  const drawColumnCard = (x: number, yTop: number, title: string, accent: ReturnType<typeof rgb>, bullets: string[], note: string) => {
-    const cardH = 515;
+  const drawColumnCard = (
+    x: number,
+    yTop: number,
+    title: string,
+    accent: ReturnType<typeof rgb>,
+    photo: import('pdf-lib').PDFImage | null,
+    photoCap: string,
+    bullets: string[],
+    note: string
+  ) => {
+    const cardH = 560;
     p3.drawRectangle({ x, y: yTop - cardH, width: colW3, height: cardH, color: rgb(1, 1, 1), borderColor: accent, borderWidth: 1.2 });
     p3.drawRectangle({ x, y: yTop - 26, width: colW3, height: 26, color: accent });
     const tw = fonts.bold.widthOfTextAtSize(title, 9.2);
     p3.drawText(title, { x: x + (colW3 - tw) / 2, y: yTop - 16.5, size: 9.2, font: fonts.bold, color: rgb(1, 1, 1) });
-    let cy = yTop - 44;
-    cy = drawBulletList(p3, fonts, bullets, x + 12, cy, colW3 - 24, 8.5, 12);
+    let cy = yTop - 36;
+    if (photo) {
+      drawFramedPhoto(p3, photo, x + 10, cy, colW3 - 20, 148, photoCap, fonts);
+      cy -= 162;
+    }
+    cy = drawBulletList(p3, fonts, bullets, x + 12, cy, colW3 - 24, 8.2, 11.4);
     p3.drawRectangle({ x: x + 10, y: yTop - cardH + 14, width: colW3 - 20, height: 64, color: BANAMEX_CARD_BG, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
-    drawJustified(p3, note, x + 18, yTop - cardH + 62, colW3 - 36, fonts.regular, 7.8, 10.6, BANAMEX_DARK_TEXT);
+    drawJustified(p3, note, x + 18, yTop - cardH + 62, colW3 - 36, fonts.regular, 7.6, 10.4, BANAMEX_DARK_TEXT);
   };
 
   drawColumnCard(
@@ -765,6 +857,8 @@ export function renderInclusiveEvacuationPages(ctx: NewSectionCtx): PDFPage[] {
     y,
     'DISCAPACIDAD VISUAL',
     BANAMEX_TEAL,
+    img04,
+    'Técnica de guía ofreciendo el brazo',
     [
       'Identificarse verbalmente al acercarse y explicar el motivo del contacto.',
       'Informar de forma clara la naturaleza general de la emergencia.',
@@ -782,6 +876,8 @@ export function renderInclusiveEvacuationPages(ctx: NewSectionCtx): PDFPage[] {
     y,
     'DISCAPACIDAD AUDITIVA',
     BANAMEX_RED,
+    img05,
+    'Contacto visual y apoyo escrito',
     [
       'Establecer contacto visual antes de iniciar la comunicación; si es necesario, tocar suavemente el hombro.',
       'Utilizar señales visuales claras y gestuales para llamar su atención.',
@@ -818,10 +914,15 @@ export function renderInclusiveEvacuationPages(ctx: NewSectionCtx): PDFPage[] {
     44,
     y,
     524,
-    56,
+    54,
     BANAMEX_TEAL
   );
-  y -= 72;
+  y -= 66;
+
+  if (img06) {
+    drawFramedPhoto(p4, img06, 114, y, 384, 168, 'Orientación tranquila, clara y respetuosa del espacio personal', fonts);
+    y -= 182;
+  }
 
   y = drawBulletList(p4, fonts, [
     'Proporcionar instrucciones sencillas, concretas y en lenguaje cotidiano, evitando tecnicismos o frases ambiguas.',
@@ -832,21 +933,21 @@ export function renderInclusiveEvacuationPages(ctx: NewSectionCtx): PDFPage[] {
     'Facilitar el acompañamiento de familiares, cuidadores o personas de apoyo presentes en la sucursal.',
     'Mantener una comunicación tranquila y constante durante todo el desplazamiento hacia la salida.',
     'Confirmar la llegada segura al punto de reunión y verificar si la persona requiere apoyo adicional o contención emocional.'
-  ], 44, y, 524, 9, 13);
+  ], 44, y, 524, 8.4, 11.4);
 
-  y -= 14;
-  p4.drawRectangle({ x: 44, y: y - 92, width: 524, height: 92, color: BANAMEX_ROW_ALT, borderColor: BANAMEX_BORDER, borderWidth: 0.7 });
-  p4.drawText('GUÍA RÁPIDA DE COMUNICACIÓN SERENA', { x: 56, y: y - 18, size: 8.8, font: fonts.bold, color: BANAMEX_TEAL });
+  y -= 8;
+  p4.drawRectangle({ x: 44, y: y - 82, width: 524, height: 82, color: BANAMEX_ROW_ALT, borderColor: BANAMEX_BORDER, borderWidth: 0.7 });
+  p4.drawText('GUÍA RÁPIDA DE COMUNICACIÓN SERENA', { x: 56, y: y - 16, size: 8.6, font: fonts.bold, color: BANAMEX_TEAL });
   const tips = [
     ['Evitar', 'Hablar rápido, levantar la voz, dar varias órdenes simultáneas o tocar sin avisar.'],
     ['Aplicar', 'Mirar de frente con postura tranquila, frases cortas ("vamos por esta puerta") y validar que comprendió.'],
-    ['Seguimiento', 'Una vez en zona segura, ofrecer un lugar tranquilo y comunicar a los familiares o autoridades si requiere asistencia.']
+    ['Seguimiento', 'Una vez en zona segura, ofrecer un lugar tranquilo y comunicar a familiares o autoridades si requiere asistencia.']
   ];
-  let ty = y - 34;
+  let ty = y - 32;
   for (const [k, v] of tips) {
-    p4.drawText(`${k}:`, { x: 56, y: ty, size: 8.2, font: fonts.bold, color: BANAMEX_DARK_TEXT });
-    p4.drawText(v, { x: 120, y: ty, size: 8.2, font: fonts.regular, color: BANAMEX_DARK_TEXT });
-    ty -= 18;
+    p4.drawText(`${k}:`, { x: 56, y: ty, size: 8, font: fonts.bold, color: BANAMEX_DARK_TEXT });
+    p4.drawText(v, { x: 120, y: ty, size: 8, font: fonts.regular, color: BANAMEX_DARK_TEXT });
+    ty -= 17;
   }
 
   // Página 5: Otros grupos que requieren asistencia y acciones en punto de reunión
@@ -915,17 +1016,22 @@ export function renderInclusiveEvacuationPages(ctx: NewSectionCtx): PDFPage[] {
     drawBulletList(p5, fonts, gc.items, gx + 10, gyTop - 32, gW - 20, 8.1, 11.2);
   });
 
-  y -= gH * 2 + 34;
-  p5.drawRectangle({ x: 44, y: y - 18, width: 524, height: 18, color: BANAMEX_TEAL });
-  p5.drawText('ACCIONES EN EL PUNTO DE REUNIÓN', { x: 54, y: y - 12.5, size: 8.6, font: fonts.bold, color: rgb(1, 1, 1) });
-  y -= 28;
+  y -= gH * 2 + 24;
+  if (img07 || img08) {
+    drawFramedPhoto(p5, img07, 44, y, 254, 130, 'Acompañamiento a personas adultas mayores', fonts);
+    drawFramedPhoto(p5, img08, 314, y, 254, 130, 'Orientación a mujeres embarazadas y familias', fonts);
+    y -= 142;
+  }
+  p5.drawRectangle({ x: 44, y: y - 16, width: 524, height: 16, color: BANAMEX_TEAL });
+  p5.drawText('ACCIONES EN EL PUNTO DE REUNIÓN', { x: 54, y: y - 11.2, size: 8.2, font: fonts.bold, color: rgb(1, 1, 1) });
+  y -= 24;
   drawBulletList(p5, fonts, [
     'Realizar la contabilización ordenada de todos los ocupantes evacuados (trabajadores, clientes y visitantes).',
     'Atender necesidades inmediatas de primeros auxilios y verificar condiciones de salud.',
     'Identificar oportunamente a personas no localizadas y notificarlo al Titular UIPC.',
     'Mantener comunicación directa con los servicios de emergencia (911, Protección Civil, Bomberos, Cruz Roja).',
     'Facilitar la reunificación con familiares o acompañantes y permanecer en condiciones seguras hasta recibir indicaciones de la autoridad correspondiente.'
-  ], 44, y, 524, 8.6, 12);
+  ], 44, y, 524, 8, 10.6);
 
   return pages;
 }
@@ -1205,7 +1311,7 @@ export function renderContinuityPlanPages(ctx: NewSectionCtx): PDFPage[] {
       [
         'Sede alterna propuesta',
         altValid
-          ? `${data.alternateBranchName.trim()}${data.alternateBranchAuthorized ? ' (confirmada por la institución)' : ' (alternativa identificada por proximidad, sujeta a validación corporativa)'}`
+          ? `${data.alternateBranchName.trim()}${data.alternateBranchAuthorized ? ' (sede alterna autorizada institucionalmente)' : ' (sede alterna propuesta para la continuidad de operaciones)'}`
           : 'La reasignación de sede alterna será determinada por las áreas corporativas competentes.'
       ],
       ['Dirección de referencia', altValid && data.alternateBranchAddress?.trim() ? data.alternateBranchAddress.trim() : 'Por confirmar mediante validación operativa institucional'],
@@ -1335,22 +1441,27 @@ export function renderContinuityPlanPages(ctx: NewSectionCtx): PDFPage[] {
     sucursalClean,
     ejercicioClean,
     v15HeaderEmbed,
-    ['ETAPA', 'ACTUACIÓN', 'DESCRIPCIÓN OPERATIVA'],
+    ['ETAPA', 'ACCIONES OPERATIVAS', 'RESPONSABLE'],
     [
-      ['01', 'Identificación de la contingencia', 'Detección y reporte inicial del evento que afecta las instalaciones o servicios.'],
-      ['02', 'Evaluación inicial de daños', 'Verificación preliminar de riesgos visibles en el inmueble y su entorno inmediato.'],
-      ['03', 'Protección de los ocupantes', 'Aplicación de medidas de repliegue o evacuación hacia el punto de reunión.'],
-      ['04', 'Suspensión de actividades', 'Interrupción temporal de operaciones presenciales cuando las condiciones lo ameriten.'],
-      ['05', 'Comunicación institucional', 'Notificación formal a coordinación regional, seguridad y áreas de soporte.'],
-      ['06', 'Activación de continuidad', 'Implementación de las medidas previstas para funciones críticas esenciales.'],
-      ['07', 'Canalización a sedes alternas', 'Orientación de clientes y usuarios hacia la sucursal alternativa confirmada.'],
-      ['08', 'Recuperación de servicios', 'Coordinación técnica para restablecer energía, conectividad y sistemas.'],
-      ['09', 'Verificación de seguridad', 'Confirmación de condiciones seguras del inmueble antes del reingreso.'],
-      ['10', 'Reanudación gradual', 'Reactivación escalonada de ventanillas, ejecutivos y cajeros automáticos.'],
-      ['11', 'Evaluación y mejora continua', 'Registro de lecciones aprendidas y actualización del programa interno.']
+      ['01', 'Identificación de la contingencia: detección y reporte inicial del evento que afecta las instalaciones o servicios.', 'Personal / Seguridad'],
+      ['02', 'Evaluación inicial de daños: verificación preliminar de riesgos visibles en el inmueble y su entorno inmediato.', 'Titular UIPC / Brigadas'],
+      ['03', 'Protección de los ocupantes: aplicación de medidas de repliegue o evacuación hacia el punto de reunión.', 'Brigadas UIPC'],
+      ['04', 'Suspensión preventiva de actividades: interrupción temporal de operaciones presenciales cuando las condiciones lo ameriten.', 'Gerencia de sucursal'],
+      ['05', 'Comunicación institucional: notificación formal a coordinación regional, seguridad y áreas de soporte.', 'Gerencia / Suplente'],
+      ['06', 'Activación de mecanismos de continuidad: implementación de las medidas previstas para funciones críticas esenciales.', 'Titular UIPC / Regional'],
+      ['07', 'Canalización hacia sedes alternas: orientación de clientes y usuarios hacia la sucursal alternativa propuesta.', 'Gerencia / Ejecutivos'],
+      ['08', 'Recuperación de servicios esenciales: coordinación técnica para restablecer energía, conectividad y sistemas.', 'TI / Inmuebles'],
+      ['09', 'Verificación de condiciones de seguridad: confirmación técnica del inmueble antes de autorizar el reingreso.', 'Autoridad / Inmuebles'],
+      ['10', 'Reanudación gradual de operaciones: reactivación escalonada de ventanillas, ejecutivos y cajeros automáticos.', 'Gerencia de sucursal'],
+      ['11', 'Evaluación posterior y mejora continua: registro de lecciones aprendidas y actualización del programa interno.', 'Titular UIPC']
     ],
-    [42, 168, 314],
-    { fontSize: 7.4, lineH: 9.6, padY: 3.3, boldCols: [0, 1], centerCols: [0] }
+    [42, 372, 110],
+    { fontSize: 7.4, lineH: 9.6, padY: 3.3, boldCols: [0], centerCols: [0] }
+  );
+
+  drawSub(
+    'Desactivación del plan y retorno a la operación ordinaria',
+    'El plan se desactiva únicamente cuando las áreas competentes y, en su caso, la autoridad de Protección Civil confirman que las condiciones del inmueble, las instalaciones eléctricas y los servicios esenciales son seguros para el reingreso del personal y la atención al público, dejando registro de las acciones realizadas y oportunidades de mejora.'
   );
 
   return pages;

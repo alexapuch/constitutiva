@@ -204,10 +204,14 @@ export async function generateBankPIPCPDF(
         foundPage = pn;
       }
       if (
-        foundEvacPage < 0 &&
-        (txt.includes('PROCEDIMIENTO DE EVACUACIÓN') || txt.includes('PROCEDIMIENTO DE EVACUACION')) &&
+        (txt.includes('PROCEDIMIENTO DE EVACUACIÓN') ||
+          txt.includes('PROCEDIMIENTO DE EVACUACION') ||
+          txt.includes('PLAN DE EMERGENCIA Y EVACUACIÓN') ||
+          txt.includes('PLAN DE EMERGENCIA Y EVACUACION')) &&
         !txt.includes('ATENCIÓN MÉDICA') &&
-        !txt.includes('ATENCION MEDICA')
+        !txt.includes('ATENCION MEDICA') &&
+        !txt.includes('EMERGENCIA MÉDICA') &&
+        !txt.includes('EMERGENCIA MEDICA')
       ) {
         foundEvacPage = pn;
       }
@@ -838,9 +842,10 @@ export async function generateBankPIPCPDF(
       pushDynamicPages(125, contPages);
       v15ToFinalPage.set(126, v15ToFinalPage.get(125)!);
       v15ToFinalPage.set(127, v15ToFinalPage.get(125)!);
+      v15ToFinalPage.set(128, v15ToFinalPage.get(125)!);
       continue;
     }
-    if (pNum === 126 || pNum === 127) {
+    if (pNum === 126 || pNum === 127 || pNum === 128) {
       continue;
     }
 
@@ -948,21 +953,47 @@ export async function generateBankPIPCPDF(
       drawMaskedText(page, `Calendario de simulacros ${ejercicioClean}`, 44, 681, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
     }
 
-    // Ocultar la nota "Valoración inicial de referencia..." únicamente al descargar el PDF final
-    const discMask = disclaimerMaskTargets.get(pNum);
-    if (discMask) {
+    // Fase 7 — Reconstruir por completo el recuadro residual "Word original" de V15 P122
+    if (pNum === 122) {
+      const boxX = 44;
+      const boxY = 136;
+      const boxW = 524;
+      const boxH = 52;
       page.drawRectangle({
-        x: 34,
-        y: discMask.minY,
-        width: 544,
-        height: Math.max(16, discMask.maxY - discMask.minY),
-        color: rgb(1, 1, 1)
+        x: boxX,
+        y: boxY,
+        width: boxW,
+        height: boxH,
+        color: BANAMEX_CARD_BG,
+        borderColor: BANAMEX_ROW_ALT,
+        borderWidth: 0.6
       });
+      page.drawRectangle({ x: boxX, y: boxY, width: 4, height: boxH, color: BANAMEX_RED });
+      const cleanNote =
+        'Las medidas preventivas y de control deberán adecuarse a las actividades desarrolladas, las condiciones particulares del establecimiento y los riesgos identificados en cada área de trabajo. Las actividades de mantenimiento especializado deberán ser realizadas por personal capacitado y autorizado.';
+      const noteLines = wrapTextLines(cleanNote, fontRegular, 8.2, boxW - 22);
+      let ny = boxY + boxH - 15;
+      for (const ln of noteLines) {
+        page.drawText(ln, { x: boxX + 12, y: ny, size: 8.2, font: fontRegular, color: BANAMEX_DARK_TEXT });
+        ny -= 11.4;
+      }
+    } else {
+      // Ocultar la nota "Valoración inicial de referencia..." únicamente al descargar el PDF final
+      const discMask = disclaimerMaskTargets.get(pNum);
+      if (discMask) {
+        page.drawRectangle({
+          x: 34,
+          y: discMask.minY,
+          width: 544,
+          height: Math.max(16, discMask.maxY - discMask.minY),
+          color: rgb(1, 1, 1)
+        });
+      }
     }
 
-    // Insertar las 5 páginas de Evacuación Inclusiva inmediatamente después del procedimiento general de evacuación
+    // Insertar las 5 páginas de Evacuación Inclusiva inmediatamente después del cierre del procedimiento general de evacuación
     if (pNum === evacuationAfterPage) {
-      const inclPages = renderInclusiveEvacuationPages(ctx);
+      const inclPages = await renderInclusiveEvacuationPages(ctx);
       pushDynamicPages(1005, inclPages);
     }
 
@@ -970,7 +1001,7 @@ export async function generateBankPIPCPDF(
     // de la página exacta de "AUXILIO · Amenaza de bomba u objeto sospechoso".
     if (pNum === bombThreatAfterPage) {
       const bombPages = renderBombThreatCardPages(outDoc, fonts, sucursalClean, sirhClean);
-      v15ToFinalPage.set(115, finalPagesMeta.length + 1);
+      v15ToFinalPage.set(11501, finalPagesMeta.length + 1);
       for (const bp of bombPages) {
         finalPagesMeta.push({ page: bp, isStaticV15: false, skipFrame: true });
       }

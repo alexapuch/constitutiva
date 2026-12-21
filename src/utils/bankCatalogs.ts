@@ -10,7 +10,7 @@ export interface BankAreaCatalogEntry {
 }
 
 export const BANK_ACTIVITIES_INSTITUTIONAL_TEXT =
-  'El establecimiento desarrolla actividades correspondientes a la prestación de servicios financieros y bancarios, incluyendo la atención y orientación de clientes, apertura y administración de cuentas, recepción de depósitos, retiros de efectivo, transferencias, recepción de pagos, asesoría financiera, promoción y contratación de productos bancarios, así como la realización de operaciones mediante cajeros automáticos y otros medios electrónicos disponibles.\n\nDe manera complementaria se desarrollan actividades administrativas, operativas, de gestión documental, resguardo de información, mantenimiento de instalaciones y atención de los requerimientos necesarios para la continuidad de los servicios financieros.';
+  'El establecimiento desarrolla actividades correspondientes a la prestación de servicios financieros y bancarios, incluyendo la atención y orientación de clientes, apertura y administración de cuentas, recepción de depósitos, retiros de efectivo, transferencias, recepción de pagos, asesoría financiera y contratación de productos y servicios bancarios.\n\nDe manera complementaria se desarrollan actividades administrativas, operativas, de gestión documental, resguardo de información y mantenimiento de instalaciones necesarias para la continuidad de los servicios prestados por la institución.';
 
 export const BANK_AREA_CATALOG: BankAreaCatalogEntry[] = [
   {
@@ -40,10 +40,10 @@ export const BANK_AREA_CATALOG: BankAreaCatalogEntry[] = [
   {
     id: 'cajas_ventanillas',
     code: '04',
-    name: 'ÁREA DE CAJAS O VENTANILLAS',
+    name: 'ÁREA DE CAJAS Y VENTANILLAS',
     description:
-      'Área operativa destinada a la recepción y entrega de efectivo, depósitos, retiros, pagos y demás transacciones bancarias realizadas por personal autorizado.\nComprende estaciones de trabajo, mobiliario operativo, equipos electrónicos y dispositivos institucionales necesarios para el desarrollo de las actividades de atención y procesamiento de operaciones financieras.',
-    matchRegex: /\bcajas\b|ventanilla|l[ií]nea\s*de\s*cajas|mostrador/i,
+      'Área destinada a la atención directa de usuarios para la realización de operaciones financieras, recepción y entrega de efectivo, depósitos, retiros, pagos y otras transacciones autorizadas por la institución bancaria. Comprende estaciones de trabajo, equipos electrónicos y mobiliario necesario para el desarrollo de las actividades operativas.',
+    matchRegex: /\bcajas\b|\bcajeros\b|ventanilla|l[ií]nea\s*de\s*cajas|mostrador/i,
     excludeRegex: /cajeros?\s*autom[aá]tico|\batm\b|practicaja/i
   },
   {
@@ -143,8 +143,96 @@ export const BANK_AREA_CATALOG: BankAreaCatalogEntry[] = [
       'Área destinada al almacenamiento temporal de materiales, mobiliario, equipos e insumos necesarios para el funcionamiento y mantenimiento de la sucursal.',
     matchRegex: /bodega|almac[eé]n/i,
     excludeRegex: /documental|archivo|papeler[ií]a/i
+  },
+  {
+    id: 'oficinas_admin',
+    code: '17',
+    name: 'OFICINAS ADMINISTRATIVAS',
+    description:
+      'Espacios destinados al desarrollo de actividades de gestión documental, supervisión, administración, procesamiento de información y coordinación de los servicios bancarios.',
+    matchRegex: /oficinas?\s*administrativas?/i
+  },
+  {
+    id: 'sala_juntas',
+    code: '18',
+    name: 'SALA DE JUNTAS O REUNIONES',
+    description:
+      'Espacio destinado a la celebración de reuniones de trabajo, coordinación administrativa, capacitación interna y atención de asuntos institucionales.',
+    matchRegex: /sala\s*de\s*juntas|reuniones/i
+  },
+  {
+    id: 'entrada_principal',
+    code: '19',
+    name: 'ENTRADA PRINCIPAL',
+    description:
+      'Acceso destinado al ingreso y salida habitual de clientes, visitantes y personal autorizado, mediante el cual se establece la comunicación entre el exterior del inmueble y las áreas de atención al público.',
+    matchRegex: /entrada\s*principal/i
+  },
+  {
+    id: 'entrada_trasera',
+    code: '20',
+    name: 'ENTRADA TRASERA',
+    description:
+      'Acceso secundario que permite la comunicación entre las áreas interiores y exteriores del establecimiento, conforme a las condiciones de operación y circulación del inmueble.',
+    matchRegex: /entrada\s*trasera|acceso\s*trasero/i
+  },
+  {
+    id: 'acceso_fachada',
+    code: '21',
+    name: 'ACCESO PRINCIPAL Y FACHADA',
+    description:
+      'Zona exterior de aproximación al establecimiento que comprende los elementos de acceso, identificación institucional y comunicación con la vía pública.',
+    matchRegex: /acceso\s*principal|fachada/i
   }
 ];
+
+export const COLINDANCIA_TYPES = [
+  'Vialidad pública',
+  'Calle',
+  'Avenida',
+  'Establecimiento comercial',
+  'Local comercial',
+  'Institución bancaria',
+  'Oficinas',
+  'Inmueble habitacional',
+  'Estacionamiento',
+  'Edificación de uso mixto',
+  'Predio sin construcción',
+  'Área verde',
+  'Construcción en proceso',
+  'Otro'
+] as const;
+
+export const COLINDANCIA_TYPE_DESCRIPTIONS: Record<string, string> = {
+  'Vialidad pública':
+    'El inmueble colinda con una vialidad destinada a la circulación vehicular y peatonal, cuya dinámica deberá considerarse durante las maniobras de evacuación y el acceso de unidades de emergencia.',
+  'Calle':
+    'El inmueble colinda con una calle destinada a la circulación vehicular y peatonal, cuya dinámica deberá considerarse durante las maniobras de evacuación y el acceso de unidades de emergencia.',
+  'Avenida':
+    'El inmueble colinda con una avenida de tránsito vehicular y peatonal, cuya dinámica deberá considerarse durante las maniobras de evacuación y el acceso de unidades de emergencia.',
+  'Establecimiento comercial':
+    'El inmueble colinda con un establecimiento destinado al desarrollo de actividades comerciales, que genera movimiento de personas, mercancías y servicios propios de su operación.',
+  'Local comercial':
+    'El inmueble colinda con un local destinado al desarrollo de actividades comerciales, con flujo habitual de usuarios y servicios propios de su operación.',
+  'Institución bancaria':
+    'El inmueble colinda con un establecimiento destinado a la prestación de servicios financieros, con presencia de personal administrativo, operativo y usuarios durante los horarios de atención.',
+  'Oficinas':
+    'El inmueble colinda con espacios destinados al desarrollo de actividades administrativas y de atención a usuarios, con presencia de personal y población visitante durante sus horarios de operación.',
+  'Inmueble habitacional':
+    'El inmueble colinda con una edificación destinada a uso habitacional, cuyas condiciones de ocupación e instalaciones deberán considerarse en la evaluación del entorno inmediato.',
+  'Estacionamiento':
+    'El inmueble colinda con un espacio destinado al estacionamiento y circulación de vehículos, por lo que deberán considerarse los movimientos vehiculares y las condiciones de desplazamiento peatonal durante una emergencia.',
+  'Edificación de uso mixto':
+    'El inmueble colinda con una edificación destinada al desarrollo de distintas actividades, cuyas características de ocupación, instalaciones y funcionamiento deberán considerarse en la identificación de riesgos externos.',
+  'Predio sin construcción':
+    'El inmueble colinda con un predio sin construcción, cuyas condiciones de mantenimiento, vegetación y posible acumulación de materiales deberán considerarse dentro de la evaluación del entorno inmediato.',
+  'Área verde':
+    'El inmueble colinda con un área verde o espacio arbolado, cuyas condiciones de mantenimiento, caída de ramas y accesibilidad deberán considerarse durante fenómenos meteorológicos.',
+  'Construcción en proceso':
+    'El inmueble colinda con un predio con construcción en proceso, donde deberán considerarse posibles riesgos por caída de materiales, maquinaria y tránsito de vehículos de carga.',
+  'Otro':
+    'Colindancia inmediata identificada en el entorno del inmueble, cuyas características deberán verificarse físicamente.'
+};
 
 export interface ResolvedBankArea {
   number: string;
@@ -158,6 +246,17 @@ export interface ResolvedBankArea {
  * catálogo institucional Banamex, evitando duplicidades y preservando áreas personalizadas.
  */
 export function resolveBankAreasForBranch(data: BankPIPCData): ResolvedBankArea[] {
+  // Si el usuario depuró manualmente el catálogo de áreas para esta sucursal, respetar su selección y orden
+  if (Array.isArray(data.customAreasConfig) && data.customAreasConfig.length > 0) {
+    return data.customAreasConfig
+      .filter((a) => a.included && a.name?.trim())
+      .map((a, idx) => ({
+        number: String(idx + 1).padStart(2, '0'),
+        name: a.name.trim().toUpperCase(),
+        description: a.description?.trim() || 'Espacio funcional registrado en el establecimiento.'
+      }));
+  }
+
   const candidates: Array<{ name: string; fallbackDesc?: string }> = [];
 
   for (const a of data.areas || []) {
@@ -214,7 +313,7 @@ export function resolveBankAreasForBranch(data: BankPIPCData): ResolvedBankArea[
           name: norm,
           description:
             cand.fallbackDesc ||
-            'Área operativa o de servicio identificada en el establecimiento, destinada a funciones complementarias de la sucursal.'
+            'Espacio funcional identificado durante el levantamiento para la operación, atención o resguardo de servicios de la sucursal.'
         });
       }
     }

@@ -95,7 +95,7 @@ export const BANK_TOC_ENTRIES: BankTocEntry[] = [
   { title: 'Sistema de alertamiento', v15Page: 99, level: 'item' },
   { title: 'Plan de emergencia y evacuación', v15Page: 100, level: 'item' },
   { title: 'Procedimiento de evacuación inclusiva', v15Page: 1005, level: 'item' },
-  { title: 'Tarjeta de amenaza de bomba por teléfono (anverso y reverso)', v15Page: 115, level: 'item' },
+  { title: 'Tarjeta de amenaza de bomba por teléfono (anverso y reverso)', v15Page: 11501, level: 'item' },
   { title: 'C. SUBPROGRAMA · Recuperación', v15Page: 116, level: 'subprograma' },
   { title: 'Evaluación de daños y recuperación', v15Page: 117, level: 'item' },
   { title: 'Cédula de revisión', v15Page: 118, level: 'item' },

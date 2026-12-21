@@ -47,7 +47,10 @@ import {
   validateBankPIPCData
 } from '../../utils/pipcBankTypes';
 import {
+  COLINDANCIA_TYPES,
+  COLINDANCIA_TYPE_DESCRIPTIONS,
   isAtmOnlyOrInvalidAlternateBranch,
+  resolveBankAreasForBranch,
   resolveMeetingPointHasSignage
 } from '../../utils/bankCatalogs';
 import {
@@ -125,6 +128,7 @@ export default function BankPIPCModalSection({
   const [openSec, setOpenSec] = useState<number>(1);
   const [busyGeo, setBusyGeo] = useState(false);
   const [showSolidsBreakdown, setShowSolidsBreakdown] = useState(false);
+  const [showAreasPanel, setShowAreasPanel] = useState(false);
   const [riskSearchQuery, setRiskSearchQuery] = useState('');
   const [riskSearchResults, setRiskSearchResults] = useState<BankPIPCData['surroundingRisks']>([]);
   const [riskSearching, setRiskSearching] = useState(false);
@@ -294,6 +298,15 @@ export default function BankPIPCModalSection({
         croquis200mDataUrl: croqUrl || (coordsChanged ? undefined : data.croquis200mDataUrl),
         alternateBranchName: altName,
         alternateBranchDistance: altDist,
+        ...(nearestAlt
+          ? {
+              alternateBranchAddress: nearestAlt.address || data.alternateBranchAddress,
+              alternateBranchPhone: nearestAlt.phone || data.alternateBranchPhone,
+              alternateBranchLat: nearestAlt.lat ?? data.alternateBranchLat,
+              alternateBranchLng: nearestAlt.lng ?? data.alternateBranchLng,
+              alternateBranchPlaceId: nearestAlt.placeId || data.alternateBranchPlaceId
+            }
+          : {}),
         ...(autoColindancias
           ? {
               colindancias: {
@@ -1020,6 +1033,167 @@ export default function BankPIPCModalSection({
               </div>
             </div>
 
+            {/* Bloque 3b: Áreas del establecimiento (depuración manual, inicialmente contraído) */}
+            {(() => {
+              const currentAreas =
+                Array.isArray(data.customAreasConfig) && data.customAreasConfig.length > 0
+                  ? data.customAreasConfig
+                  : resolveBankAreasForBranch({ ...data, customAreasConfig: undefined }).map((a, i) => ({
+                      id: `area-${i}-${a.name.slice(0, 8)}`,
+                      name: a.name,
+                      description: a.description,
+                      included: true
+                    }));
+              const selectedCount = currentAreas.filter((a) => a.included).length;
+              const setAreas = (next: typeof currentAreas) => patch({ customAreasConfig: next });
+              return (
+                <div className="rounded-xl bg-slate-50/80 dark:bg-gray-800/40 border border-slate-200 dark:border-gray-700 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowAreasPanel((v) => !v)}
+                    className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-100/70 dark:hover:bg-gray-800/70 transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#004650] dark:text-teal-300">
+                      {showAreasPanel ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                      Áreas del establecimiento — {selectedCount} seleccionadas
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-gray-400">
+                      Solo afecta la tabla descriptiva
+                    </span>
+                  </button>
+                  {showAreasPanel && (
+                    <div className="p-3.5 border-t border-slate-200 dark:border-gray-700 space-y-2.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setAreas(currentAreas.map((a) => ({ ...a, included: true })))}
+                          className="px-2.5 py-1 rounded bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 text-[#004650] dark:text-teal-200 font-bold text-[11px]"
+                        >
+                          Seleccionar todas
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAreas(currentAreas.map((a) => ({ ...a, included: false })))}
+                          className="px-2.5 py-1 rounded bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 font-semibold text-[11px]"
+                        >
+                          Deseleccionar todas
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => patch({ customAreasConfig: undefined })}
+                          className="px-2.5 py-1 rounded bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 font-semibold text-[11px]"
+                        >
+                          Restablecer detectadas
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAreas([
+                              ...currentAreas,
+                              {
+                                id: `area-${Date.now()}`,
+                                name: 'NUEVA ÁREA',
+                                description: 'Descripción técnica de la función del área dentro de la sucursal.',
+                                included: true
+                              }
+                            ])
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0f294a] text-white font-bold text-[11px]"
+                        >
+                          <Plus className="w-3 h-3" /> Agregar área
+                        </button>
+                      </div>
+                      <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+                        {currentAreas.map((area, idx) => (
+                          <div
+                            key={area.id}
+                            className={`p-2.5 rounded-lg border space-y-1.5 ${
+                              area.included
+                                ? 'bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-700'
+                                : 'bg-slate-100/70 dark:bg-gray-800/40 border-slate-200/70 dark:border-gray-700/60 opacity-70'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={area.included}
+                                onChange={(e) =>
+                                  setAreas(
+                                    currentAreas.map((a, i) =>
+                                      i === idx ? { ...a, included: e.target.checked } : a
+                                    )
+                                  )
+                                }
+                                className="rounded border-slate-300 text-[#004650]"
+                              />
+                              <input
+                                type="text"
+                                value={area.name}
+                                onChange={(e) =>
+                                  setAreas(
+                                    currentAreas.map((a, i) =>
+                                      i === idx ? { ...a, name: e.target.value } : a
+                                    )
+                                  )
+                                }
+                                className="flex-1 px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 font-bold text-[11px]"
+                              />
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => {
+                                  const next = [...currentAreas];
+                                  [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                                  setAreas(next);
+                                }}
+                                className="px-1.5 py-0.5 rounded border border-slate-200 text-[10px] font-bold disabled:opacity-30"
+                                title="Subir"
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === currentAreas.length - 1}
+                                onClick={() => {
+                                  const next = [...currentAreas];
+                                  [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+                                  setAreas(next);
+                                }}
+                                className="px-1.5 py-0.5 rounded border border-slate-200 text-[10px] font-bold disabled:opacity-30"
+                                title="Bajar"
+                              >
+                                ↓
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setAreas(currentAreas.filter((_, i) => i !== idx))}
+                                className="text-red-600 p-0.5"
+                                title="Eliminar del listado descriptivo"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <textarea
+                              rows={2}
+                              value={area.description}
+                              onChange={(e) =>
+                                setAreas(
+                                  currentAreas.map((a, i) =>
+                                    i === idx ? { ...a, description: e.target.value } : a
+                                  )
+                                )
+                              }
+                              className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-[10.5px] resize-y"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Bloque 4: Sistemas de alarma */}
             <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-gray-800/40 border border-slate-200 dark:border-gray-700 space-y-3.5">
               <div className="text-xs font-extrabold uppercase tracking-wider text-[#004650] dark:text-teal-300">
@@ -1586,6 +1760,11 @@ export default function BankPIPCModalSection({
                             patch({
                               alternateBranchName: found.name,
                               alternateBranchDistance: found.distanceKm,
+                              alternateBranchAddress: found.address || '',
+                              alternateBranchPhone: found.phone || '',
+                              alternateBranchLat: found.lat,
+                              alternateBranchLng: found.lng,
+                              alternateBranchPlaceId: found.placeId || '',
                               alternateBranchIsManual: false,
                               alternateBranchAuthorized: false
                             });
@@ -1693,11 +1872,38 @@ export default function BankPIPCModalSection({
                     return (
                       <div key={dir} className="p-2 rounded-lg bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 space-y-1.5 text-[11px]">
                         <div className="font-bold text-[#0f294a] dark:text-teal-200">{labels[dir]}</div>
+                        <select
+                          value={cur.tipo || ''}
+                          onChange={(e) => {
+                            const nextTipo = e.target.value;
+                            const nextDesc = nextTipo ? COLINDANCIA_TYPE_DESCRIPTIONS[nextTipo] || cur.descripcion : cur.descripcion;
+                            patch({
+                              colindancias: {
+                                norte: data.colindancias?.norte || { predio: '', giro: '', descripcion: '', riesgo: 'Bajo' },
+                                sur: data.colindancias?.sur || { predio: '', giro: '', descripcion: '', riesgo: 'Bajo' },
+                                este: data.colindancias?.este || { predio: '', giro: '', descripcion: '', riesgo: 'Bajo' },
+                                oeste: data.colindancias?.oeste || { predio: '', giro: '', descripcion: '', riesgo: 'Bajo' },
+                                [dir]: {
+                                  ...cur,
+                                  tipo: nextTipo,
+                                  giro: nextTipo || cur.giro,
+                                  descripcion: nextDesc
+                                }
+                              }
+                            });
+                          }}
+                          className="w-full px-2 py-1 rounded border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/30 font-semibold"
+                        >
+                          <option value="">Tipo de colindancia...</option>
+                          {COLINDANCIA_TYPES.map((t) => (
+                            <option key={t} value={t}>{t}</option>
+                          ))}
+                        </select>
                         <input
                           type="text"
                           value={cur.predio}
                           onChange={(e) => updateCol('predio', e.target.value)}
-                          placeholder="Predio, establecimiento o vialidad"
+                          placeholder="Nombre de vialidad o inmueble"
                           className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
                         />
                         <div className="grid grid-cols-2 gap-1.5">
@@ -1708,14 +1914,23 @@ export default function BankPIPCModalSection({
                             placeholder="Giro / actividad"
                             className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
                           />
-                          <input
-                            type="text"
-                            value={cur.riesgo}
+                          <select
+                            value={cur.riesgo || 'Bajo'}
                             onChange={(e) => updateCol('riesgo', e.target.value)}
-                            placeholder="Riesgo (Bajo/Medio/Alto)"
-                            className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800"
-                          />
+                            className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 font-semibold"
+                          >
+                            <option value="Bajo">Bajo</option>
+                            <option value="Medio">Medio</option>
+                            <option value="Alto">Alto</option>
+                          </select>
                         </div>
+                        <textarea
+                          rows={2}
+                          value={cur.descripcion || ''}
+                          onChange={(e) => updateCol('descripcion', e.target.value)}
+                          placeholder="Descripción técnica de la colindancia"
+                          className="w-full px-2 py-1 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 resize-y text-[10.5px]"
+                        />
                       </div>
                     );
                   })}

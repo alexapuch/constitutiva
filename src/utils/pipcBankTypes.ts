@@ -475,12 +475,16 @@ export interface BankPIPCData {
   alternateBranchAddress?: string;
   alternateBranchPhone?: string;
   alternateBranchTravelTime?: string;
+  alternateBranchLat?: number;
+  alternateBranchLng?: number;
+  alternateBranchPlaceId?: string;
   alternateBranchIsManual?: boolean;
+  customAreasConfig?: Array<{ id: string; name: string; description: string; included: boolean }>;
   colindancias?: {
-    norte: { predio: string; giro: string; descripcion: string; riesgo: string };
-    sur: { predio: string; giro: string; descripcion: string; riesgo: string };
-    este: { predio: string; giro: string; descripcion: string; riesgo: string };
-    oeste: { predio: string; giro: string; descripcion: string; riesgo: string };
+    norte: { tipo?: string; predio: string; giro: string; descripcion: string; riesgo: string };
+    sur: { tipo?: string; predio: string; giro: string; descripcion: string; riesgo: string };
+    este: { tipo?: string; predio: string; giro: string; descripcion: string; riesgo: string };
+    oeste: { tipo?: string; predio: string; giro: string; descripcion: string; riesgo: string };
   };
 
   // P15 Accesibilidad y P14 Fachada y P10 Evidencia general
@@ -1937,7 +1941,15 @@ export async function findNearestAlternateBankBranch(
   lng: number,
   mapsApiKey: string,
   bankQueryName = 'Banamex'
-): Promise<{ name: string; distanceKm: string } | null> {
+): Promise<{
+  name: string;
+  distanceKm: string;
+  address?: string;
+  phone?: string;
+  lat?: number;
+  lng?: number;
+  placeId?: string;
+} | null> {
   if (!mapsApiKey || isNaN(lat) || isNaN(lng)) return null;
   try {
     const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
@@ -1945,7 +1957,7 @@ export async function findNearestAlternateBankBranch(
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': mapsApiKey,
-        'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location,places.types'
+        'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.location,places.types'
       },
       body: JSON.stringify({
         textQuery: `${bankQueryName} sucursal`,
@@ -1973,7 +1985,16 @@ export async function findNearestAlternateBankBranch(
         const hasAtmKeyword = /cajero|atm|practicaja/i.test(name);
         const isAtmOnlyType = types.includes('atm') && !types.includes('bank') && !/sucursal/i.test(name);
         if (hasAtmKeyword || isAtmOnlyType) return null;
-        return { name, distM, types };
+        return {
+          name,
+          distM,
+          types,
+          address: String(p?.formattedAddress || '').trim() || undefined,
+          phone: String(p?.nationalPhoneNumber || '').trim() || undefined,
+          lat: pLat,
+          lng: pLng,
+          placeId: String(p?.id || '').trim() || undefined
+        };
       })
       .filter((c): c is NonNullable<typeof c> => Boolean(c && c.name && c.distM >= 80))
       .sort((a, b) => a.distM - b.distM);
@@ -1982,7 +2003,15 @@ export async function findNearestAlternateBankBranch(
     const best = candidates[0];
     const km = best.distM / 1000;
     const distStr = km < 1 ? `${km.toFixed(2)} km` : `${km.toFixed(1)} km`;
-    return { name: best.name, distanceKm: distStr };
+    return {
+      name: best.name,
+      distanceKm: distStr,
+      address: best.address,
+      phone: best.phone,
+      lat: best.lat,
+      lng: best.lng,
+      placeId: best.placeId
+    };
   } catch {
     return null;
   }
