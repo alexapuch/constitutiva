@@ -2153,3 +2153,159 @@ export async function searchCustomSurroundingPlace(
     return [];
   }
 }
+
+export interface BankColindanciaItem {
+  predio: string;
+  giro: string;
+  descripcion: string;
+  riesgo: string;
+}
+
+export interface BankColindancias {
+  norte: BankColindanciaItem;
+  sur: BankColindanciaItem;
+  este: BankColindanciaItem;
+  oeste: BankColindanciaItem;
+}
+
+function compassBearingDeg(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const toDeg = (r: number) => (r * 180) / Math.PI;
+  const dLng = toRad(lng2 - lng1);
+  const y = Math.sin(dLng) * Math.cos(toRad(lat2));
+  const x =
+    Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+    Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLng);
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+}
+
+function inferColindanciaRisk(types: string[], name: string): string {
+  const joined = `${types.join(' ')} ${name}`.toLowerCase();
+  if (/gas_station|gasolinera|fuel|subestaci|el[eé]ctric|industrial|tanque|gas lp/.test(joined)) {
+    return 'Alto';
+  }
+  if (/restaurant|bar|night_club|shopping_mall|market|supermarket|hotel|school|hospital|church|plaza|parque|centro comercial|department_store/.test(joined)) {
+    return 'Medio';
+  }
+  return 'Bajo';
+}
+
+/**
+ * Detecta automáticamente las colindancias inmediatas (Norte, Sur, Este, Oeste)
+ * a partir de las coordenadas de la sucursal usando Google Places Nearby Search (radio corto 95 m)
+ * y Geocoding API como respaldo de vialidad cuando no hay establecimiento inmediato.
+ * No requiere que el establecimiento pertenezca a la lista de riesgos circundantes.
+ */
+export async function detectImmediateColindancias(
+  lat: number,
+  lng: number,
+  mapsApiKey: string,
+  originName = ''
+): Promise<BankColindancias | null> {
+  if (!mapsApiKey || isNaN(lat) || isNaN(lng)) return null;
+  const originLower = originName.trim().toLowerCase();
+  const pickBest = (
+    label: string,
+    list: Array<{ name: string; types: string[]; distM: number; addr: string }>,
+    streetFallback: string
+  ): BankColindanciaItem => {
+    if (list.length > 0) {
+      const best = list[0];
+      const giroRaw = translatePlaceToSpanishCategory(best.types, undefined, best.name);
+      const giroShort = giroRaw.split('—')[0].trim() || 'Comercio / Servicio';
+      const addrHint = best.addr ? ` (${best.addr.split(',')[0].trim()})` : '';
+      return {
+        predio: best.name,
+        giro: giroShort,
+        descripcion: `Colindancia inmediata al ${label} a aprox. ${best.distM} m${addrHint}.`,
+        riesgo: inferColindanciaRisk(best.types, best.name)
+      };
+    }
+    return {
+      predio: streetFallback || `Vialidad o predio al ${label}`,
+      giro: streetFallback ? 'Vialidad / Tránsito' : 'Por verificar en sitio',
+      descripcion: streetFallback
+        ? `Colinda al ${label} con ${streetFallback}.`
+        : `Sin establecimiento registrado de forma inmediata al ${label}; verificar físicamente.`,
+      riesgo: 'Bajo'
+    };
+  };
+
+  try {
+    const [nearbyRes, geoRes] = await Promise.all([
+      fetch('https://places.googleapis.com/v1/places:searchNearby', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': mapsApiKey,
+          'X-Goog-FieldMask': 'places.displayName,places.location,places.types,places.formattedAddress'
+        },
+        body: JSON.stringify({
+          languageCode: 'es',
+          rankPreference: 'DISTANCE',
+          maxResultCount: 20,
+          locationRestriction: {
+            circle: {
+              center: { latitude: lat, longitude: lng },
+              radius: 95
+            }
+          }
+        })
+      }).catch(() => null),
+      fetch(
+        `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&language=es&result_type=route&key=${encodeURIComponent(mapsApiKey)}`
+      ).catch(() => null)
+    ]);
+
+    let streetFallback = '';
+    if (geoRes && geoRes.ok) {
+      const geoJson = await geoRes.json().catch(() => null);
+      const firstRoute = geoJson?.results?.[0];
+      if (firstRoute?.address_components?.[0]?.long_name) {
+        streetFallback = String(firstRoute.address_components[0].long_name).trim();
+      }
+    }
+
+    const buckets: Record<keyof BankColindancias, Array<{ name: string; types: string[]; distM: number; addr: string }>> = {
+      norte: [],
+      sur: [],
+      este: [],
+      oeste: []
+    };
+
+    if (nearbyRes && nearbyRes.ok) {
+      const json = await nearbyRes.json().catch(() => null);
+      const places: any[] = Array.isArray(json?.places) ? json.places : [];
+      for (const p of places) {
+        const pLat = p?.location?.latitude;
+        const pLng = p?.location?.longitude;
+        if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
+        const name = String(p?.displayName?.text || '').trim();
+        if (!name) continue;
+        const distM = Math.round(haversineMeters(lat, lng, pLat, pLng));
+        if (distM < 8) continue;
+        const lower = name.toLowerCase();
+        if (originLower && originLower.length > 3 && lower.includes(originLower) && distM < 30) continue;
+        if (/banamex|citibanamex/i.test(name) && distM < 25) continue;
+        const types: string[] = Array.isArray(p?.types) ? p.types : [];
+        const addr = String(p?.formattedAddress || '').trim();
+        const b = compassBearingDeg(lat, lng, pLat, pLng);
+        const dir: keyof BankColindancias =
+          b >= 315 || b < 45 ? 'norte' : b < 135 ? 'este' : b < 225 ? 'sur' : 'oeste';
+        buckets[dir].push({ name, types, distM, addr });
+      }
+      (['norte', 'sur', 'este', 'oeste'] as const).forEach((d) =>
+        buckets[d].sort((a, b) => a.distM - b.distM)
+      );
+    }
+
+    return {
+      norte: pickBest('Norte', buckets.norte, streetFallback),
+      sur: pickBest('Sur', buckets.sur, streetFallback),
+      este: pickBest('Este', buckets.este, streetFallback),
+      oeste: pickBest('Oeste', buckets.oeste, streetFallback)
+    };
+  } catch {
+    return null;
+  }
+}

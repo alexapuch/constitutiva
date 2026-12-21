@@ -35,6 +35,7 @@ import {
   computeBankFireRiskFromM2,
   computeBankSolidsEstimate,
   computeBankSolidsGlobalEstimate,
+  detectImmediateColindancias,
   discoverNearbyPoolForPicker,
   duplicateBankPIPCForNewYear,
   findNearestAlternateBankBranch,
@@ -230,9 +231,10 @@ export default function BankPIPCModalSection({
 
     setBusyGeo(true);
     try {
-      const [risks, nearestAlt] = await Promise.all([
+      const [risks, nearestAlt, autoColindancias] = await Promise.all([
         discoverSurroundingRisksForCoords(lat, lng, mapsApiKey),
-        findNearestAlternateBankBranch(lat, lng, mapsApiKey, BANK_PROFILES[data.bankId]?.name || 'Banamex')
+        findNearestAlternateBankBranch(lat, lng, mapsApiKey, BANK_PROFILES[data.bankId]?.name || 'Banamex'),
+        detectImmediateColindancias(lat, lng, mapsApiKey, data.sucursal)
       ]);
       const six = risks.slice(0, 6).map((r) => ({
         name: r.name,
@@ -282,7 +284,17 @@ export default function BankPIPCModalSection({
         nearbySixPlaces: six,
         croquis200mDataUrl: croqUrl || (coordsChanged ? undefined : data.croquis200mDataUrl),
         alternateBranchName: altName,
-        alternateBranchDistance: altDist
+        alternateBranchDistance: altDist,
+        ...(autoColindancias
+          ? {
+              colindancias: {
+                norte: !coordsChanged && data.colindancias?.norte?.predio?.trim() ? data.colindancias.norte : autoColindancias.norte,
+                sur: !coordsChanged && data.colindancias?.sur?.predio?.trim() ? data.colindancias.sur : autoColindancias.sur,
+                este: !coordsChanged && data.colindancias?.este?.predio?.trim() ? data.colindancias.este : autoColindancias.este,
+                oeste: !coordsChanged && data.colindancias?.oeste?.predio?.trim() ? data.colindancias.oeste : autoColindancias.oeste
+              }
+            }
+          : {})
       });
     } finally {
       setBusyGeo(false);
@@ -1554,7 +1566,12 @@ export default function BankPIPCModalSection({
                           return;
                         }
                         try {
-                          const found = await findNearestAlternateBankBranch(data.lat, data.lng, data.bankId, mapsApiKey);
+                          const found = await findNearestAlternateBankBranch(
+                            data.lat,
+                            data.lng,
+                            mapsApiKey,
+                            BANK_PROFILES[data.bankId]?.name || 'Banamex'
+                          );
                           if (found && !isAtmOnlyOrInvalidAlternateBranch(found.name, data.sucursal)) {
                             patch({
                               alternateBranchName: found.name,
@@ -1606,8 +1623,42 @@ export default function BankPIPCModalSection({
 
               {/* Colindancias inmediatas (Norte, Sur, Este, Oeste) */}
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/40 border border-slate-200 dark:border-gray-700 space-y-2">
-                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#004650] dark:text-teal-300">
-                  Colindancias inmediatas del inmueble
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#004650] dark:text-teal-300">
+                    Colindancias inmediatas del inmueble
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyGeo || !data.lat || !data.lng}
+                    onClick={async () => {
+                      if (!mapsApiKey) {
+                        Swal.fire('Sin clave de Maps', 'Configura la clave de Google Maps para detectar colindancias.', 'info');
+                        return;
+                      }
+                      setBusyGeo(true);
+                      try {
+                        const detected = await detectImmediateColindancias(data.lat, data.lng, mapsApiKey, data.sucursal);
+                        if (detected) {
+                          patch({ colindancias: detected });
+                          Swal.fire({
+                            toast: true,
+                            position: 'top-end',
+                            icon: 'success',
+                            title: 'Colindancias detectadas automáticamente',
+                            showConfirmButton: false,
+                            timer: 2200
+                          });
+                        } else {
+                          Swal.fire('Sin resultados', 'No se pudieron obtener colindancias para estas coordenadas.', 'info');
+                        }
+                      } finally {
+                        setBusyGeo(false);
+                      }
+                    }}
+                    className="text-[10px] font-bold text-[#004650] dark:text-teal-300 hover:underline disabled:opacity-50"
+                  >
+                    Autodetectar con coordenadas
+                  </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {(['norte', 'sur', 'este', 'oeste'] as const).map((dir) => {
