@@ -6,6 +6,7 @@ import {
   DEFAULT_BANK_INTERNAL_RISKS,
   PastedEvidenceImage,
   PlanLayerId,
+  buildColindanciaDescription,
   computeBankFireRiskEvaluation,
   getEffectiveLayerElements,
   getRegisteredFixedPopulation,
@@ -724,11 +725,10 @@ export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PD
   const colRow = (label: string, item?: { predio: string; giro: string; descripcion: string; riesgo: string }) => {
     const predio = item?.predio?.trim() || 'Por verificar en sitio';
     const giro = item?.giro?.trim() || '—';
-    const desc = item?.descripcion?.trim() || 'Predio o vialidad inmediata colindante con el inmueble.';
-    const rawRisk = item?.riesgo?.trim() || '';
     const matchSr = (data.surroundingRisks || []).find(
       (r) => r?.name && r.name.trim().toLowerCase() === predio.toLowerCase()
     );
+    const rawRisk = item?.riesgo?.trim() || '';
     const inferred = inferColindanciaRisk(matchSr?.types || [], predio, giro);
     const riesgo =
       rawRisk && rawRisk.toLowerCase() !== 'bajo'
@@ -738,6 +738,23 @@ export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PD
           : inferred !== 'Bajo'
             ? inferred
             : rawRisk || 'Bajo';
+
+    const distMatch =
+      String(matchSr?.distance || item?.descripcion || '').match(/(\d+)\s*(?:m|mts|metros)\b/i);
+    const distM = distMatch ? parseInt(distMatch[1], 10) : undefined;
+    const rawDesc = (item?.descripcion || '').trim();
+    const isBadDesc =
+      !rawDesc ||
+      /sin riesgo aparente/i.test(rawDesc) ||
+      /colinda al \w+ con \d+\.?$/i.test(rawDesc) ||
+      /riesgo bajo de afectaci[oó]n directa/i.test(rawDesc) && riesgo.toLowerCase() !== 'bajo' ||
+      /establecimiento tipo .* ubicado a \d+ metros/i.test(rawDesc) ||
+      /predio o vialidad inmediata colindante/i.test(rawDesc);
+
+    const desc = isBadDesc
+      ? buildColindanciaDescription({ label, predio, giro, riesgo, distM })
+      : rawDesc;
+
     return [label, predio, giro, desc, riesgo];
   };
   drawCorporateTable(

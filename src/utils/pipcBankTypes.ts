@@ -2198,6 +2198,45 @@ function normalizeRiskLevel(raw?: string): 'Alto' | 'Medio' | 'Bajo' | '' {
   return '';
 }
 
+export function buildColindanciaDescription(params: {
+  label: string;
+  predio: string;
+  giro: string;
+  riesgo: string;
+  distM?: number;
+}): string {
+  const label = params.label || 'entorno';
+  const predio = (params.predio || '').trim();
+  const giro = (params.giro || '').trim();
+  const giroLower = giro.toLowerCase();
+  const riesgo = normalizeRiskLevel(params.riesgo) || 'Bajo';
+  const distTxt = typeof params.distM === 'number' && params.distM > 0 ? ` a aprox. ${params.distM} m` : '';
+
+  if (/vialidad|tr[aá]nsito/i.test(giroLower) || /^(c\.|calle|av\.|avenida|blvd|boulevard|paseo|cerrada|privada)\b/i.test(predio)) {
+    const streetRef = predio && !/^\d+$/.test(predio) ? ` (${predio})` : '';
+    return `Colinda al ${label} con vialidad pública${streetRef} de circulación vehicular y peatonal; permite el acceso de unidades de emergencia y requiere precaución durante evacuaciones.`;
+  }
+  if (/centro\s*comercial|plaza/i.test(giroLower) || /\bplaza\b/i.test(predio)) {
+    return `Colinda al ${label} con centro comercial (${predio})${distTxt}, con locales y afluencia constante de público; puede incrementar el flujo peatonal y vehicular ante una evacuación.`;
+  }
+  if (/bancar|banco/i.test(giroLower)) {
+    return `Colinda al ${label} con inmueble de servicios financieros (${predio})${distTxt}, con afluencia moderada de usuarios y controles internos de seguridad; riesgo ${riesgo.toLowerCase()} de afectación directa.`;
+  }
+  if (/farmac/i.test(giroLower)) {
+    return `Colinda al ${label} con farmacia (${predio})${distTxt}, de operación comercial continua y atención al público; nivel de exposición ${riesgo.toLowerCase()} respecto al inmueble.`;
+  }
+  if (/gasolin|pemex|combustible|gas\s*l\.?p|taller|subestaci|industrial/i.test(`${giroLower} ${predio.toLowerCase()}`)) {
+    return `Colinda al ${label} con ${giroLower || 'establecimiento de riesgo'} (${predio})${distTxt}; representa riesgo químico-tecnológico o de incendio que requiere vigilancia preventiva.`;
+  }
+  if (riesgo === 'Alto') {
+    return `Colinda al ${label} con ${giroLower || 'establecimiento'} (${predio})${distTxt}; presenta condiciones operativas con potencial de afectación alta en caso de emergencia.`;
+  }
+  if (riesgo === 'Medio') {
+    return `Colinda al ${label} con ${giroLower || 'establecimiento comercial'} (${predio})${distTxt}, con afluencia de personas y actividad continua; riesgo moderado de afectación indirecta.`;
+  }
+  return `Colinda al ${label} con ${giroLower || 'predio o comercio'} (${predio})${distTxt}, de actividad habitual y bajo potencial de afectación directa al establecimiento.`;
+}
+
 /**
  * Detecta automáticamente las colindancias inmediatas (Norte, Sur, Este, Oeste)
  * a partir de las coordenadas de la sucursal usando Google Places Nearby Search (radio corto 95 m)
@@ -2237,9 +2276,13 @@ export async function detectImmediateColindancias(
       return {
         predio: best.name,
         giro: giroShort,
-        descripcion:
-          best.riskDescription?.trim() ||
-          `Establecimiento de riesgo circundante ubicado al ${label} a aprox. ${best.distM} m.`,
+        descripcion: buildColindanciaDescription({
+          label,
+          predio: best.name,
+          giro: giroShort,
+          riesgo: finalRisk,
+          distM: best.distM
+        }),
         riesgo: finalRisk
       };
     }
@@ -2247,20 +2290,31 @@ export async function detectImmediateColindancias(
       const best = nearbyList[0];
       const giroRaw = translatePlaceToSpanishCategory(best.types, undefined, best.name);
       const giroShort = giroRaw.split('—')[0].trim() || 'Comercio / Servicio';
-      const addrHint = best.addr ? ` (${best.addr.split(',')[0].trim()})` : '';
+      const finalRisk = inferColindanciaRisk(best.types, best.name, giroShort);
       return {
         predio: best.name,
         giro: giroShort,
-        descripcion: `Colindancia inmediata al ${label} a aprox. ${best.distM} m${addrHint}.`,
-        riesgo: inferColindanciaRisk(best.types, best.name, giroShort)
+        descripcion: buildColindanciaDescription({
+          label,
+          predio: best.name,
+          giro: giroShort,
+          riesgo: finalRisk,
+          distM: best.distM
+        }),
+        riesgo: finalRisk
       };
     }
     return {
       predio: streetFallback || `Vialidad o predio al ${label}`,
       giro: streetFallback ? 'Vialidad / Tránsito' : 'Por verificar en sitio',
       descripcion: streetFallback
-        ? `Colinda al ${label} con ${streetFallback}.`
-        : `Sin establecimiento registrado de forma inmediata al ${label}; verificar físicamente.`,
+        ? buildColindanciaDescription({
+            label,
+            predio: streetFallback,
+            giro: 'Vialidad / Tránsito',
+            riesgo: 'Bajo'
+          })
+        : `Sin establecimiento registrado de forma inmediata al ${label}; verificar físicamente el predio o vialidad colindante.`,
       riesgo: 'Bajo'
     };
   };
@@ -2340,8 +2394,11 @@ export async function detectImmediateColindancias(
     if (geoRes && geoRes.ok) {
       const geoJson = await geoRes.json().catch(() => null);
       const firstRoute = geoJson?.results?.[0];
-      if (firstRoute?.address_components?.[0]?.long_name) {
-        streetFallback = String(firstRoute.address_components[0].long_name).trim();
+      const routeComp = Array.isArray(firstRoute?.address_components)
+        ? firstRoute.address_components.find((c: any) => Array.isArray(c?.types) && c.types.includes('route'))
+        : null;
+      if (routeComp?.long_name && !/^\d+$/.test(String(routeComp.long_name).trim())) {
+        streetFallback = String(routeComp.long_name).trim();
       }
     }
 
