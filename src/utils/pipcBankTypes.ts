@@ -1139,6 +1139,22 @@ export const BANK_DEFAULT_FLAMMABLE_LIQ_LITERS = 10;
 export const BANK_DEFAULT_COMBUSTIBLE_LIQ_LITERS = 250;
 export const BANK_DEFAULT_PYROPHORIC_KG = 0;
 
+/**
+ * Estima de forma determinística los litros de líquidos inflamables de referencia
+ * (limpieza, desinfección y mantenimiento) según la superficie construida (m²).
+ * Ej.: <250 m² → 6 L, 250–449 → 8 L, 450–649 → 10 L, 650–849 → 12 L, 850–1,099 → 14 L, >=1,100 → 16 L.
+ */
+export function computeDefaultFlammableLiqLiters(m2Input: string | number): number {
+  const m2 = Math.max(0, parseFloat(String(m2Input || '0').replace(/,/g, '')) || 0);
+  if (m2 <= 0) return BANK_DEFAULT_FLAMMABLE_LIQ_LITERS;
+  if (m2 < 250) return 6;
+  if (m2 < 450) return 8;
+  if (m2 < 650) return 10;
+  if (m2 < 850) return 12;
+  if (m2 < 1100) return 14;
+  return 16;
+}
+
 export type FireSolidsMethod = 'global_20kg_m2' | 'desglose_personal' | 'confirmado';
 
 export interface FireSolidsBreakdown {
@@ -1254,12 +1270,13 @@ export function computeBankFireRiskEvaluation(params: {
   // Priorizar inventarios documentados; si no están confirmados y el campo está vacío o en 0,
   // aplicar automáticamente los parámetros internos de referencia del perfil bancario.
   const gas = gasOpt ?? BANK_DEFAULT_GAS_LITERS;
+  const autoFlamm = computeDefaultFlammableLiqLiters(m2);
   const flamm =
     liquidsConfirmed && flammOpt !== null
       ? flammOpt
       : flammOpt !== null && flammOpt > 0
       ? flammOpt
-      : BANK_DEFAULT_FLAMMABLE_LIQ_LITERS;
+      : autoFlamm;
   const comb =
     liquidsConfirmed && combOpt !== null
       ? combOpt
@@ -1370,10 +1387,11 @@ export function computeBankFireRiskFromM2(
   const totalKgFormatted = activeMethod === 'desglose_personal'
     ? String(totalKg)
     : String(Math.round(totalKg * 100) / 100);
+  const autoFlamm = computeDefaultFlammableLiqLiters(m2Input);
   const evalRes = computeBankFireRiskEvaluation({
     superficieConstruida: m2Input,
     fireGasLiters: String(BANK_DEFAULT_GAS_LITERS),
-    fireFlammableLiqLiters: String(BANK_DEFAULT_FLAMMABLE_LIQ_LITERS),
+    fireFlammableLiqLiters: String(autoFlamm),
     fireCombustibleLiqLiters: String(BANK_DEFAULT_COMBUSTIBLE_LIQ_LITERS),
     fireSolidsKg: String(totalKg),
     firePyrophoricKg: String(BANK_DEFAULT_PYROPHORIC_KG),
@@ -1382,7 +1400,7 @@ export function computeBankFireRiskFromM2(
   });
   return {
     fireGasLiters: String(BANK_DEFAULT_GAS_LITERS),
-    fireFlammableLiqLiters: String(BANK_DEFAULT_FLAMMABLE_LIQ_LITERS),
+    fireFlammableLiqLiters: String(autoFlamm),
     fireCombustibleLiqLiters: String(BANK_DEFAULT_COMBUSTIBLE_LIQ_LITERS),
     fireSolidsKg: totalKgFormatted,
     firePyrophoricKg: String(BANK_DEFAULT_PYROPHORIC_KG),
