@@ -2498,7 +2498,29 @@ export default function BankPIPCModalSection({
                     </button>
                   </div>
                   {(data.emergencyLamps || []).map((lamp, idx) => (
-                    <div key={lamp.id} className="p-2.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 space-y-2 text-[11px]">
+                    <div
+                      key={lamp.id}
+                      onPaste={async (e) => {
+                        const items = e.clipboardData?.items;
+                        if (!items) return;
+                        for (let i = 0; i < items.length; i++) {
+                          const it = items[i];
+                          if (it.type.startsWith('image/')) {
+                            e.preventDefault();
+                            const file = it.getAsFile();
+                            if (!file) return;
+                            const url = await onCompressFile(file);
+                            patch({
+                              emergencyLamps: (data.emergencyLamps || []).map((l) =>
+                                l.id === lamp.id ? { ...l, photoDataUrl: url } : l
+                              )
+                            });
+                            break;
+                          }
+                        }
+                      }}
+                      className="p-2.5 rounded-lg bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 space-y-2 text-[11px]"
+                    >
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                         <span className="sm:col-span-1 font-extrabold text-[#004650] dark:text-teal-300">
                           {lamp.code || `LE-${String(idx + 1).padStart(2, '0')}`}
@@ -2597,12 +2619,68 @@ export default function BankPIPCModalSection({
                             }}
                           />
                         </label>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              if (!navigator.clipboard?.read) {
+                                alert('Tu navegador no permite leer el portapapeles con botón. Da clic en el recuadro "Ctrl+V" y pega la imagen directamente.');
+                                return;
+                              }
+                              const clipItems = await navigator.clipboard.read();
+                              for (const item of clipItems) {
+                                const imgType = item.types.find((t) => t.startsWith('image/'));
+                                if (imgType) {
+                                  const blob = await item.getType(imgType);
+                                  const file = new File([blob], `lampara-${lamp.code || idx + 1}.png`, { type: imgType });
+                                  const url = await onCompressFile(file);
+                                  patch({
+                                    emergencyLamps: (data.emergencyLamps || []).map((l) =>
+                                      l.id === lamp.id ? { ...l, photoDataUrl: url } : l
+                                    )
+                                  });
+                                  return;
+                                }
+                              }
+                              alert('No se encontró ninguna imagen en el portapapeles.');
+                            } catch {
+                              alert('No se pudo acceder al portapapeles. Puedes dar clic en la tarjeta y presionar Ctrl+V.');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-teal-50 dark:bg-teal-900/30 hover:bg-teal-100 text-[#004650] dark:text-teal-200 border border-teal-200 dark:border-teal-700 font-semibold"
+                          title="Pegar imagen desde el portapapeles"
+                        >
+                          Pegar imagen
+                        </button>
+                        <div
+                          tabIndex={0}
+                          className="px-2 py-1 rounded border border-dashed border-slate-300 dark:border-gray-600 text-[10px] text-slate-500 dark:text-gray-400 focus:outline-none focus:border-[#004650] focus:text-[#004650] cursor-text"
+                          title="Haz clic aquí y presiona Ctrl+V (o Cmd+V) para pegar una captura o foto"
+                        >
+                          o clic y Ctrl+V
+                        </div>
                         {lamp.photoDataUrl && (
-                          <img
-                            src={lamp.photoDataUrl}
-                            alt={lamp.code}
-                            className="h-9 w-9 object-cover rounded border border-slate-200"
-                          />
+                          <div className="relative inline-flex items-center gap-1">
+                            <img
+                              src={lamp.photoDataUrl}
+                              alt={lamp.code}
+                              className="h-9 w-9 object-cover rounded border border-slate-200"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                patch({
+                                  emergencyLamps: (data.emergencyLamps || []).map((l) =>
+                                    l.id === lamp.id ? { ...l, photoDataUrl: undefined } : l
+                                  )
+                                })
+                              }
+                              className="px-1.5 py-0.5 rounded bg-red-50 text-red-600 hover:bg-red-100 text-[10px] font-bold"
+                              title="Quitar foto"
+                            >
+                              ×
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
