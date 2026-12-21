@@ -36,6 +36,7 @@ interface BankPlanEditorProps {
 const SIGNAL_PALETTE: { type: string; label: string; imgUrl?: string; badgeColor?: string }[] = [
   { type: 'extintor', label: 'Extintor', imgUrl: '/senales/extintor.png' },
   { type: 'detector_humo', label: 'Detector de humo', imgUrl: '/senales/detector_humo.png' },
+  { type: 'lampara_emergencia', label: 'Lámpara de emergencia', imgUrl: '/senales/lampara_emergencia.png' },
   { type: 'botiquin', label: 'Botiquín', imgUrl: '/senales/botiquin.png' },
   { type: 'ruta_evacuacion', label: 'Ruta de evacuación (der.)', imgUrl: '/senales/ruta_evacuacion.png' },
   { type: 'ruta_evacuacion_izq', label: 'Ruta de evacuación (izq.)', imgUrl: '/senales/ruta_evacuacion_izq.png' },
