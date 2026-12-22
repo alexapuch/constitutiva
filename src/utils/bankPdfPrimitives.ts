@@ -410,7 +410,8 @@ export function stampBanamexFooterAndPageNum(
   sirh: string,
   pageNum: number,
   totalPages: number,
-  theme?: { primary: ReturnType<typeof rgb>; accent: ReturnType<typeof rgb> }
+  theme?: { primary: ReturnType<typeof rgb>; accent: ReturnType<typeof rgb> },
+  codeLabel = 'SIRH'
 ) {
   const { width: pw } = page.getSize();
   const primary = theme?.primary || BANAMEX_TEAL;
@@ -430,7 +431,7 @@ export function stampBanamexFooterAndPageNum(
     font: fonts.bold,
     color: rgb(1, 1, 1)
   });
-  page.drawText(`${cleanPdfText(sucursal)} · SIRH ${cleanPdfText(sirh)}`, {
+  page.drawText(`${cleanPdfText(sucursal)} · ${codeLabel} ${cleanPdfText(sirh)}`, {
     x: 44,
     y: 11,
     size: 7.5,

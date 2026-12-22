@@ -433,7 +433,14 @@ export default function BankPIPCModalSection({
             value={data.municipalityId}
             onChange={(e) => {
               const id = e.target.value as BankMunicipalityId;
-              if (MUNICIPALITY_PROFILES[id]?.available) patch({ municipalityId: id });
+              const m = MUNICIPALITY_PROFILES[id];
+              if (m?.available) {
+                patch({
+                  municipalityId: id,
+                  municipio: m.name,
+                  estado: m.state
+                });
+              }
             }}
             className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white dark:bg-gray-900 text-xs font-bold"
           >
@@ -458,7 +465,7 @@ export default function BankPIPCModalSection({
       {/* 1. Datos generales */}
       {(!isControlled || activeSec === 1) && (
       <div className="border border-slate-200 dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
-        <SecHeader num={1} title="Datos generales" icon={Building2} badge={`SIRH ${data.sirh || '—'}`} />
+        <SecHeader num={1} title="Datos generales" icon={Building2} badge={`${profile.branchCodeLabel} ${data.sirh || '—'}`} />
         {activeSec === 1 && (
           <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -473,7 +480,7 @@ export default function BankPIPCModalSection({
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold mb-1">SIRH *</label>
+                <label className="block text-[11px] font-bold mb-1">{profile.branchCodeLabel} *</label>
                 <input
                   type="text"
                   value={data.sirh}

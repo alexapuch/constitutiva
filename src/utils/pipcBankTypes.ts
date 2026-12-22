@@ -20,6 +20,7 @@ export interface BankInstitutionProfile {
   horario: string;
   representanteLegalDefault: string;
   representantesLegales: string[];
+  branchCodeLabel: 'SIRH' | 'CR' | 'CC';
   logoUrl?: string;
   primaryHex: string;
   accentHex: string;
@@ -62,6 +63,7 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
     horario: 'Lunes a viernes, de 9:00 a.m. a 4:00 p.m. Sábado y domingo cerrado.',
     representanteLegalDefault: 'DAVID ALONSO FLORES MARES',
     representantesLegales: ['DAVID ALONSO FLORES MARES'],
+    branchCodeLabel: 'SIRH',
     primaryHex: '#004650',
     accentHex: '#d71946',
     primaryRgb: [0, 70 / 255, 80 / 255],
@@ -166,6 +168,7 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
     horario: 'Lunes a viernes, de 8:30 a.m. a 4:00 p.m. Sábado y domingo cerrado.',
     representanteLegalDefault: 'RAUL OCTAVIO FLORES MARES',
     representantesLegales: ['RAUL OCTAVIO FLORES MARES', 'DAVID ALONSO FLORES MARES'],
+    branchCodeLabel: 'CR',
     logoUrl: '/bancos/bbva.png',
     primaryHex: '#004481',
     accentHex: '#1464A5',
@@ -200,6 +203,7 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
     horario: 'Lunes a viernes, de 9:00 a.m. a 4:00 p.m. Sábado y domingo cerrado.',
     representanteLegalDefault: 'RAUL OCTAVIO FLORES MARES',
     representantesLegales: ['RAUL OCTAVIO FLORES MARES'],
+    branchCodeLabel: 'CC',
     logoUrl: '/bancos/hsbc.png',
     primaryHex: '#1F2937',
     accentHex: '#DB0011',
@@ -209,7 +213,7 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
     commercialNameFormat: (sucursal, sirh) => {
       const s = (sucursal || '').trim().toUpperCase() || '[NOMBRE DE LA SUCURSAL]';
       const id = (sirh || '').trim().toUpperCase() || '[IDENTIFICADOR]';
-      return `HSBC SUC. ${s} CR ${id}`;
+      return `HSBC SUC. ${s} CC ${id}`;
     },
     areasBase: [],
     zoneLabels: ['CAJEROS AUTOMÁTICOS', 'EJECUTIVOS', 'SALA DE ESPERA', 'CAJEROS', 'BAÑOS', 'ZONA ASEO', 'PASILLOS INTERNOS'],
@@ -237,18 +241,22 @@ export const MUNICIPALITY_PROFILES: Record<BankMunicipalityId, MunicipalityProfi
   },
   playa_del_carmen: {
     id: 'playa_del_carmen',
-    name: 'Playa del Carmen (Próximamente)',
+    name: 'Playa del Carmen',
     state: 'Quintana Roo',
-    available: false,
-    normativeNote: 'Reglamento Municipal de Protección Civil de Solidaridad.',
+    available: true,
+    templateAssetUrl: PIPC_BANAMEX_MERIDA_V15_URL,
+    normativeNote:
+      'Ley de Protección Civil del Estado de Quintana Roo y Reglamento Municipal de Protección Civil de Solidaridad.',
     ocupacionM2PorPersona: 9.3
   },
   cancun: {
     id: 'cancun',
-    name: 'Cancún (Próximamente)',
+    name: 'Cancún',
     state: 'Quintana Roo',
-    available: false,
-    normativeNote: 'Reglamento Municipal de Protección Civil de Benito Juárez.',
+    available: true,
+    templateAssetUrl: PIPC_BANAMEX_MERIDA_V15_URL,
+    normativeNote:
+      'Ley de Protección Civil del Estado de Quintana Roo y Reglamento Municipal de Protección Civil de Benito Juárez.',
     ocupacionM2PorPersona: 9.3
   },
   tulum: {

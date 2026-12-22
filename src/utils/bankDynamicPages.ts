@@ -15,6 +15,7 @@ import {
   translatePlaceToSpanishCategory
 } from './pipcBankTypes';
 import { migrateLegacyBotiquinRecord } from './pipcBotiquines';
+import { getMunicipalityContent } from './bankMunicipalityProfiles';
 import {
   BANK_ACTIVITIES_INSTITUTIONAL_TEXT,
   resolveMeetingPointHasSignage
@@ -997,12 +998,9 @@ export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Prom
   });
   ref.y -= 32;
 
-  // Destinatario
-  const addresseeLines = [
-    'MIGUEL DARÍO SOTO HERRERA',
-    'TITULAR DE LA COORDINACIÓN MUNICIPAL DE PROTECCIÓN CIVIL',
-    'PRESENTE'
-  ];
+  // Destinatario (Mérida intacto; Playa del Carmen / Cancún usan autoridad municipal correspondiente)
+  const mContent = getMunicipalityContent(data.municipalityId);
+  const addresseeLines = mContent.addresseeLines;
   for (const ln of addresseeLines) {
     ref.page.drawText(ln, {
       x: 44,
@@ -1022,7 +1020,7 @@ export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Prom
 
   const paragraphs = [
     `POR MEDIO DE LA PRESENTE MANIFIESTO QUE LOS DATOS, INFORMES Y DOCUMENTACIÓN QUE INTEGRAN LA CARPETA DEL PROGRAMA INTERNO DE PROTECCIÓN CIVIL A NOMBRE DE "${razonUpper}", DE NOMBRE COMERCIAL "${commUpper}" Y GIRO COMERCIAL "${giroUpper}", CON DIRECCIÓN: ${domUpper}, SON VERÍDICOS.`,
-    'CON BASE EN LOS LINEAMIENTOS DEL CENTRO NACIONAL DE PREVENCIÓN DE DESASTRES; NORMAS OFICIALES DE LA SECRETARÍA DE GOBERNACIÓN Y DEL SISTEMA NACIONAL DE PROTECCIÓN CIVIL (NOM-002-STPS-2010, NOM-003-SEGOB-2011 Y GUÍA TÉCNICA PARA LA ELABORACIÓN E INSTRUMENTACIÓN DEL PROGRAMA INTERNO DE PROTECCIÓN CIVIL, EMITIDA POR LA SEGOB); NORMAS OFICIALES DE LA SECRETARÍA DEL TRABAJO Y PREVISIÓN SOCIAL (NOM-001-STPS-2008, NOM-002-STPS-2010 Y NOM-026-STPS-2008); Y EL REGLAMENTO DE LA UNIDAD MUNICIPAL DE PROTECCIÓN CIVIL. INSTITUCIÓN QUE REQUIERE EL ESTUDIO: SISTEMA ESTATAL DE PROTECCIÓN CIVIL DEL ESTADO DE YUCATÁN.',
+    `CON BASE EN LOS LINEAMIENTOS DEL CENTRO NACIONAL DE PREVENCIÓN DE DESASTRES; NORMAS OFICIALES DE LA SECRETARÍA DE GOBERNACIÓN Y DEL SISTEMA NACIONAL DE PROTECCIÓN CIVIL (NOM-002-STPS-2010, NOM-003-SEGOB-2011 Y GUÍA TÉCNICA PARA LA ELABORACIÓN E INSTRUMENTACIÓN DEL PROGRAMA INTERNO DE PROTECCIÓN CIVIL, EMITIDA POR LA SEGOB); NORMAS OFICIALES DE LA SECRETARÍA DEL TRABAJO Y PREVISIÓN SOCIAL (NOM-001-STPS-2008, NOM-002-STPS-2010 Y NOM-026-STPS-2008); Y EL ${mContent.legalFrameworkUpper}`,
     'POR LO QUE SE EXTIENDE ESTA CARTA DE RESPONSABILIDAD, CONOCIENDO LOS ALCANCES QUE PUDIERA TENER EL DAR INFORMACIÓN FALSA O INEXACTA A UNA AUTORIDAD.',
     'ANEXO LA DOCUMENTACIÓN CORRESPONDIENTE PARA DAR CUMPLIMIENTO A LOS TRÁMITES RESPECTIVOS.'
   ];
@@ -4468,10 +4466,11 @@ export function renderPresentacionP21(ctx: DynamicRenderCtx): PDFPage[] {
   y -= 10;
 
   // Marco de elaboración
+  const mPres = getMunicipalityContent(ctx.data.municipalityId);
   y = drawBand('Marco de elaboración', y);
   drawJustifiedBlock(
     ref.page,
-    'La metodología atiende la Ley General de Protección Civil y su Reglamento, la Ley de Protección Civil del Estado de Yucatán, el Reglamento de Protección Civil del Municipio de Mérida, las normas oficiales mexicanas y demás disposiciones aplicables. Se toma como referencia el esquema municipal para el registro del PIPC, actualizado el 23 de octubre de 2026.',
+    `La metodología atiende la Ley General de Protección Civil y su Reglamento, ${mPres.legalFrameworkShort}, las normas oficiales mexicanas y demás disposiciones aplicables. ${mPres.normativeReference}`,
     44,
     y,
     524,

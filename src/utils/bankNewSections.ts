@@ -20,6 +20,7 @@ import {
   resolveBranchJobRiskProfiles
 } from './bankCatalogs';
 import { renderPlanLayerToDataUrl } from './bankPlanRenderer';
+import { getMunicipalityContent } from './bankMunicipalityProfiles';
 
 export interface NewSectionCtx {
   outDoc: PDFDocument;
@@ -1387,9 +1388,10 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
     st.y -= 7;
   };
 
+  const mCont = getMunicipalityContent(data.municipalityId);
   drawSub(
     '1. Fundamento legal',
-    'El presente Plan de Continuidad de Operaciones se elabora conforme a la Ley General de Protección Civil y su Reglamento, la Ley de Protección Civil del Estado de Yucatán, el Reglamento de Protección Civil del Municipio de Mérida y los lineamientos institucionales de Banco Nacional de México, S.A.'
+    `El presente Plan de Continuidad de Operaciones se elabora conforme a la Ley General de Protección Civil y su Reglamento, ${mCont.legalFrameworkShort} y los lineamientos institucionales correspondientes.`
   );
   drawSub(
     '2. Propósito',

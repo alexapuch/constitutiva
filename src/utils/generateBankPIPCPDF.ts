@@ -194,6 +194,7 @@ export async function generateBankPIPCPDF(
   const brandPrimary = rgb(profile.primaryRgb[0], profile.primaryRgb[1], profile.primaryRgb[2]);
   const brandAccent = rgb(profile.accentRgb[0], profile.accentRgb[1], profile.accentRgb[2]);
   const brandLogoImg = isCustomBrand && profile.logoUrl ? await embedImageAuto(outDoc, profile.logoUrl) : null;
+  const codeLabel = profile.branchCodeLabel || 'SIRH';
   const sucursalClean = cleanPdfText(data.sucursal) || 'SUCURSAL';
   const sirhClean = cleanPdfText(data.sirh) || '0000';
   const ejercicioClean = cleanPdfText(data.ejercicio) || '2026';
@@ -501,7 +502,7 @@ export async function generateBankPIPCPDF(
     // Pie interno de la tarjeta
     const footText = isMajorChapter
       ? cleanPdfText(`${data.razonSocial}  ·  ${commercialName}`)
-      : cleanPdfText(`${sucursalClean} · SIRH ${sirhClean} · ${ejercicioClean}`);
+      : cleanPdfText(`${sucursalClean} · ${codeLabel} ${sirhClean} · ${ejercicioClean}`);
     divPage.drawText(footText.slice(0, 92), {
       x: cardX + 26,
       y: cardY + 26,
@@ -993,11 +994,11 @@ export async function generateBankPIPCPDF(
     if (pNum === 1) {
       drawMaskedText(page, ejercicioClean, 44, 622.9, 260, 22, fontBold, 18, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
       drawMaskedText(page, sucursalClean, 44, 430.3, 520, 24, fontBold, 19, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
-      drawMaskedText(page, `SIRH ${sirhClean}`, 44, 398.3, 300, 22, fontBold, 16, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
+      drawMaskedText(page, `${codeLabel} ${sirhClean}`, 44, 398.3, 300, 22, fontBold, 16, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
       drawMaskedText(page, data.domicilio || '', 57, 269, 490, 14, fontRegular, 10, BANAMEX_DARK_TEXT, -3, 490, BANAMEX_CARD_BG);
       drawMaskedText(page, `${data.municipio}, ${data.estado}`, 57, 256.3, 420, 13, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_CARD_BG);
     } else if (new Set([19, 20, 33, 35, 40, 61, 67, 69, 82, 85, 90, 92, 98, 116, 120, 124, 129]).has(pNum)) {
-      drawMaskedText(page, `${sucursalClean} · SIRH ${sirhClean} · ${ejercicioClean}`, 66, 212, 430, 16, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_CARD_BG);
+      drawMaskedText(page, `${sucursalClean} · ${codeLabel} ${sirhClean} · ${ejercicioClean}`, 66, 212, 430, 16, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_CARD_BG);
     } else if (pNum === 34) {
       drawMaskedText(page, `CRONOGRAMA DE ACTIVIDADES ${ejercicioClean}`, 44, 629, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
     } else if (pNum === 48) {
@@ -1181,7 +1182,8 @@ export async function generateBankPIPCPDF(
       sirhClean,
       i + 1,
       totalFinal,
-      isCustomBrand ? { primary: brandPrimary, accent: brandAccent } : undefined
+      isCustomBrand ? { primary: brandPrimary, accent: brandAccent } : undefined,
+      codeLabel
     );
   }
 
@@ -1207,7 +1209,7 @@ export async function generateBankPIPCPDF(
     }
   }
   const blob = new Blob([finalOutBytes as unknown as BlobPart], { type: 'application/pdf' });
-  const fileName = `P.I.P.C. ${ejercicioClean} ${sucursalClean}${sirhClean ? ` SIRH ${sirhClean}` : ''}`
+  const fileName = `P.I.P.C. ${ejercicioClean} ${sucursalClean}${sirhClean ? ` ${codeLabel} ${sirhClean}` : ''}`
     .replace(/[\\/:*?"<>|]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
