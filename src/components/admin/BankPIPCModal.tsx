@@ -510,7 +510,7 @@ export default function BankPIPCModal({
                 </h2>
                 {activeBranchId && bankData?.sirh && (
                   <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded bg-slate-100 dark:bg-gray-800 text-[10px] font-bold text-slate-600 dark:text-gray-300">
-                    SIRH {bankData.sirh}
+                    {(BANK_PROFILES[bankData.bankId]?.branchCodeLabel || 'SIRH')} {bankData.sirh}
                   </span>
                 )}
               </div>

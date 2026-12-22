@@ -138,7 +138,7 @@ export default function BankBranchesDashboard({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar sucursal, SIRH, banco o municipio..."
+            placeholder="Buscar sucursal, SIRH/CR/CC, banco o municipio..."
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-xs text-slate-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#004650]/25"
           />
         </div>
@@ -248,13 +248,15 @@ export default function BankBranchesDashboard({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">SIRH / Ejercicio</label>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                {BANK_PROFILES[newBankId]?.branchCodeLabel || 'SIRH'} / Ejercicio
+              </label>
               <div className="grid grid-cols-2 gap-1.5">
                 <input
                   type="text"
                   value={newSirh}
                   onChange={(e) => setNewSirh(e.target.value)}
-                  placeholder="SIRH"
+                  placeholder={BANK_PROFILES[newBankId]?.branchCodeLabel || 'SIRH'}
                   className="w-full px-2 py-2 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
                 />
                 <input
@@ -313,6 +315,7 @@ export default function BankBranchesDashboard({
         <div className="space-y-3">
           {filtered.map((branch) => {
             const bankName = BANK_PROFILES[branch.data.bankId]?.name || 'Banamex';
+            const codeLabel = BANK_PROFILES[branch.data.bankId]?.branchCodeLabel || 'SIRH';
             const isComplete = branch.progressPercent >= 100;
             const isMenuOpen = openMenuId === branch.id;
 
@@ -331,7 +334,7 @@ export default function BankBranchesDashboard({
                         {branch.data.sucursal || branch.commercialName}
                       </h3>
                       <div className="text-xs text-slate-500 dark:text-gray-400">
-                        {bankName} · SIRH {branch.data.sirh || '---'}
+                        {bankName} · {codeLabel} {branch.data.sirh || '---'}
                       </div>
                       <div className="text-[11px] text-slate-400">
                         {branch.data.municipio || 'Mérida'} · Ejercicio {branch.data.ejercicio || '2026'} · Act. {formatDate(branch.updatedAt)}
