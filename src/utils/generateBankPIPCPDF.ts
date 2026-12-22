@@ -1094,28 +1094,143 @@ export async function generateBankPIPCPDF(
   // Estampar encabezados, pies dinámicos y numeración real corrida
   report('Actualizando encabezados, pies y numeración...', 88);
   const totalFinal = finalPagesMeta.length;
-  // Si se seleccionó BBVA o HSBC, personalizar también la portada (página 0) con su color y logo
+  // Si se seleccionó BBVA o HSBC, redibujar la portada (página 0) desde cero con 100% identidad visual del banco (sin residuos de Banamex ni marco en el logo)
   if (isCustomBrand && finalPagesMeta[0]?.page) {
     const coverPg = finalPagesMeta[0].page;
     const { width: cw, height: ch } = coverPg.getSize();
+
+    // Limpiar completamente la portada base (elimina logo Banamex, franjas, textos y colores residuales)
+    coverPg.drawRectangle({ x: 0, y: 0, width: cw, height: ch, color: rgb(1, 1, 1) });
+
     // Franja superior corporativa del banco
-    coverPg.drawRectangle({ x: 0, y: ch - 12, width: cw, height: 12, color: brandPrimary });
-    coverPg.drawRectangle({ x: 0, y: ch - 16, width: cw * 0.35, height: 4, color: brandAccent });
-    // Reemplazar bloque de logo Banamex en esquina superior con tarjeta blanca limpia + logo oficial del banco
-    coverPg.drawRectangle({ x: 36, y: ch - 96, width: 220, height: 64, color: rgb(1, 1, 1), borderColor: brandAccent, borderWidth: 1 });
+    coverPg.drawRectangle({ x: 0, y: ch - 14, width: cw, height: 14, color: brandPrimary });
+    coverPg.drawRectangle({ x: 0, y: ch - 18, width: cw * 0.34, height: 4, color: brandAccent });
+
+    // Logo oficial del banco sin recuadro ni borde
     if (brandLogoImg) {
-      drawImageFitted(coverPg, brandLogoImg, 46, ch - 88, 200, 48);
+      drawImageFitted(coverPg, brandLogoImg, 44, ch - 120, 210, 62);
     } else {
-      coverPg.drawText(profile.name, { x: 52, y: ch - 72, size: 22, font: fontBold, color: brandPrimary });
+      coverPg.drawText(profile.name, { x: 44, y: ch - 96, size: 30, font: fontBold, color: brandPrimary });
     }
-    // Pie de portada con color institucional del banco
-    coverPg.drawRectangle({ x: 0, y: 0, width: cw, height: 34, color: brandPrimary });
-    coverPg.drawRectangle({ x: 0, y: 34, width: cw, height: 3, color: brandAccent });
-    const cFoot = `${profile.razonSocial}`;
-    coverPg.drawText(cleanPdfText(cFoot).slice(0, 96), {
+
+    // Etiqueta del ejercicio
+    const yearW = Math.max(96, fontBold.widthOfTextAtSize(ejercicioClean, 16) + 26);
+    coverPg.drawRectangle({ x: 44, y: 612, width: yearW, height: 28, color: brandPrimary });
+    coverPg.drawText(cleanPdfText(ejercicioClean), {
+      x: 56,
+      y: 620,
+      size: 16,
+      font: fontBold,
+      color: rgb(1, 1, 1)
+    });
+
+    // Título principal
+    const titleLines = ['PROGRAMA', 'INTERNO DE', 'PROTECCIÓN CIVIL'];
+    let ty = 556;
+    for (const line of titleLines) {
+      coverPg.drawText(line, {
+        x: 44,
+        y: ty,
+        size: 36,
+        font: fontBold,
+        color: brandPrimary
+      });
+      ty -= 42;
+    }
+
+    // Línea divisoria bicolor del banco
+    coverPg.drawRectangle({ x: 44, y: 454, width: 118, height: 4, color: brandAccent });
+    coverPg.drawRectangle({ x: 162, y: 454, width: 406, height: 4, color: brandPrimary });
+
+    // Banda de nombre de la sucursal
+    const sucText = cleanPdfText(sucursalClean).toUpperCase();
+    coverPg.drawRectangle({ x: 44, y: 410, width: 524, height: 30, color: brandPrimary });
+    const sucSize = fontBold.widthOfTextAtSize(sucText, 17) > 498 ? 13.5 : 17;
+    coverPg.drawText(sucText, {
+      x: 56,
+      y: 419,
+      size: sucSize,
+      font: fontBold,
+      color: rgb(1, 1, 1)
+    });
+
+    // Banda de identificador (CR para BBVA / CC para HSBC)
+    const codeText = cleanPdfText(`${codeLabel} ${sirhClean}`);
+    const codeBarW = Math.max(150, fontBold.widthOfTextAtSize(codeText, 15) + 28);
+    coverPg.drawRectangle({ x: 44, y: 374, width: codeBarW, height: 26, color: brandAccent });
+    coverPg.drawText(codeText, {
+      x: 56,
+      y: 382,
+      size: 15,
+      font: fontBold,
+      color: rgb(1, 1, 1)
+    });
+
+    // Razón social del banco seleccionado (nunca Banamex)
+    const rzText = cleanPdfText(data.razonSocial || profile.razonSocial);
+    const rzSize = fontRegular.widthOfTextAtSize(rzText, 9.5) > 524 ? 8.2 : 9.5;
+    coverPg.drawText(rzText, {
       x: 44,
-      y: 13,
-      size: 7,
+      y: 350,
+      size: rzSize,
+      font: fontBold,
+      color: rgb(0.2, 0.25, 0.3)
+    });
+
+    // Tarjeta de ubicación del establecimiento
+    const cardBg = rgb(0.955, 0.965, 0.978);
+    const cardX = 44;
+    const cardY = 216;
+    const cardW = 524;
+    const cardH = 82;
+    coverPg.drawRectangle({ x: cardX, y: cardY, width: cardW, height: cardH, color: cardBg });
+    coverPg.drawRectangle({ x: cardX, y: cardY, width: 4, height: cardH, color: brandAccent });
+    coverPg.drawText('UBICACIÓN DEL ESTABLECIMIENTO', {
+      x: cardX + 16,
+      y: cardY + 58,
+      size: 9.5,
+      font: fontBold,
+      color: brandPrimary
+    });
+    const domText = cleanPdfText(data.domicilio || '');
+    if (domText) {
+      const domSize = fontRegular.widthOfTextAtSize(domText, 10) > 490 ? 8.5 : 10;
+      coverPg.drawText(domText.slice(0, 96), {
+        x: cardX + 16,
+        y: cardY + 37,
+        size: domSize,
+        font: fontRegular,
+        color: BANAMEX_DARK_TEXT
+      });
+    }
+    const locText = cleanPdfText(`${data.municipio || ''}${data.estado ? `, ${data.estado}` : ''}`);
+    if (locText) {
+      coverPg.drawText(locText, {
+        x: cardX + 16,
+        y: cardY + 20,
+        size: 10,
+        font: fontRegular,
+        color: BANAMEX_DARK_TEXT
+      });
+    }
+
+    // Pie de portada con color institucional del banco
+    coverPg.drawRectangle({ x: 0, y: 0, width: cw, height: 36, color: brandPrimary });
+    coverPg.drawRectangle({ x: 0, y: 36, width: cw, height: 3, color: brandAccent });
+    const cFoot = cleanPdfText(data.razonSocial || profile.razonSocial).slice(0, 96);
+    coverPg.drawText(cFoot, {
+      x: 44,
+      y: 14,
+      size: 7.2,
+      font: fontBold,
+      color: rgb(1, 1, 1)
+    });
+    const cRight = cleanPdfText(`${profile.name} · ${codeLabel} ${sirhClean}`);
+    const crw = fontBold.widthOfTextAtSize(cRight, 7.2);
+    coverPg.drawText(cRight, {
+      x: cw - 44 - crw,
+      y: 14,
+      size: 7.2,
       font: fontBold,
       color: rgb(1, 1, 1)
     });
