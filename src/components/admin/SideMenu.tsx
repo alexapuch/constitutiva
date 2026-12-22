@@ -205,7 +205,7 @@ export default function SideMenu({
                 className="w-full flex items-center gap-3 px-5 py-3 text-[#0f294a] hover:bg-blue-50 hover:text-[#0f294a] dark:text-blue-300 dark:hover:bg-blue-950/30 transition-colors font-bold text-left"
               >
                 <Landmark className="w-5 h-5 text-[#0f294a] dark:text-blue-300" />
-                PIPC Bancario (Banamex)
+                PIPC Bancario
               </button>
 
               <button
