@@ -3870,9 +3870,12 @@ async function fetchMapImageWithFallback(
   return null;
 }
 
-/** Pág. 41 — Análisis de riesgos internos/externos y Localización (Cartografía de referencia Mérida) */
+/** Pág. 41 — Análisis de riesgos internos/externos y Localización (Cartografía de referencia por municipio) */
 export async function renderCartografiaP41(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
   const { outDoc, fonts, data, commercialName, sucursalClean, sirhClean, ejercicioClean, domicilioFull, v15HeaderEmbed, mapsApiKey } = ctx;
+  const isMerida = !data.municipalityId || data.municipalityId === 'merida';
+  const mContent = getMunicipalityContent(data.municipalityId);
+  const codeLabel = (BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex).branchCodeLabel || 'SIRH';
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Análisis de riesgos y localización', sucursalClean, ejercicioClean, v15HeaderEmbed);
 
   ref.y = drawSectionHeading(
@@ -3880,12 +3883,12 @@ export async function renderCartografiaP41(ctx: DynamicRenderCtx): Promise<PDFPa
     fonts,
     'ANÁLISIS DE RIESGOS INTERNOS Y EXTERNOS',
     ref.y,
-    `${commercialName} · SIRH ${sirhClean}`
+    `${commercialName} · ${codeLabel} ${sirhClean}`
   );
 
   ref.y = drawJustifiedBlock(
     ref.page,
-    'La identificación de riesgos del inmueble permite reconocer los fenómenos que pueden afectar a las personas, la infraestructura y la continuidad de las operaciones bancarias. Comprende tanto las condiciones del establecimiento como las amenazas del entorno urbano de Mérida, Yucatán.',
+    `La identificación de riesgos del inmueble permite reconocer los fenómenos que pueden afectar a las personas, la infraestructura y la continuidad de las operaciones bancarias. Comprende tanto las condiciones del establecimiento como las amenazas del entorno urbano de ${mContent.displayName}, ${mContent.state}.`,
     44,
     ref.y,
     524,
@@ -3923,7 +3926,7 @@ export async function renderCartografiaP41(ctx: DynamicRenderCtx): Promise<PDFPa
   );
   ref.y -= 10;
 
-  ref.page.drawText('Localización del inmueble — Cartografía de referencia (Mérida, Yucatán)', {
+  ref.page.drawText(`Localización del inmueble — Cartografía de referencia (${mContent.displayName}, ${mContent.state})`, {
     x: 44,
     y: ref.y,
     size: 10,
@@ -3932,13 +3935,13 @@ export async function renderCartografiaP41(ctx: DynamicRenderCtx): Promise<PDFPa
   });
   ref.y -= 8;
 
-  const lat = data.lat || 20.96737;
-  const lng = data.lng || -89.592586;
+  const lat = data.lat || mContent.defaultLat;
+  const lng = data.lng || mContent.defaultLng;
   const staticUrl = mapsApiKey
     ? `https://maps.googleapis.com/maps/api/staticmap?center=${lat},${lng}&zoom=13&size=640x320&scale=2&maptype=roadmap&markers=color:red|${lat},${lng}&key=${encodeURIComponent(mapsApiKey)}`
     : null;
 
-  const mapIm = await fetchMapImageWithFallback(ctx, staticUrl, '/maps/merida_localizacion_ref.png');
+  const mapIm = await fetchMapImageWithFallback(ctx, staticUrl, isMerida ? '/maps/merida_localizacion_ref.png' : '');
   if (mapIm) {
     drawFittedImageInBox(ref.page, mapIm, 44, ref.y - 215, 524, 215);
     ref.y -= 228;
@@ -3971,9 +3974,12 @@ export async function renderCartografiaP41(ctx: DynamicRenderCtx): Promise<PDFPa
   return ref.pages;
 }
 
-/** Pág. 47 — Identificación de agentes perturbadores y Cartografía regional (Península de Yucatán) */
+/** Pág. 47 — Identificación de agentes perturbadores y Cartografía regional (Península de Yucatán / Quintana Roo) */
 export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
   const { outDoc, fonts, data, commercialName, sucursalClean, sirhClean, ejercicioClean, domicilioFull, v15HeaderEmbed, mapsApiKey } = ctx;
+  const isMerida = !data.municipalityId || data.municipalityId === 'merida';
+  const mContent = getMunicipalityContent(data.municipalityId);
+  const codeLabel = (BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex).branchCodeLabel || 'SIRH';
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Cartografía regional', sucursalClean, ejercicioClean, v15HeaderEmbed);
 
   ref.y = drawSectionHeading(
@@ -3981,14 +3987,16 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
     fonts,
     'IDENTIFICACIÓN DE AGENTES PERTURBADORES',
     ref.y,
-    `Conclusión regional y cartografía territorial · ${commercialName} (SIRH ${sirhClean})`
+    `Conclusión regional y cartografía territorial · ${commercialName} (${codeLabel} ${sirhClean})`
   );
 
   ref.page.drawText('Conclusión de la evaluación regional', { x: 44, y: ref.y, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
   ref.y -= 13;
   ref.y = drawJustifiedBlock(
     ref.page,
-    'La planeación preventiva de las sucursales de Mérida debe dar especial atención a lluvias intensas, inundaciones, ciclones tropicales y calor extremo, así como a las interrupciones de servicios esenciales. La naturaleza del terreno exige considerar hundimientos y agrietamientos en la evaluación física de cada inmueble. En el ámbito bancario se añaden los riesgos eléctricos, incendios, urgencias médicas e incidentes de seguridad y continuidad de operaciones.',
+    isMerida
+      ? 'La planeación preventiva de las sucursales de Mérida debe dar especial atención a lluvias intensas, inundaciones, ciclones tropicales y calor extremo, así como a las interrupciones de servicios esenciales. La naturaleza del terreno exige considerar hundimientos y agrietamientos en la evaluación física de cada inmueble. En el ámbito bancario se añaden los riesgos eléctricos, incendios, urgencias médicas e incidentes de seguridad y continuidad de operaciones.'
+      : mContent.regionalSummary,
     44,
     ref.y,
     524,
@@ -3999,7 +4007,9 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
   ref.y -= 5;
   ref.y = drawJustifiedBlock(
     ref.page,
-    'La valoración específica de la sucursal se obtiene al contrastar estas amenazas con las condiciones verificadas de la construcción, ocupación, equipos, accesibilidad y actividades de los predios circundantes. Los resultados permiten determinar medidas de prevención, recursos de respuesta y procedimientos aplicables.',
+    isMerida
+      ? 'La valoración específica de la sucursal se obtiene al contrastar estas amenazas con las condiciones verificadas de la construcción, ocupación, equipos, accesibilidad y actividades de los predios circundantes. Los resultados permiten determinar medidas de prevención, recursos de respuesta y procedimientos aplicables.'
+      : mContent.regionalConclusion,
     44,
     ref.y,
     524,
@@ -4009,22 +4019,29 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
   );
   ref.y -= 10;
 
-  ref.page.drawText('Cartografía regional de fuente oficial — Mapa de referencia territorial (Península de Yucatán)', {
-    x: 44,
-    y: ref.y,
-    size: 9.5,
-    font: fonts.bold,
-    color: BANAMEX_TEAL
-  });
+  ref.page.drawText(
+    isMerida
+      ? 'Cartografía regional de fuente oficial — Mapa de referencia territorial (Península de Yucatán)'
+      : `Cartografía regional de fuente oficial — ${mContent.regionalTitle}`,
+    {
+      x: 44,
+      y: ref.y,
+      size: 9.5,
+      font: fonts.bold,
+      color: BANAMEX_TEAL
+    }
+  );
   ref.y -= 8;
 
-  const lat = data.lat || 20.96737;
-  const lng = data.lng || -89.592586;
+  const lat = data.lat || mContent.defaultLat;
+  const lng = data.lng || mContent.defaultLng;
   const staticUrl = mapsApiKey
-    ? `https://maps.googleapis.com/maps/api/staticmap?center=20.75,-89.10&zoom=7&size=640x320&scale=2&maptype=terrain&markers=color:0x004650|label:M|${lat},${lng}&key=${encodeURIComponent(mapsApiKey)}`
+    ? isMerida
+      ? `https://maps.googleapis.com/maps/api/staticmap?center=20.75,-89.10&zoom=7&size=640x320&scale=2&maptype=terrain&markers=color:0x004650|label:M|${lat},${lng}&key=${encodeURIComponent(mapsApiKey)}`
+      : `https://maps.googleapis.com/maps/api/staticmap?center=${mContent.defaultLat},${mContent.defaultLng}&zoom=8&size=640x320&scale=2&maptype=terrain&markers=color:0x004650|label:S|${lat},${lng}&key=${encodeURIComponent(mapsApiKey)}`
     : null;
 
-  const mapIm = await fetchMapImageWithFallback(ctx, staticUrl, '/maps/peninsula_yucatan_regional_ref.png');
+  const mapIm = await fetchMapImageWithFallback(ctx, staticUrl, isMerida ? '/maps/peninsula_yucatan_regional_ref.png' : '');
   if (mapIm) {
     drawFittedImageInBox(ref.page, mapIm, 44, ref.y - 210, 524, 210);
     ref.y -= 224;
@@ -4032,7 +4049,9 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
 
   ref.y = drawJustifiedBlock(
     ref.page,
-    `Identificación: ${commercialName} · ${domicilioFull}. Fuente y fecha de capa: Google Maps / PROCIVY Yucatán — Atlas de Peligros y PACMUN Mérida (${ejercicioClean}).`,
+    isMerida
+      ? `Identificación: ${commercialName} · ${domicilioFull}. Fuente y fecha de capa: Google Maps / PROCIVY Yucatán — Atlas de Peligros y PACMUN Mérida (${ejercicioClean}).`
+      : `Identificación: ${commercialName} · ${domicilioFull}. Fuente y fecha de capa: Google Maps / Coordinación Estatal de Protección Civil de Quintana Roo — Municipio de ${mContent.legalMunicipality} (${ejercicioClean}).`,
     44,
     ref.y,
     524,
@@ -4046,7 +4065,9 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
   ref.y -= 12;
   drawJustifiedBlock(
     ref.page,
-    'Ayuntamiento de Mérida. Actualización del Plan de Acción Climática Municipal (PACMUN), 2024, sección 7.1. Coordinación Estatal de Protección Civil de Yucatán (PROCIVY). Atlas de Peligros por Fenómenos Naturales; Programa Especial de Protección Civil, temporada de lluvias y ciclones tropicales. Consulta: merida.gob.mx/proteccioncivil/ · atlasderiesgos.yucatan.gob.mx/',
+    isMerida
+      ? 'Ayuntamiento de Mérida. Actualización del Plan de Acción Climática Municipal (PACMUN), 2024, sección 7.1. Coordinación Estatal de Protección Civil de Yucatán (PROCIVY). Atlas de Peligros por Fenómenos Naturales; Programa Especial de Protección Civil, temporada de lluvias y ciclones tropicales. Consulta: merida.gob.mx/proteccioncivil/ · atlasderiesgos.yucatan.gob.mx/'
+      : `Coordinación Estatal de Protección Civil de Quintana Roo (COEPROC). Atlas Estatal de Riesgos y Programa Especial de Temporada de Lluvias y Ciclones Tropicales. Protección Civil del Municipio de ${mContent.legalMunicipality} (${mContent.displayName}, Quintana Roo). ${mContent.emergencyDirectoryNote}.`,
     44,
     ref.y,
     524,
