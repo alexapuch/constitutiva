@@ -389,20 +389,40 @@ export default function BankPIPCModalSection({
           <label className="block text-[11px] font-bold text-[#0f294a] dark:text-blue-200 mb-1">
             Institución bancaria
           </label>
-          <select
-            value={data.bankId}
-            onChange={(e) => {
-              const id = e.target.value as BankInstitutionId;
-              if (BANK_PROFILES[id]?.available) patch({ bankId: id });
-            }}
-            className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white dark:bg-gray-900 text-xs font-bold"
-          >
-            {Object.values(BANK_PROFILES).map((b) => (
-              <option key={b.id} value={b.id} disabled={!b.available}>
-                {b.name}
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center gap-2">
+            <select
+              value={data.bankId}
+              onChange={(e) => {
+                const id = e.target.value as BankInstitutionId;
+                const nextProfile = BANK_PROFILES[id];
+                if (!nextProfile?.available) return;
+                patch({
+                  bankId: id,
+                  razonSocial: nextProfile.razonSocial,
+                  propietario: nextProfile.razonSocial,
+                  telefonoInstitucional: nextProfile.telefonoInstitucional,
+                  horario: nextProfile.horario,
+                  representanteLegal: nextProfile.representanteLegalDefault
+                });
+              }}
+              className="flex-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white dark:bg-gray-900 text-xs font-bold"
+            >
+              {Object.values(BANK_PROFILES).map((b) => (
+                <option key={b.id} value={b.id} disabled={!b.available}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+            {BANK_PROFILES[data.bankId]?.logoUrl && (
+              <div className="px-2 py-1 rounded-lg bg-white border border-slate-200 shrink-0 flex items-center">
+                <img
+                  src={BANK_PROFILES[data.bankId].logoUrl}
+                  alt={BANK_PROFILES[data.bankId].name}
+                  className="h-5 w-auto object-contain"
+                />
+              </div>
+            )}
+          </div>
         </div>
 
         <div>
@@ -515,6 +535,32 @@ export default function BankPIPCModalSection({
               </div>
               <div>
                 <label className="block text-[11px] font-bold mb-1">Representante legal</label>
+                {(BANK_PROFILES[data.bankId]?.representantesLegales?.length || 0) > 1 && (
+                  <div className="flex flex-wrap gap-1.5 mb-1.5">
+                    {BANK_PROFILES[data.bankId].representantesLegales.map((repName) => {
+                      const selected =
+                        (data.representanteLegal || '').trim().toUpperCase() === repName.toUpperCase();
+                      return (
+                        <label
+                          key={repName}
+                          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[10.5px] font-bold cursor-pointer transition-colors ${
+                            selected
+                              ? 'bg-[#004481] text-white border-[#004481]'
+                              : 'bg-slate-50 dark:bg-gray-800 text-slate-700 dark:text-gray-200 border-slate-300 dark:border-gray-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={() => patch({ representanteLegal: repName })}
+                            className="accent-white"
+                          />
+                          <span>{repName}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
                 <input
                   type="text"
                   value={data.representanteLegal}

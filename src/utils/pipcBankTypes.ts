@@ -6,7 +6,7 @@ import {
   createInitialBotiquinMaterials
 } from './pipcBotiquines';
 
-export type BankInstitutionId = 'banamex' | 'bbva';
+export type BankInstitutionId = 'banamex' | 'bbva' | 'hsbc';
 export type BankMunicipalityId = 'merida' | 'playa_del_carmen' | 'cancun' | 'tulum';
 
 export interface BankInstitutionProfile {
@@ -19,6 +19,12 @@ export interface BankInstitutionProfile {
   telefonoInstitucional: string;
   horario: string;
   representanteLegalDefault: string;
+  representantesLegales: string[];
+  logoUrl?: string;
+  primaryHex: string;
+  accentHex: string;
+  primaryRgb: [number, number, number];
+  accentRgb: [number, number, number];
   responsableElaboracionDefault: string;
   commercialNameFormat: (sucursal: string, sirh: string) => string;
   areasBase: { id: string; name: string; description: string; active: boolean }[];
@@ -55,6 +61,11 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
     telefonoInstitucional: '800 021 2345',
     horario: 'Lunes a viernes, de 9:00 a.m. a 4:00 p.m. Sábado y domingo cerrado.',
     representanteLegalDefault: 'DAVID ALONSO FLORES MARES',
+    representantesLegales: ['DAVID ALONSO FLORES MARES'],
+    primaryHex: '#004650',
+    accentHex: '#d71946',
+    primaryRgb: [0, 70 / 255, 80 / 255],
+    accentRgb: [215 / 255, 25 / 255, 70 / 255],
     responsableElaboracionDefault: 'Jorge Humberto Meza Contreras',
     commercialNameFormat: (sucursal: string, sirh: string) => {
       const s = (sucursal || '').trim().toUpperCase() || '[NOMBRE DE LA SUCURSAL]';
@@ -145,21 +156,69 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
   },
   bbva: {
     id: 'bbva',
-    name: 'BBVA (Próximamente)',
-    available: false,
-    razonSocial: 'BBVA México, S.A., Institución de Banca Múltiple, Grupo Financiero BBVA México',
+    name: 'BBVA',
+    available: true,
+    razonSocial: 'BBVA MÉXICO, S.A., INSTITUCIÓN DE BANCA MÚLTIPLE, GRUPO FINANCIERO BBVA MÉXICO',
     giro: 'Servicios públicos de banca y crédito',
-    descripcionActividades: 'Institución financiera de banca múltiple.',
+    descripcionActividades:
+      'El establecimiento desarrolla actividades correspondientes a la prestación de servicios financieros y bancarios, incluyendo la atención y orientación de clientes, apertura y administración de cuentas, recepción de depósitos, retiros de efectivo, transferencias, recepción de pagos, asesoría financiera y contratación de productos y servicios bancarios.',
     telefonoInstitucional: '55 5226 2663',
-    horario: 'Lunes a viernes, de 8:30 a.m. a 4:00 p.m.',
-    representanteLegalDefault: '',
+    horario: 'Lunes a viernes, de 8:30 a.m. a 4:00 p.m. Sábado y domingo cerrado.',
+    representanteLegalDefault: 'RAUL OCTAVIO FLORES MARES',
+    representantesLegales: ['RAUL OCTAVIO FLORES MARES', 'DAVID ALONSO FLORES MARES'],
+    logoUrl: '/bancos/bbva.png',
+    primaryHex: '#004481',
+    accentHex: '#1464A5',
+    primaryRgb: [0, 68 / 255, 129 / 255],
+    accentRgb: [20 / 255, 100 / 255, 165 / 255],
     responsableElaboracionDefault: 'Jorge Humberto Meza Contreras',
-    commercialNameFormat: (sucursal, sirh) => `BBVA SUC. ${sucursal || ''} CR ${sirh || ''}`.trim(),
+    commercialNameFormat: (sucursal, sirh) => {
+      const s = (sucursal || '').trim().toUpperCase() || '[NOMBRE DE LA SUCURSAL]';
+      const id = (sirh || '').trim().toUpperCase() || '[IDENTIFICADOR]';
+      return `BBVA SUC. ${s} CR ${id}`;
+    },
     areasBase: [],
     zoneLabels: ['CAJEROS AUTOMÁTICOS', 'EJECUTIVOS', 'SALA DE ESPERA', 'CAJEROS', 'BAÑOS', 'ZONA ASEO', 'PASILLOS INTERNOS'],
-    alarmasP12Default: '',
-    alarmasP16Default: '',
-    emergencyAccessNoteDefault: '',
+    alarmasP12Default:
+      'Una alarma que se encuentra en la zona de comunicaciones, manejada con sistema de seguridad de manera interna y controlada y, de igual manera, dos alarmas en la sala de atención a clientes del banco.',
+    alarmasP16Default:
+      'Se cuenta con 2 alarmas ubicadas en el interior de cajas y en la sala de espera de la sucursal y de igual forma cuenta con el sistema de alarmas integrado de la sucursal que es monitoreado remotamente.',
+    emergencyAccessNoteDefault:
+      'El inmueble no cuenta con acceso para vehículos de emergencia, por lo que tendrán que permanecer en la puerta de acceso.',
+    surroundingsCaptionDefault: 'Vista desde las afueras de la sucursal.',
+    ocupacionHabitualFactor: 0.70
+  },
+  hsbc: {
+    id: 'hsbc',
+    name: 'HSBC',
+    available: true,
+    razonSocial: 'HSBC MÉXICO, S.A., INSTITUCIÓN DE BANCA MÚLTIPLE, GRUPO FINANCIERO HSBC',
+    giro: 'Servicios públicos de banca y crédito',
+    descripcionActividades:
+      'El establecimiento desarrolla actividades correspondientes a la prestación de servicios financieros y bancarios, incluyendo la atención y orientación de clientes, apertura y administración de cuentas, recepción de depósitos, retiros de efectivo, transferencias, recepción de pagos, asesoría financiera y contratación de productos y servicios bancarios.',
+    telefonoInstitucional: '55 5721 3390',
+    horario: 'Lunes a viernes, de 9:00 a.m. a 4:00 p.m. Sábado y domingo cerrado.',
+    representanteLegalDefault: 'RAUL OCTAVIO FLORES MARES',
+    representantesLegales: ['RAUL OCTAVIO FLORES MARES'],
+    logoUrl: '/bancos/hsbc.png',
+    primaryHex: '#1F2937',
+    accentHex: '#DB0011',
+    primaryRgb: [31 / 255, 41 / 255, 55 / 255],
+    accentRgb: [219 / 255, 0, 17 / 255],
+    responsableElaboracionDefault: 'Jorge Humberto Meza Contreras',
+    commercialNameFormat: (sucursal, sirh) => {
+      const s = (sucursal || '').trim().toUpperCase() || '[NOMBRE DE LA SUCURSAL]';
+      const id = (sirh || '').trim().toUpperCase() || '[IDENTIFICADOR]';
+      return `HSBC SUC. ${s} CR ${id}`;
+    },
+    areasBase: [],
+    zoneLabels: ['CAJEROS AUTOMÁTICOS', 'EJECUTIVOS', 'SALA DE ESPERA', 'CAJEROS', 'BAÑOS', 'ZONA ASEO', 'PASILLOS INTERNOS'],
+    alarmasP12Default:
+      'Una alarma que se encuentra en la zona de comunicaciones, manejada con sistema de seguridad de manera interna y controlada y, de igual manera, dos alarmas en la sala de atención a clientes del banco.',
+    alarmasP16Default:
+      'Se cuenta con 2 alarmas ubicadas en el interior de cajas y en la sala de espera de la sucursal y de igual forma cuenta con el sistema de alarmas integrado de la sucursal que es monitoreado remotamente.',
+    emergencyAccessNoteDefault:
+      'El inmueble no cuenta con acceso para vehículos de emergencia, por lo que tendrán que permanecer en la puerta de acceso.',
     surroundingsCaptionDefault: 'Vista desde las afueras de la sucursal.',
     ocupacionHabitualFactor: 0.70
   }

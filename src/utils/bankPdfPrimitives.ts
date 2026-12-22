@@ -409,16 +409,19 @@ export function stampBanamexFooterAndPageNum(
   sucursal: string,
   sirh: string,
   pageNum: number,
-  totalPages: number
+  totalPages: number,
+  theme?: { primary: ReturnType<typeof rgb>; accent: ReturnType<typeof rgb> }
 ) {
   const { width: pw } = page.getSize();
-  // Barra azul institucional completa de Banamex V15 (sin plastas blancas)
-  page.drawRectangle({ x: 0, y: 0, width: pw, height: 38, color: BANAMEX_TEAL });
+  const primary = theme?.primary || BANAMEX_TEAL;
+  const accent = theme?.accent || BANAMEX_RED;
+  // Barra institucional completa (Banamex, BBVA o HSBC según selección)
+  page.drawRectangle({ x: 0, y: 0, width: pw, height: 38, color: primary });
   page.drawLine({
     start: { x: 0, y: 38 },
     end: { x: pw, y: 38 },
     thickness: 1.5,
-    color: BANAMEX_RED
+    color: accent
   });
   page.drawText('PROGRAMA INTERNO DE PROTECCIÓN CIVIL', {
     x: 44,

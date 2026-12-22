@@ -190,6 +190,10 @@ export async function generateBankPIPCPDF(
   const fonts = { regular: fontRegular, bold: fontBold };
 
   const profile = BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex;
+  const isCustomBrand = data.bankId !== 'banamex';
+  const brandPrimary = rgb(profile.primaryRgb[0], profile.primaryRgb[1], profile.primaryRgb[2]);
+  const brandAccent = rgb(profile.accentRgb[0], profile.accentRgb[1], profile.accentRgb[2]);
+  const brandLogoImg = isCustomBrand && profile.logoUrl ? await embedImageAuto(outDoc, profile.logoUrl) : null;
   const sucursalClean = cleanPdfText(data.sucursal) || 'SUCURSAL';
   const sirhClean = cleanPdfText(data.sirh) || '0000';
   const ejercicioClean = cleanPdfText(data.ejercicio) || '2026';
@@ -1089,13 +1093,72 @@ export async function generateBankPIPCPDF(
   // Estampar encabezados, pies dinámicos y numeración real corrida
   report('Actualizando encabezados, pies y numeración...', 88);
   const totalFinal = finalPagesMeta.length;
+  // Si se seleccionó BBVA o HSBC, personalizar también la portada (página 0) con su color y logo
+  if (isCustomBrand && finalPagesMeta[0]?.page) {
+    const coverPg = finalPagesMeta[0].page;
+    const { width: cw, height: ch } = coverPg.getSize();
+    // Franja superior corporativa del banco
+    coverPg.drawRectangle({ x: 0, y: ch - 12, width: cw, height: 12, color: brandPrimary });
+    coverPg.drawRectangle({ x: 0, y: ch - 16, width: cw * 0.35, height: 4, color: brandAccent });
+    // Reemplazar bloque de logo Banamex en esquina superior con tarjeta blanca limpia + logo oficial del banco
+    coverPg.drawRectangle({ x: 36, y: ch - 96, width: 220, height: 64, color: rgb(1, 1, 1), borderColor: brandAccent, borderWidth: 1 });
+    if (brandLogoImg) {
+      drawImageFitted(coverPg, brandLogoImg, 46, ch - 88, 200, 48);
+    } else {
+      coverPg.drawText(profile.name, { x: 52, y: ch - 72, size: 22, font: fontBold, color: brandPrimary });
+    }
+    // Pie de portada con color institucional del banco
+    coverPg.drawRectangle({ x: 0, y: 0, width: cw, height: 34, color: brandPrimary });
+    coverPg.drawRectangle({ x: 0, y: 34, width: cw, height: 3, color: brandAccent });
+    const cFoot = `${profile.razonSocial}`;
+    coverPg.drawText(cleanPdfText(cFoot).slice(0, 96), {
+      x: 44,
+      y: 13,
+      size: 7,
+      font: fontBold,
+      color: rgb(1, 1, 1)
+    });
+  }
+
   for (let i = 1; i < finalPagesMeta.length; i++) {
     const meta = finalPagesMeta[i];
     if (meta.skipFrame) continue;
     const pg = meta.page;
     const { width: pw } = pg.getSize();
 
-    if (meta.isStaticV15) {
+    if (isCustomBrand) {
+      // Encabezado unificado con colores corporativos y logo oficial de BBVA / HSBC
+      pg.drawRectangle({ x: 0, y: 722, width: pw, height: 70, color: rgb(1, 1, 1) });
+      pg.drawRectangle({ x: 0, y: 785, width: pw, height: 7, color: brandPrimary });
+      pg.drawRectangle({ x: 0, y: 785, width: pw * 0.24, height: 7, color: brandAccent });
+      if (brandLogoImg) {
+        drawImageFitted(pg, brandLogoImg, 44, 738, 128, 36);
+      } else {
+        pg.drawText(profile.name, { x: 44, y: 748, size: 18, font: fontBold, color: brandPrimary });
+      }
+      pg.drawText('PROGRAMA INTERNO DE PROTECCIÓN CIVIL', {
+        x: pw - 44 - fontRegular.widthOfTextAtSize('PROGRAMA INTERNO DE PROTECCIÓN CIVIL', 7.2),
+        y: 760,
+        size: 7.2,
+        font: fontRegular,
+        color: BANAMEX_MUTED
+      });
+      const headerRight = `${sucursalClean} / ${ejercicioClean}`;
+      const hw = fontBold.widthOfTextAtSize(headerRight, 8.2);
+      pg.drawText(headerRight, {
+        x: pw - 44 - hw,
+        y: 747,
+        size: 8.2,
+        font: fontBold,
+        color: brandPrimary
+      });
+      pg.drawLine({
+        start: { x: 44, y: 725 },
+        end: { x: pw - 44, y: 725 },
+        thickness: 0.8,
+        color: brandAccent
+      });
+    } else if (meta.isStaticV15) {
       // Unificar encabezado con logo oficial Banamex (/Im1) y franjas roja/azul en todas las páginas
       pg.drawRectangle({ x: 0, y: 722, width: pw, height: 70, color: rgb(1, 1, 1) });
       pg.drawPage(v15HeaderEmbed, { x: 0, y: 722 });
@@ -1111,7 +1174,15 @@ export async function generateBankPIPCPDF(
       });
     }
 
-    stampBanamexFooterAndPageNum(pg, fonts, sucursalClean, sirhClean, i + 1, totalFinal);
+    stampBanamexFooterAndPageNum(
+      pg,
+      fonts,
+      sucursalClean,
+      sirhClean,
+      i + 1,
+      totalFinal,
+      isCustomBrand ? { primary: brandPrimary, accent: brandAccent } : undefined
+    );
   }
 
   report('Generando archivo PDF final...', 96);
