@@ -8,7 +8,11 @@ import {
   BankFonts,
   cleanPdfText,
   createBanamexPage,
-  drawSectionHeading
+  drawSectionHeading,
+  getActiveBankTheme,
+  getThemeBorder,
+  getThemePrimary,
+  getThemeRowAlt
 } from './bankPdfPrimitives';
 
 export interface BankTocEntry {
@@ -222,14 +226,19 @@ export function buildInteractiveBankIndex(params: {
       const rowBottom = y - rowH;
 
       // Fondo por jerarquía
+      const activeTheme = getActiveBankTheme();
+      const tPrimary = getThemePrimary();
+      const tBorder = getThemeBorder();
+      const tRowAlt = getThemeRowAlt();
+
       if (entry.level === 'subprograma') {
         pg.drawRectangle({
           x: xLeft,
           y: rowBottom,
           width: tableW,
           height: rowH,
-          color: rgb(0.90, 0.94, 0.95),
-          borderColor: BANAMEX_BORDER,
+          color: activeTheme ? activeTheme.subprogramaBg : rgb(0.90, 0.94, 0.95),
+          borderColor: tBorder,
           borderWidth: 0.4
         });
       } else if (entry.level === 'apartado') {
@@ -238,7 +247,7 @@ export function buildInteractiveBankIndex(params: {
           y: rowBottom,
           width: tableW,
           height: rowH,
-          color: BANAMEX_ROW_ALT
+          color: tRowAlt
         });
       } else if (rIdx % 2 === 1) {
         pg.drawRectangle({
@@ -254,7 +263,7 @@ export function buildInteractiveBankIndex(params: {
       const fontSize = entry.level === 'subprograma' ? 8.6 : entry.level === 'apartado' ? 8.4 : 8.1;
       const color =
         entry.level === 'subprograma'
-          ? BANAMEX_TEAL
+          ? tPrimary
           : entry.level === 'apartado'
             ? BANAMEX_DARK_TEXT
             : BANAMEX_DARK_TEXT;
@@ -271,7 +280,7 @@ export function buildInteractiveBankIndex(params: {
         y: textY,
         size: fontSize,
         font: fonts.bold,
-        color: entry.level === 'item' ? BANAMEX_MUTED : BANAMEX_TEAL
+        color: entry.level === 'item' ? BANAMEX_MUTED : tPrimary
       });
 
       // Línea punteada discreta para filas de ítem
@@ -285,7 +294,7 @@ export function buildInteractiveBankIndex(params: {
             end: { x: dotEnd, y: rowBottom + 5.5 },
             thickness: 0.4,
             dashArray: [1, 3],
-            color: BANAMEX_BORDER
+            color: tBorder
           });
         }
       }

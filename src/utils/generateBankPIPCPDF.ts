@@ -20,6 +20,12 @@ import {
   cleanPdfText,
   createBanamexPage,
   drawSectionHeading,
+  getThemeAccent,
+  getThemeBorder,
+  getThemePrimary,
+  getThemeRowAlt,
+  resetActiveBankTheme,
+  setActiveBankTheme,
   stampBanamexFooterAndPageNum,
   wrapTextLines
 } from './bankPdfPrimitives';
@@ -193,6 +199,25 @@ export async function generateBankPIPCPDF(
   const isCustomBrand = data.bankId !== 'banamex';
   const brandPrimary = rgb(profile.primaryRgb[0], profile.primaryRgb[1], profile.primaryRgb[2]);
   const brandAccent = rgb(profile.accentRgb[0], profile.accentRgb[1], profile.accentRgb[2]);
+  if (isCustomBrand) {
+    const mixWhite = (c: [number, number, number], ratio: number) =>
+      rgb(
+        c[0] * (1 - ratio) + ratio,
+        c[1] * (1 - ratio) + ratio,
+        c[2] * (1 - ratio) + ratio
+      );
+    setActiveBankTheme({
+      name: profile.name,
+      primary: brandPrimary,
+      accent: brandAccent,
+      rowAlt: mixWhite(profile.primaryRgb, 0.92),
+      cardBg: mixWhite(profile.primaryRgb, 0.94),
+      border: mixWhite(profile.primaryRgb, 0.78),
+      subprogramaBg: mixWhite(profile.primaryRgb, 0.87)
+    });
+  } else {
+    resetActiveBankTheme();
+  }
   const brandLogoImg = isCustomBrand && profile.logoUrl ? await embedImageAuto(outDoc, profile.logoUrl) : null;
   const codeLabel = profile.branchCodeLabel || 'SIRH';
   const sucursalClean = cleanPdfText(data.sucursal) || 'SUCURSAL';
@@ -409,16 +434,16 @@ export async function generateBankPIPCPDF(
   ) => {
     const divPage = createBanamexPage(outDoc, fonts, topLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
 
-    // Subtítulo superior rojo (igual que "SUBPROGRAMA DE PREVENCIÓN")
+    // Subtítulo superior en color acento del banco
     divPage.drawText(cleanPdfText(topLabel).toUpperCase(), {
       x: 47,
       y: 668,
       size: 9.2,
       font: fonts.bold,
-      color: BANAMEX_RED
+      color: getThemeAccent()
     });
 
-    // Tarjeta gris-azulada con barra vertical teal izquierda
+    // Tarjeta corporativa con barra vertical principal izquierda
     const cardX = 47;
     const cardW = 524;
     const cardH = isMajorChapter ? 395 : 275;
@@ -434,35 +459,39 @@ export async function generateBankPIPCPDF(
       y: cardY,
       width: cardW,
       height: cardH,
-      color: isMajorChapter ? rgb(0.90, 0.935, 0.95) : rgb(0.93, 0.955, 0.965)
+      color: isCustomBrand
+        ? getThemeRowAlt()
+        : isMajorChapter
+          ? rgb(0.90, 0.935, 0.95)
+          : rgb(0.93, 0.955, 0.965)
     });
     divPage.drawRectangle({
       x: cardX,
       y: cardY,
       width: leftBarW,
       height: cardH,
-      color: BANAMEX_TEAL
+      color: getThemePrimary()
     });
 
-    // Barra corta roja superior izquierda
+    // Barra corta superior izquierda en color acento
     divPage.drawRectangle({
       x: cardX + 26,
       y: cardY + cardH - 36,
       width: accentW,
       height: isMajorChapter ? 6.5 : 4.5,
-      color: BANAMEX_RED
+      color: getThemeAccent()
     });
 
-    // Eyebrow en rojo mayúsculas (ej. "DOCUMENTACIÓN COMPLEMENTARIA" o "ANEXO")
+    // Eyebrow en color acento mayúsculas (ej. "DOCUMENTACIÓN COMPLEMENTARIA" o "ANEXO")
     divPage.drawText(cleanPdfText(eyebrow).toUpperCase(), {
       x: cardX + 26,
       y: cardY + cardH - (isMajorChapter ? 68 : 58),
       size: eyebrowSize,
       font: fonts.bold,
-      color: BANAMEX_RED
+      color: getThemeAccent()
     });
 
-    // Título principal en teal (mucho mayor en Anexo I / Anexo II para clara jerarquía visual)
+    // Título principal en color corporativo
     const titleLines = wrapTextLines(cleanPdfText(title), fonts.bold, titleSize, cardW - 56).slice(0, 2);
     let ty = cardY + cardH - (isMajorChapter ? 120 : 94);
     for (const ln of titleLines) {
@@ -471,7 +500,7 @@ export async function generateBankPIPCPDF(
         y: ty,
         size: titleSize,
         font: fonts.bold,
-        color: BANAMEX_TEAL
+        color: getThemePrimary()
       });
       ty -= titleSize + 6;
     }
@@ -482,7 +511,7 @@ export async function generateBankPIPCPDF(
       start: { x: cardX + 26, y: ruleY },
       end: { x: cardX + cardW - 26, y: ruleY },
       thickness: isMajorChapter ? 0.9 : 0.65,
-      color: rgb(0.77, 0.83, 0.85)
+      color: getThemeBorder()
     });
 
     // Descripción breve
@@ -1303,6 +1332,7 @@ export async function generateBankPIPCPDF(
   }
 
   report('Generando archivo PDF final...', 96);
+  resetActiveBankTheme();
   const rawOutBytes = await outDoc.save({ useObjectStreams: true });
   let finalOutBytes: Uint8Array = rawOutBytes;
   if (!options.preview) {

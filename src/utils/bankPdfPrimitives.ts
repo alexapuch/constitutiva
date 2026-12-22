@@ -9,6 +9,50 @@ export const BANAMEX_BORDER = rgb(0.78, 0.84, 0.86);
 export const BANAMEX_DARK_TEXT = rgb(20 / 255, 38 / 255, 51 / 255); // #142633
 export const BANAMEX_MUTED = rgb(0.35, 0.42, 0.48);
 
+export interface ActiveBankTheme {
+  name: string;
+  primary: ReturnType<typeof rgb>;
+  accent: ReturnType<typeof rgb>;
+  rowAlt: ReturnType<typeof rgb>;
+  cardBg: ReturnType<typeof rgb>;
+  border: ReturnType<typeof rgb>;
+  subprogramaBg: ReturnType<typeof rgb>;
+}
+
+let activeBankTheme: ActiveBankTheme | null = null;
+
+export function setActiveBankTheme(theme: ActiveBankTheme | null): void {
+  activeBankTheme = theme;
+}
+
+export function resetActiveBankTheme(): void {
+  activeBankTheme = null;
+}
+
+export function getActiveBankTheme(): ActiveBankTheme | null {
+  return activeBankTheme;
+}
+
+export function getThemePrimary() {
+  return activeBankTheme ? activeBankTheme.primary : BANAMEX_TEAL;
+}
+
+export function getThemeAccent() {
+  return activeBankTheme ? activeBankTheme.accent : BANAMEX_RED;
+}
+
+export function getThemeRowAlt() {
+  return activeBankTheme ? activeBankTheme.rowAlt : BANAMEX_ROW_ALT;
+}
+
+export function getThemeCardBg() {
+  return activeBankTheme ? activeBankTheme.cardBg : BANAMEX_CARD_BG;
+}
+
+export function getThemeBorder() {
+  return activeBankTheme ? activeBankTheme.border : BANAMEX_BORDER;
+}
+
 export interface BankFonts {
   regular: PDFFont;
   bold: PDFFont;
@@ -100,19 +144,19 @@ export function createBanamexPage(
         y: 731,
         size: 7.5,
         font: fonts.bold,
-        color: BANAMEX_RED
+        color: getThemeAccent()
       });
     }
     return page;
   }
 
   // Respaldo si no se pasó el encabezado embebido
-  page.drawText('Banamex', {
+  page.drawText(activeBankTheme?.name || 'Banamex', {
     x: 44,
     y: 750,
     size: 18,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   page.drawText('PROGRAMA INTERNO DE PROTECCIÓN CIVIL', {
     x: 44,
@@ -139,22 +183,22 @@ export function createBanamexPage(
       y: 734,
       size: 7.5,
       font: fonts.bold,
-      color: BANAMEX_RED
+      color: getThemeAccent()
     });
   }
 
-  // Línea divisoria institucional (teal + acento rojo)
+  // Línea divisoria institucional
   page.drawLine({
     start: { x: 44, y: 724 },
     end: { x: 568, y: 724 },
     thickness: 1.5,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   page.drawLine({
     start: { x: 44, y: 724 },
     end: { x: 118, y: 724 },
     thickness: 2.5,
-    color: BANAMEX_RED
+    color: getThemeAccent()
   });
 
   return page;
@@ -176,7 +220,7 @@ export function drawSectionHeading(
     y: y - barH + 2,
     width: 4,
     height: barH,
-    color: BANAMEX_RED
+    color: getThemeAccent()
   });
   let ty = y - 12;
   for (const tln of titleLines) {
@@ -185,7 +229,7 @@ export function drawSectionHeading(
       y: ty,
       size: titleSize,
       font: fonts.bold,
-      color: BANAMEX_TEAL
+      color: getThemePrimary()
     });
     ty -= lineH;
   }
@@ -279,7 +323,7 @@ export function drawCorporateTable(
       y: ref.y - h,
       width: totalW,
       height: h,
-      color: BANAMEX_TEAL
+      color: getThemePrimary()
     });
     let cx = 44;
     for (let i = 0; i < wrappedH.length; i++) {
@@ -339,14 +383,14 @@ export function drawCorporateTable(
       drawHeaderRow();
     }
 
-    const bg = rIdx % 2 === 0 ? BANAMEX_ROW_ALT : rgb(1, 1, 1);
+    const bg = rIdx % 2 === 0 ? getThemeRowAlt() : rgb(1, 1, 1);
     ref.page.drawRectangle({
       x: 44,
       y: ref.y - rowH,
       width: totalW,
       height: rowH,
       color: bg,
-      borderColor: BANAMEX_BORDER,
+      borderColor: getThemeBorder(),
       borderWidth: 0.5
     });
 
