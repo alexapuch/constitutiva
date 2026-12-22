@@ -4035,23 +4035,25 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
 
   const lat = data.lat || mContent.defaultLat;
   const lng = data.lng || mContent.defaultLng;
-  const staticUrl = mapsApiKey
-    ? isMerida
-      ? `https://maps.googleapis.com/maps/api/staticmap?center=20.75,-89.10&zoom=7&size=640x320&scale=2&maptype=terrain&markers=color:0x004650|label:M|${lat},${lng}&key=${encodeURIComponent(mapsApiKey)}`
-      : `https://maps.googleapis.com/maps/api/staticmap?center=${mContent.defaultLat},${mContent.defaultLng}&zoom=8&size=640x320&scale=2&maptype=terrain&markers=color:0x004650|label:S|${lat},${lng}&key=${encodeURIComponent(mapsApiKey)}`
+  const staticUrl = mapsApiKey && isMerida
+    ? `https://maps.googleapis.com/maps/api/staticmap?center=20.75,-89.10&zoom=7&size=640x320&scale=2&maptype=terrain&markers=color:0x004650|label:M|${lat},${lng}&key=${encodeURIComponent(mapsApiKey)}`
     : null;
 
-  const mapIm = await fetchMapImageWithFallback(ctx, staticUrl, isMerida ? '/maps/peninsula_yucatan_regional_ref.png' : '');
+  const mapIm = await fetchMapImageWithFallback(
+    ctx,
+    staticUrl,
+    isMerida ? '/maps/peninsula_yucatan_regional_ref.png' : '/maps/qroo_ubicacion.jpg'
+  );
   if (mapIm) {
-    drawFittedImageInBox(ref.page, mapIm, 44, ref.y - 210, 524, 210);
-    ref.y -= 224;
+    drawFittedImageInBox(ref.page, mapIm, 44, ref.y - (isMerida ? 210 : 300), 524, isMerida ? 210 : 300);
+    ref.y -= isMerida ? 224 : 314;
   }
 
   ref.y = drawJustifiedBlock(
     ref.page,
     isMerida
       ? `Identificación: ${commercialName} · ${domicilioFull}. Fuente y fecha de capa: Google Maps / PROCIVY Yucatán — Atlas de Peligros y PACMUN Mérida (${ejercicioClean}).`
-      : `Identificación: ${commercialName} · ${domicilioFull}. Fuente y fecha de capa: Google Maps / Coordinación Estatal de Protección Civil de Quintana Roo — Municipio de ${mContent.legalMunicipality} (${ejercicioClean}).`,
+      : `Identificación: ${commercialName} · ${domicilioFull}. Fuente cartográfica: PEACC Quintana Roo 2025–2035 (INEGI, 2021) · Coordinación Estatal de Protección Civil de Quintana Roo — Municipio de ${mContent.legalMunicipality} (${ejercicioClean}).`,
     44,
     ref.y,
     524,
@@ -4067,7 +4069,7 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
     ref.page,
     isMerida
       ? 'Ayuntamiento de Mérida. Actualización del Plan de Acción Climática Municipal (PACMUN), 2024, sección 7.1. Coordinación Estatal de Protección Civil de Yucatán (PROCIVY). Atlas de Peligros por Fenómenos Naturales; Programa Especial de Protección Civil, temporada de lluvias y ciclones tropicales. Consulta: merida.gob.mx/proteccioncivil/ · atlasderiesgos.yucatan.gob.mx/'
-      : `Coordinación Estatal de Protección Civil de Quintana Roo (COEPROC). Atlas Estatal de Riesgos y Programa Especial de Temporada de Lluvias y Ciclones Tropicales. Protección Civil del Municipio de ${mContent.legalMunicipality} (${mContent.displayName}, Quintana Roo). ${mContent.emergencyDirectoryNote}.`,
+      : `Programa Especial de Acción ante el Cambio Climático (PEACC) Quintana Roo 2025–2035; INEGI (2021). Coordinación Estatal de Protección Civil de Quintana Roo (COEPROC) — Atlas Estatal de Riesgos y Programa Especial de Temporada de Lluvias y Ciclones Tropicales. Protección Civil del Municipio de ${mContent.legalMunicipality} (${mContent.displayName}, Quintana Roo). ${mContent.emergencyDirectoryNote}.`,
     44,
     ref.y,
     524,
@@ -4076,6 +4078,220 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
     11.3,
     BANAMEX_MUTED
   );
+
+  // Páginas adicionales de cartografía hidrometeorológica de Quintana Roo (adaptadas del Atlas Institucional al diseño bancario)
+  if (!isMerida) {
+    const pages: PDFPage[] = [...ref.pages];
+
+    // Página A: Ciclones tropicales y huracanes + Escala Saffir-Simpson + Mapa de trayectorias
+    const pHur = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos hidrometeorológicos', sucursalClean, ejercicioClean, v15HeaderEmbed);
+    pHur.y = drawSectionHeading(
+      pHur.page,
+      fonts,
+      'RIESGOS HIDROMETEOROLÓGICOS: CICLONES Y HURACANES',
+      pHur.y,
+      `Análisis regional de Quintana Roo · ${commercialName} (${codeLabel} ${sirhClean})`
+    );
+
+    pHur.y = drawJustifiedBlock(
+      pHur.page,
+      'Los ciclones tropicales son sistemas atmosféricos organizados que pueden producir vientos intensos, lluvias prolongadas, oleaje y elevación del nivel del mar. En el Caribe mexicano y la península de Quintana Roo constituyen un escenario prioritario que amerita preparación anual durante la temporada ciclónica y seguimiento permanente de los avisos oficiales del Servicio Meteorológico Nacional (SMN) y Protección Civil.',
+      44,
+      pHur.y,
+      524,
+      fonts.regular,
+      8.8,
+      12
+    );
+    pHur.y -= 6;
+
+    pHur.y = drawJustifiedBlock(
+      pHur.page,
+      'Mecanismos de daño y preparación bancaria: el viento puede afectar fachadas, cristales, anuncios luminosos y equipos exteriores; la lluvia prolongada favorece infiltraciones, anegamientos y fallas eléctricas; la marejada ciclónica compromete vialidades y zonas costeras. La sucursal debe verificar drenajes, respaldo energético (planta de emergencia o UPS), protección de cristales, resguardo documental y protocolos de suspensión y retorno seguro.',
+      44,
+      pHur.y,
+      524,
+      fonts.regular,
+      8.6,
+      11.8
+    );
+    pHur.y -= 8;
+
+    drawCorporateTable(
+      outDoc,
+      pHur,
+      fonts,
+      ['CATEGORÍA', 'VIENTO SOSTENIDO', 'EFECTOS ESPERADOS EN LA SUCURSAL Y ENTORNO'],
+      [
+        ['Categoría 1', '119 – 153 km/h', 'Daños menores en anuncios, ramas caídas y posibles interrupciones eléctricas breves.'],
+        ['Categoría 2', '154 – 177 km/h', 'Daños considerables en cristales expuestos, vegetación y fallas temporales en servicios.'],
+        ['Categoría 3', '178 – 208 km/h', 'Daños importantes en cubiertas ligeras, suspensión de actividades y bloqueos viales.'],
+        ['Categoría 4', '209 – 251 km/h', 'Daños severos en infraestructura exterior, inundaciones costeras y cortes prolongados.'],
+        ['Categoría 5', '252 km/h o más', 'Afectación catastrófica en infraestructura; requiere cierre preventivo y evacuación oportuna.']
+      ],
+      [84, 112, 328],
+      { fontSize: 7.8, boldCol0: true, rowPad: 4, headerH: 18, minRowH: 15, lineHFactor: 1.2 }
+    );
+    pHur.y -= 10;
+
+    pHur.page.drawText('Trayectorias históricas de huracanes — Quintana Roo (PEACC 2025–2035 / NOAA)', {
+      x: 44,
+      y: pHur.y,
+      size: 9.2,
+      font: fonts.bold,
+      color: BANAMEX_TEAL
+    });
+    pHur.y -= 6;
+
+    const hurIm = await fetchMapImageWithFallback(ctx, null, '/maps/qroo_huracanes.jpg');
+    if (hurIm) {
+      drawFittedImageInBox(pHur.page, hurIm, 44, pHur.y - 315, 524, 315);
+      pHur.y -= 326;
+    }
+
+    drawJustifiedBlock(
+      pHur.page,
+      `Fuente: Programa Especial de Acción ante el Cambio Climático (PEACC) Quintana Roo 2025–2035, p. 49; NOAA (2022). Cartografía de contexto regional aplicable a ${mContent.displayName} (${mContent.legalMunicipality}), Quintana Roo. El seguimiento operativo se realiza mediante el Sistema de Alerta Temprana para Ciclones Tropicales (SIAT-CT).`,
+      44,
+      pHur.y,
+      524,
+      fonts.regular,
+      7.8,
+      10.8,
+      BANAMEX_MUTED
+    );
+    pages.push(...pHur.pages);
+
+    // Página B: Lluvias extremas e inundaciones pluviales y costeras
+    const pInu = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos hidrometeorológicos', sucursalClean, ejercicioClean, v15HeaderEmbed);
+    pInu.y = drawSectionHeading(
+      pInu.page,
+      fonts,
+      'RIESGOS HIDROMETEOROLÓGICOS: INUNDACIONES Y LLUVIAS',
+      pInu.y,
+      `Peligro de inundaciones en Quintana Roo · ${commercialName} (${codeLabel} ${sirhClean})`
+    );
+
+    pInu.y = drawJustifiedBlock(
+      pInu.page,
+      'Las precipitaciones intensas en Quintana Roo pueden presentarse con o sin presencia de un ciclón tropical. Su impacto depende de la intensidad y duración de la lluvia, la saturación del suelo kárstico, la capacidad del drenaje pluvial y el grado de impermeabilización urbana. Incluso lluvias breves pero intensas pueden generar acumulaciones relevantes en vialidades y accesos peatonales.',
+      44,
+      pInu.y,
+      524,
+      fonts.regular,
+      8.8,
+      12
+    );
+    pInu.y -= 6;
+
+    pInu.y = drawJustifiedBlock(
+      pInu.page,
+      'Afectaciones y medidas preventivas en la sucursal: posibles anegamientos en accesos y estacionamiento, filtraciones en cubiertas, humedad en áreas de archivo y riesgo eléctrico en tableros o equipos a nivel de piso. Se recomienda mantener limpios bajantes y registros pluviales, resguardar documentación y equipos críticos en niveles elevados y suspender maniobras eléctricas o de acceso ante encharcamientos severos.',
+      44,
+      pInu.y,
+      524,
+      fonts.regular,
+      8.6,
+      11.8
+    );
+    pInu.y -= 10;
+
+    pInu.page.drawText('Mapa de peligro de inundaciones pluviales y costeras — Quintana Roo', {
+      x: 44,
+      y: pInu.y,
+      size: 9.2,
+      font: fonts.bold,
+      color: BANAMEX_TEAL
+    });
+    pInu.y -= 6;
+
+    const inuIm = await fetchMapImageWithFallback(ctx, null, '/maps/qroo_inundaciones.jpg');
+    if (inuIm) {
+      drawFittedImageInBox(pInu.page, inuIm, 44, pInu.y - 405, 524, 405);
+      pInu.y -= 418;
+    }
+
+    drawJustifiedBlock(
+      pInu.page,
+      `Fuente: Programa Especial de Acción ante el Cambio Climático (PEACC) Quintana Roo 2025–2035. Este mapa regional identifica terrenos sujetos a inundación y niveles municipales de peligro (muy bajo, medio y alto) como referencia para la prevención; deberá contrastarse con las condiciones particulares de drenaje, accesibilidad y cota del inmueble en ${mContent.displayName}, Quintana Roo.`,
+      44,
+      pInu.y,
+      524,
+      fonts.regular,
+      7.9,
+      11,
+      BANAMEX_MUTED
+    );
+    pages.push(...pInu.pages);
+
+    // Página C: Ondas de calor y eventos hidrometeorológicos complementarios
+    const pCal = makeRef(outDoc, fonts, 'PREVENCIÓN | Riesgos hidrometeorológicos', sucursalClean, ejercicioClean, v15HeaderEmbed);
+    pCal.y = drawSectionHeading(
+      pCal.page,
+      fonts,
+      'ONDAS DE CALOR Y EVENTOS COMPLEMENTARIOS',
+      pCal.y,
+      `Exposición térmica y meteorológica · ${commercialName} (${codeLabel} ${sirhClean})`
+    );
+
+    pCal.y = drawJustifiedBlock(
+      pCal.page,
+      'Las temperaturas extremas propias de la península de Yucatán y Quintana Roo incrementan la demanda energética en sistemas de climatización y pueden provocar agotamiento térmico, deshidratación o golpe de calor en personal y usuarios, particularmente durante cortes de energía eléctrica. Es indispensable asegurar agua potable, ventilación adecuada y comunicación de síntomas de alarma.',
+      44,
+      pCal.y,
+      524,
+      fonts.regular,
+      8.8,
+      12
+    );
+    pCal.y -= 8;
+
+    drawCorporateTable(
+      outDoc,
+      pCal,
+      fonts,
+      ['FENÓMENO', 'MECANISMO DE AFECTACIÓN Y MEDIDA PREVENTIVA EN SUCURSAL'],
+      [
+        ['Tormentas eléctricas', 'Descargas atmosféricas y sobretensiones en equipos de cómputo o cajeros. Verificar puesta a tierra, supresores de picos y evitar labores en exteriores durante la tormenta.'],
+        ['Rachas de viento / granizo', 'Posible rotura de cristales, caída de ramas y desprendimiento de anuncios. Mantener asegurados elementos exteriores y resguardar al personal lejos de ventanales.'],
+        ['Sequías / estiaje', 'Reducción temporal de presión o disponibilidad de agua en sanitarios y servicios básicos. Prever reservas de agua potable independientes de equipos contra incendio.'],
+        ['Ondas de calor', 'Sobrecarga eléctrica en aires acondicionados y estrés térmico en ocupantes. Dar mantenimiento preventivo a climatización y garantizar hidratación continua.']
+      ],
+      [122, 402],
+      { fontSize: 7.9, boldCol0: true, rowPad: 4, headerH: 18, minRowH: 16, lineHFactor: 1.22 }
+    );
+    pCal.y -= 10;
+
+    pCal.page.drawText('Mapa de riesgo de ondas de calor — Quintana Roo', {
+      x: 44,
+      y: pCal.y,
+      size: 9.2,
+      font: fonts.bold,
+      color: BANAMEX_TEAL
+    });
+    pCal.y -= 6;
+
+    const calIm = await fetchMapImageWithFallback(ctx, null, '/maps/qroo_calor.jpg');
+    if (calIm) {
+      drawFittedImageInBox(pCal.page, calIm, 44, pCal.y - 340, 524, 340);
+      pCal.y -= 352;
+    }
+
+    drawJustifiedBlock(
+      pCal.page,
+      `Fuente: Programa Especial de Acción ante el Cambio Climático (PEACC) Quintana Roo 2025–2035. Para reportes o emergencias en ${mContent.displayName} (${mContent.legalMunicipality}), consultar ${mContent.emergencyDirectoryNote}.`,
+      44,
+      pCal.y,
+      524,
+      fonts.regular,
+      7.9,
+      11,
+      BANAMEX_MUTED
+    );
+    pages.push(...pCal.pages);
+
+    return pages;
+  }
 
   return ref.pages;
 }
