@@ -35,11 +35,13 @@ import {
   computeBankFireRiskFromM2,
   computeBankSolidsEstimate,
   computeBankSolidsGlobalEstimate,
+  buildColindanciaDescription,
   detectImmediateColindancias,
   discoverNearbyPoolForPicker,
   duplicateBankPIPCForNewYear,
   findNearestAlternateBankBranch,
   getRegisteredFixedPopulation,
+  inferColindanciaRisk,
   searchCustomSurroundingPlace,
   syncInventoriesFromPlanElements,
   detectGasStationInSurroundingRisks,
@@ -1878,44 +1880,66 @@ export default function BankPIPCModalSection({
                   <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#004650] dark:text-teal-300">
                     Colindancias inmediatas del inmueble
                   </div>
-                  <button
-                    type="button"
-                    disabled={busyGeo || !data.lat || !data.lng}
-                    onClick={async () => {
-                      if (!mapsApiKey) {
-                        Swal.fire('Sin clave de Maps', 'Configura la clave de Google Maps para detectar colindancias.', 'info');
-                        return;
-                      }
-                      setBusyGeo(true);
-                      try {
-                        const detected = await detectImmediateColindancias(
-                          data.lat,
-                          data.lng,
-                          mapsApiKey,
-                          data.sucursal,
-                          data.surroundingRisks || []
-                        );
-                        if (detected) {
-                          patch({ colindancias: detected });
-                          Swal.fire({
-                            toast: true,
-                            position: 'top-end',
-                            icon: 'success',
-                            title: 'Colindancias detectadas automáticamente',
-                            showConfirmButton: false,
-                            timer: 2200
-                          });
-                        } else {
-                          Swal.fire('Sin resultados', 'No se pudieron obtener colindancias para estas coordenadas.', 'info');
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={loadingPool || !mapsApiKey || !data.lat || !data.lng}
+                      onClick={async () => {
+                        const pool = await ensureNearbyPool();
+                        Swal.fire({
+                          toast: true,
+                          position: 'top-end',
+                          icon: 'success',
+                          title: `${pool.length} lugares cercanos disponibles para elegir`,
+                          showConfirmButton: false,
+                          timer: 2000
+                        });
+                      }}
+                      className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-900/40 border border-blue-200 dark:border-blue-700 text-[#0f294a] dark:text-blue-200 hover:bg-blue-100 disabled:opacity-50"
+                    >
+                      {loadingPool
+                        ? 'Cargando...'
+                        : `Cargar lugares cercanos (${Math.max(nearbyPool.length, (data.surroundingRisks || []).length)})`}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyGeo || !data.lat || !data.lng}
+                      onClick={async () => {
+                        if (!mapsApiKey) {
+                          Swal.fire('Sin clave de Maps', 'Configura la clave de Google Maps para detectar colindancias.', 'info');
+                          return;
                         }
-                      } finally {
-                        setBusyGeo(false);
-                      }
-                    }}
-                    className="text-[10px] font-bold text-[#004650] dark:text-teal-300 hover:underline disabled:opacity-50"
-                  >
-                    Autodetectar con coordenadas
-                  </button>
+                        setBusyGeo(true);
+                        try {
+                          const detected = await detectImmediateColindancias(
+                            data.lat,
+                            data.lng,
+                            mapsApiKey,
+                            data.sucursal,
+                            data.surroundingRisks || []
+                          );
+                          if (detected) {
+                            patch({ colindancias: detected });
+                            Swal.fire({
+                              toast: true,
+                              position: 'top-end',
+                              icon: 'success',
+                              title: 'Colindancias detectadas automáticamente',
+                              showConfirmButton: false,
+                              timer: 2200
+                            });
+                          } else {
+                            Swal.fire('Sin resultados', 'No se pudieron obtener colindancias para estas coordenadas.', 'info');
+                          }
+                        } finally {
+                          setBusyGeo(false);
+                        }
+                      }}
+                      className="text-[10px] font-bold text-[#004650] dark:text-teal-300 hover:underline disabled:opacity-50"
+                    >
+                      Autodetectar con coordenadas
+                    </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {(['norte', 'sur', 'este', 'oeste'] as const).map((dir) => {
@@ -1934,6 +1958,61 @@ export default function BankPIPCModalSection({
                     return (
                       <div key={dir} className="p-2 rounded-lg bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 space-y-1.5 text-[11px]">
                         <div className="font-bold text-[#0f294a] dark:text-teal-200">{labels[dir]}</div>
+                        {(() => {
+                          const pool = nearbyPool.length > 0 ? nearbyPool : data.surroundingRisks || [];
+                          if (pool.length === 0) return null;
+                          return (
+                            <select
+                              value=""
+                              onChange={(e) => {
+                                const pickedName = e.target.value;
+                                if (!pickedName) return;
+                                const picked = pool.find((item) => item.name === pickedName);
+                                if (!picked) return;
+                                const typesArr = Array.isArray((picked as any).types) ? (picked as any).types : [];
+                                const giro = translatePlaceToSpanishCategory(typesArr, picked.name);
+                                const rawRisk =
+                                  picked.riskLevel && !/^bajo$/i.test(String(picked.riskLevel).trim())
+                                    ? String(picked.riskLevel)
+                                    : inferColindanciaRisk(typesArr, picked.name, giro);
+                                const riesgo =
+                                  /alto/i.test(rawRisk) ? 'Alto' : /medio|moderado|intermedio/i.test(rawRisk) ? 'Medio' : 'Bajo';
+                                const distM = typeof picked.distance === 'number' ? Math.round(picked.distance) : undefined;
+                                const descripcion = buildColindanciaDescription({
+                                  label: labels[dir],
+                                  predio: picked.name,
+                                  giro,
+                                  riesgo,
+                                  distM
+                                });
+                                patch({
+                                  colindancias: {
+                                    norte: data.colindancias?.norte || { predio: '', giro: '', descripcion: '', riesgo: 'Bajo' },
+                                    sur: data.colindancias?.sur || { predio: '', giro: '', descripcion: '', riesgo: 'Bajo' },
+                                    este: data.colindancias?.este || { predio: '', giro: '', descripcion: '', riesgo: 'Bajo' },
+                                    oeste: data.colindancias?.oeste || { predio: '', giro: '', descripcion: '', riesgo: 'Bajo' },
+                                    [dir]: {
+                                      ...cur,
+                                      predio: picked.name,
+                                      giro,
+                                      riesgo,
+                                      descripcion
+                                    }
+                                  }
+                                });
+                              }}
+                              className="w-full px-2 py-1 rounded border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 font-semibold text-[#0f294a] dark:text-blue-200"
+                            >
+                              <option value="">Elegir establecimiento cercano ({pool.length})...</option>
+                              {pool.map((item, idx) => (
+                                <option key={`${dir}-${(item as any).placeId || item.name}-${idx}`} value={item.name}>
+                                  {item.name}
+                                  {typeof item.distance === 'number' ? ` (${Math.round(item.distance)} m)` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          );
+                        })()}
                         <select
                           value={cur.tipo || ''}
                           onChange={(e) => {
