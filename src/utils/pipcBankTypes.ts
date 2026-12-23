@@ -1634,6 +1634,14 @@ export function getEffectiveLayerElements(
         el.signalType === 'detector_humo' ||
         el.signalType === 'lampara_emergencia')
     );
+  } else if (layer === 'senalizacion') {
+    tryInherit(['equipos_emergencia', 'detectores_humo', 'lamparas_emergencia'], (el) =>
+      el.kind === 'signal' &&
+      (el.signalType === 'extintor' ||
+        el.signalType === 'botiquin' ||
+        el.signalType === 'detector_humo' ||
+        el.signalType === 'lampara_emergencia')
+    );
   } else if (layer === 'riesgos_internos') {
     tryInherit(['senalizacion', 'equipos_emergencia'], (el) => el.kind === 'signal' && el.signalType === 'riesgo_electrico');
   } else if (layer === 'punto_reunion') {
@@ -1720,11 +1728,8 @@ export function syncInventoriesFromPlanElements(
     };
   });
 
-  // Sincronizar extintores colocados en el croquis (priorizando capa equipos_emergencia o senalizacion)
-  const extEls = signalEls.filter((el) => el.signalType === 'extintor');
-  const extUniqueEls = extEls.some((el) => el.layer === 'equipos_emergencia')
-    ? extEls.filter((el) => el.layer === 'equipos_emergencia')
-    : extEls;
+  // Sincronizar extintores colocados en el croquis (ya deduplicados por coordenada en signalEls entre todas las capas)
+  const extUniqueEls = signalEls.filter((el) => el.signalType === 'extintor');
 
   let nextExtinguishers = existingData.extinguishers;
   if (extUniqueEls.length > 0) {
@@ -1747,11 +1752,8 @@ export function syncInventoriesFromPlanElements(
     });
   }
 
-  // Sincronizar detectores de humo colocados en el croquis
-  const detEls = signalEls.filter((el) => el.signalType === 'detector_humo');
-  const detUniqueEls = detEls.some((el) => el.layer === 'detectores_humo')
-    ? detEls.filter((el) => el.layer === 'detectores_humo')
-    : detEls;
+  // Sincronizar detectores de humo colocados en el croquis (ya deduplicados por coordenada en signalEls entre todas las capas)
+  const detUniqueEls = signalEls.filter((el) => el.signalType === 'detector_humo');
 
   let nextDetectors = existingData.smokeDetectors;
   if (detUniqueEls.length > 0) {
