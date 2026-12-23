@@ -888,7 +888,13 @@ export async function generateBankPIPCPDF(
                 subtitle: 'Registro visual de los detectores de humo instalados en la sucursal.'
               }
             : undefined,
-          { layerId: 'detectores_humo', symbologyTypes: ['detector_humo'] }
+          {
+            layerId: 'detectores_humo',
+            symbologyTypes: ['detector_humo'],
+            compactSymbology: true,
+            croquisHeight: 270,
+            tightTablePadding: true
+          }
         )
       );
       if (data.hasEmergencyLamps) {

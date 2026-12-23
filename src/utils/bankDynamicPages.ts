@@ -2706,17 +2706,26 @@ export async function renderCroquisLayerPage(
   layerImgUrl?: string,
   extraTable?: { headers: string[]; rows: string[][]; colWidths: number[] },
   extraPhotos?: { images: PastedEvidenceImage[]; heading: string; subtitle?: string },
-  options?: { layerId?: PlanLayerId; symbologyTypes?: string[]; compactSinglePage?: boolean; singleColumnSymbology?: boolean }
+  options?: {
+    layerId?: PlanLayerId;
+    symbologyTypes?: string[];
+    compactSinglePage?: boolean;
+    singleColumnSymbology?: boolean;
+    compactSymbology?: boolean;
+    croquisHeight?: number;
+    tightTablePadding?: boolean;
+  }
 ): Promise<PDFPage[]> {
   const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
   const compact = Boolean(options?.compactSinglePage);
+  const compactSym = compact || Boolean(options?.compactSymbology);
   const ref = makeRef(outDoc, fonts, sectionLabel, sucursalClean, ejercicioClean, v15HeaderEmbed);
-  if (compact) ref.y = 716;
-  ref.y = drawSectionHeading(ref.page, fonts, title, ref.y, subtitle) + (compact ? 6 : 0);
+  if (compact || options?.compactSymbology) ref.y = 716;
+  ref.y = drawSectionHeading(ref.page, fonts, title, ref.y, subtitle) + (compact || options?.compactSymbology ? 6 : 0);
 
   const im = await embedImage(layerImgUrl);
   if (im) {
-    const croqH = compact ? 225 : 325;
+    const croqH = options?.croquisHeight ?? (compact ? 225 : 325);
     ref.page.drawRectangle({
       x: 44,
       y: ref.y - croqH,
@@ -2735,7 +2744,7 @@ export async function renderCroquisLayerPage(
       width: dw,
       height: dh
     });
-    ref.y -= croqH + (compact ? 8 : 14);
+    ref.y -= croqH + (compact || options?.compactSymbology ? 8 : 14);
   } else {
     drawParagraphs(outDoc, ref, fonts, ['Croquis pendiente de exportación en el Editor de Planos.']);
   }
@@ -2749,13 +2758,14 @@ export async function renderCroquisLayerPage(
       .map((el) => el.signalType as string);
   }
   if (symTypes.length > 0) {
-    await drawLayerSymbologyBox(ctx, ref, sectionLabel, symTypes, compact, Boolean(options?.singleColumnSymbology));
+    await drawLayerSymbologyBox(ctx, ref, sectionLabel, symTypes, compactSym, Boolean(options?.singleColumnSymbology));
   }
 
   if (extraTable && extraTable.rows.length > 0) {
     drawCorporateTable(outDoc, ref, fonts, extraTable.headers, extraTable.rows, extraTable.colWidths, {
       boldCol0: true,
-      fontSize: compact ? 8.2 : 9.8
+      fontSize: compact ? 8.2 : 9.8,
+      ...(options?.tightTablePadding ? { rowPad: 4, minRowH: 15, headerH: 19, lineHFactor: 1.15 } : {})
     });
   }
 
