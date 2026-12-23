@@ -2418,23 +2418,55 @@ export async function renderSenalizacionP65(ctx: DynamicRenderCtx): Promise<PDFP
   });
 
   if (data.instructivosImages.length > 0) {
-    ref.y = drawSectionHeading(ref.page, fonts, 'INSTRUCTIVOS DE EMERGENCIA', ref.y);
+    const validImgs: PDFImage[] = [];
     for (const inst of data.instructivosImages) {
-      if (ref.y < 230) {
+      const im = await embedImage(inst.dataUrl);
+      if (im) validImgs.push(im);
+    }
+    if (validImgs.length > 0) {
+      const descText =
+        'Descripción y finalidad: Los instructivos de emergencia tienen como objetivo brindar al personal, clientes y visitantes orientación visual clara y accesible sobre las acciones básicas de prevención y respuesta ante situaciones de riesgo (como incendio, sismo, huracán o evacuación). Permiten identificar oportunamente los procedimientos de actuación, rutas de salida, ubicación de equipos contra incendio y puntos de reunión, contribuyendo a salvaguardar la integridad física de todas las personas dentro de la sucursal.';
+      const descFontSize = 9.5;
+      const descLineH = 13;
+      const descLines = wrapTextLines(descText, fonts.regular, descFontSize, 524);
+      const descH = descLines.length * descLineH + 10;
+      const headingH = 34;
+      const gap = 12;
+      const cols = validImgs.length === 1 ? 1 : 2;
+      const cellW = cols === 1 ? 524 : (524 - gap) / 2;
+      const rowCount = Math.ceil(validImgs.length / cols);
+      const defaultCellH = cols === 1 ? 260 : 230;
+      const totalNeededDefault = headingH + rowCount * defaultCellH + (rowCount - 1) * gap + 12 + descH;
+
+      // Si no cabe la sección completa (título + imágenes lado a lado + descripción) en el espacio restante,
+      // moverla completa a una nueva página para que jamás se corte ni deje el texto huérfano.
+      if (ref.y - totalNeededDefault < 62) {
         const p2 = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Instructivos', sucursalClean, ejercicioClean, v15HeaderEmbed);
         ref.pages.push(p2);
         ref.page = p2;
         ref.y = 702;
       }
-      const im = await embedImage(inst.dataUrl);
-      if (im) {
-        drawFittedImageInBox(ref.page, im, 44, ref.y - 210, 524, 210);
-        ref.y -= 224;
+
+      // Calcular alto máximo de fila para que todas las fotos + descripción quepan en 1 sola página
+      const availForImgs = Math.max(120, ref.y - 62 - headingH - 12 - descH - (rowCount - 1) * gap);
+      const cellH = Math.min(defaultCellH, Math.floor(availForImgs / rowCount));
+
+      ref.y = drawSectionHeading(ref.page, fonts, 'INSTRUCTIVOS DE EMERGENCIA', ref.y);
+
+      for (let i = 0; i < validImgs.length; i += cols) {
+        const rowImgs = validImgs.slice(i, i + cols);
+        for (let c = 0; c < rowImgs.length; c++) {
+          const x =
+            rowImgs.length === 1 && cols === 2
+              ? 44 + (524 - cellW) / 2
+              : 44 + c * (cellW + gap);
+          drawFittedImageInBox(ref.page, rowImgs[c], x, ref.y - cellH, cellW, cellH);
+        }
+        ref.y -= cellH + gap;
       }
+
+      drawParagraphs(outDoc, ref, fonts, [descText], descFontSize, descLineH);
     }
-    drawParagraphs(outDoc, ref, fonts, [
-      'Descripción y finalidad: Los instructivos de emergencia tienen como objetivo brindar al personal, clientes y visitantes orientación visual clara y accesible sobre las acciones básicas de prevención y respuesta ante situaciones de riesgo (como incendio, sismo, huracán o evacuación). Permiten identificar oportunamente los procedimientos de actuación, rutas de salida, ubicación de equipos contra incendio y puntos de reunión, contribuyendo a salvaguardar la integridad física de todas las personas dentro de la sucursal.'
-    ]);
   }
   return ref.pages;
 }
