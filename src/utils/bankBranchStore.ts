@@ -339,7 +339,6 @@ export async function hydrateBranchMediaFromIDB(
   data: BankPIPCData
 ): Promise<BankPIPCData> {
   const idbMap = await idbLoadBranchMediaMap(branchId);
-  if (idbMap.size === 0) return data;
   if (!sessionDocFiles.has(branchId)) {
     sessionDocFiles.set(branchId, new Map());
   }

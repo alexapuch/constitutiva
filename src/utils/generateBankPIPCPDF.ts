@@ -90,22 +90,120 @@ export interface BankPDFResult {
   totalPages: number;
 }
 
+interface DocImageCacheEntry {
+  promise: Promise<import('pdf-lib').PDFImage | null>;
+  byteLength: number;
+}
+
+const embedImageCache = new WeakMap<PDFDocument, Map<string, DocImageCacheEntry>>();
+
+interface BankPdfDiagnostics {
+  v15SizeBytes: number;
+  v15PagesAvailable: number;
+  v15PagesCopied: number;
+  v15PagesDiscarded: number;
+  imagesProcessed: number;
+  imagesEmbedded: number;
+  imagesReused: number;
+  imageBytesAvoided: number;
+  annexOriginalBytes: number;
+  annexCount: number;
+  signatureWarnings: string[];
+  annotWarnings: string[];
+}
+
+let activeDiagnostics: BankPdfDiagnostics | null = null;
+
+async function computeContentHash(bytes: Uint8Array): Promise<string> {
+  if (typeof globalThis.crypto !== 'undefined' && globalThis.crypto.subtle) {
+    try {
+      const digestInput = new Uint8Array(bytes.byteLength);
+      digestInput.set(bytes);
+      const hashBuf = await globalThis.crypto.subtle.digest('SHA-256', digestInput);
+      const hashArr = new Uint8Array(hashBuf);
+      let hex = '';
+      for (let i = 0; i < hashArr.length; i++) {
+        hex += hashArr[i].toString(16).padStart(2, '0');
+      }
+      return `sha256:${bytes.byteLength}:${hex}`;
+    } catch {
+      // Fallback below
+    }
+  }
+  // Fallback determinista de contenido completo (dos FNV-1a 32-bit independientes)
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    h1 ^= b;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= b ^ (i & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `fnv:${bytes.byteLength}:${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function bytesToLatin1Quick(bytes: Uint8Array): string {
+  const CHUNK = 0x8000;
+  let out = '';
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    out += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return out;
+}
+
 async function embedImageAuto(doc: PDFDocument, dataUrl?: string) {
   if (!dataUrl) return null;
+  let docCache = embedImageCache.get(doc);
+  if (!docCache) {
+    docCache = new Map();
+    embedImageCache.set(doc, docCache);
+  }
+  if (activeDiagnostics) activeDiagnostics.imagesProcessed++;
+
   try {
+    let bytes: Uint8Array;
+    let isPng = false;
     if (dataUrl.startsWith('/')) {
       const r = await fetch(dataUrl);
       if (!r.ok) return null;
-      const bytes = new Uint8Array(await r.arrayBuffer());
-      if (/\.png(\?|$)/i.test(dataUrl)) return await doc.embedPng(bytes);
-      return await doc.embedJpg(bytes).catch(() => doc.embedPng(bytes));
+      bytes = new Uint8Array(await r.arrayBuffer());
+      isPng = /\.png(\?|$)/i.test(dataUrl);
+    } else if (dataUrl.startsWith('data:image/')) {
+      const base64 = dataUrl.split(',')[1];
+      if (!base64) return null;
+      bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      isPng = dataUrl.startsWith('data:image/png');
+    } else {
+      return null;
     }
-    if (!dataUrl.startsWith('data:image/')) return null;
-    const base64 = dataUrl.split(',')[1];
-    if (!base64) return null;
-    const bin = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-    if (dataUrl.startsWith('data:image/png')) return await doc.embedPng(bin);
-    return await doc.embedJpg(bin);
+
+    const contentKey = `${isPng ? 'png' : 'jpg'}:${await computeContentHash(bytes)}`;
+    const existing = docCache.get(contentKey);
+    if (existing && existing.byteLength === bytes.byteLength) {
+      const reused = await existing.promise;
+      if (reused) {
+        if (activeDiagnostics) {
+          activeDiagnostics.imagesReused++;
+          activeDiagnostics.imageBytesAvoided += bytes.byteLength;
+        }
+        return reused;
+      }
+    }
+
+    const promise = (isPng
+      ? doc.embedPng(bytes)
+      : doc.embedJpg(bytes).catch(() => doc.embedPng(bytes))
+    ).catch(() => null);
+
+    docCache.set(contentKey, { promise, byteLength: bytes.byteLength });
+    const result = await promise;
+    if (!result) {
+      docCache.delete(contentKey);
+      return null;
+    }
+    if (activeDiagnostics) activeDiagnostics.imagesEmbedded++;
+    return result;
   } catch {
     return null;
   }
@@ -175,6 +273,24 @@ export async function generateBankPIPCPDF(
   } = {}
 ): Promise<BankPDFResult> {
   const report = (text: string, pct: number) => options.onProgress?.(text, pct);
+  const tStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const isDev = Boolean(import.meta.env?.DEV);
+  activeDiagnostics = isDev
+    ? {
+        v15SizeBytes: 0,
+        v15PagesAvailable: 0,
+        v15PagesCopied: 0,
+        v15PagesDiscarded: 0,
+        imagesProcessed: 0,
+        imagesEmbedded: 0,
+        imagesReused: 0,
+        imageBytesAvoided: 0,
+        annexOriginalBytes: 0,
+        annexCount: 0,
+        signatureWarnings: [],
+        annotWarnings: []
+      }
+    : null;
   report('Descargando machote institucional Banamex V15...', 5);
 
   const res = await fetch(PIPC_BANAMEX_MERIDA_V15_URL);
@@ -182,6 +298,7 @@ export async function generateBankPIPCPDF(
     throw new Error(`No se pudo cargar el machote Banamex V15 (HTTP ${res.status})`);
   }
   const srcBytes = await res.arrayBuffer();
+  if (activeDiagnostics) activeDiagnostics.v15SizeBytes = srcBytes.byteLength;
   const srcDoc = await PDFDocument.load(srcBytes);
   // Limpiar marcadores de plantilla y "Word original" UNA SOLA VEZ en srcDoc ANTES de embedPage() y copyPages(),
   // porque pdf-lib materializa v15HeaderEmbed de forma perezosa (lazy) durante outDoc.save().
@@ -228,6 +345,7 @@ export async function generateBankPIPCPDF(
 
   report('Preparando páginas permanentes y renderizadores dinámicos...', 15);
   const srcPageCount = srcDoc.getPageCount();
+  if (activeDiagnostics) activeDiagnostics.v15PagesAvailable = srcPageCount;
   // Pág. 2 (índice 1) contiene el logo oficial Banamex (/Im1) y las franjas roja/azul del encabezado
   const v15HeaderEmbed = await outDoc.embedPage(srcDoc.getPage(1), {
     left: 0,
@@ -235,10 +353,6 @@ export async function generateBankPIPCPDF(
     right: 612,
     top: 792
   });
-  const copiedPages = await outDoc.copyPages(
-    srcDoc,
-    Array.from({ length: srcPageCount }, (_, i) => i)
-  );
 
   // Detectar dinámicamente:
   //  1) la página exacta de "Amenaza de bomba u objeto sospechoso" dentro de Auxilio (págs. 98–115)
@@ -552,6 +666,49 @@ export async function generateBankPIPCPDF(
     finalPagesMeta.push({ page: divPage, isStaticV15: false, skipFrame: false });
   };
 
+  // Copia selectiva de páginas V15: únicamente se copian las páginas estáticas que realmente se incluirán en outDoc
+  const dynamicOrReplacedV15 = new Set<number>([
+    2, 3, 4, 5, 6, 7,
+    8, 10, 11, 13, 14, 15, 16, 17, 18,
+    21, 24, 34, 36, 37, 38,
+    41, 45, 47, 54, 55, 56, 60,
+    65, 66, 71, 72, 74, 75, 76, 78, 79,
+    83, 123, 125, 126, 127, 128, 130, 132
+  ]);
+  const staticV15Indices: number[] = [];
+  for (let i = 0; i < srcPageCount; i++) {
+    const pNum = i + 1;
+    if (absorbedPages.has(pNum) || dynamicOrReplacedV15.has(pNum)) continue;
+    if (pNum === 96 && data.includeInternalDrillPhotos === false) continue;
+    const sc = slotByV15Page[pNum];
+    if (sc) {
+      if (disabledSlots.has(sc.slotId)) continue;
+      if ((docsBySlot.get(sc.slotId) || []).length > 0) continue;
+      if (pNum === 96 && data.internalDrillPhotos.length > 0) continue;
+    }
+    staticV15Indices.push(i);
+  }
+  const copiedStaticPages =
+    staticV15Indices.length > 0 ? await outDoc.copyPages(srcDoc, staticV15Indices) : [];
+  const copiedPageByV15Num = new Map<number, PDFPage>();
+  staticV15Indices.forEach((srcIdx, k) => {
+    copiedPageByV15Num.set(srcIdx + 1, copiedStaticPages[k]);
+  });
+  if (activeDiagnostics) {
+    activeDiagnostics.v15PagesCopied = staticV15Indices.length;
+    activeDiagnostics.v15PagesDiscarded = srcPageCount - staticV15Indices.length;
+  }
+
+  // Caché de PDF externos cargados una sola vez por generación (evita recargar y re-parsear duplicados)
+  const externalPdfCache = new Map<string, Promise<PDFDocument>>();
+  const loadExternalPdfOnce = (bytes: Uint8Array, hashKey: string) => {
+    const cached = externalPdfCache.get(hashKey);
+    if (cached) return cached;
+    const p = PDFDocument.load(bytes, { ignoreEncryption: true });
+    externalPdfCache.set(hashKey, p);
+    return p;
+  };
+
   const appendUploadedSlotDocs = async (slotId: BankDocSlotId) => {
     const slotDocs = (docsBySlot.get(slotId) || []).filter((it) => Boolean(it.dataUrl));
     if (slotDocs.length === 0) return;
@@ -575,76 +732,76 @@ export async function generateBankPIPCPDF(
     for (const item of slotDocs) {
       if (!item.dataUrl) continue;
       if (item.mimeType === 'application/pdf' || item.fileName.toLowerCase().endsWith('.pdf')) {
+        const b64 = item.dataUrl.split(',')[1];
+        if (!b64) {
+          throw new Error(`No se pudo leer el contenido del archivo PDF "${item.fileName}".`);
+        }
+        let bytes: Uint8Array;
         try {
-          const b64 = item.dataUrl.split(',')[1];
-          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-          // Si el PDF adjunto es pesado (> 1.5 MB), rasterizar cada página a JPEG comprimido (140 dpi aprox) para evitar PDFs finales de 80-100 MB
-          if (bytes.byteLength > 1_500_000) {
-            const pdfjsLib = await import('pdfjs-dist');
-            const srcDoc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
-            const totalPages = srcDoc.numPages;
-            for (let epIdx = 1; epIdx <= totalPages; epIdx++) {
-              const p = await srcDoc.getPage(epIdx);
-              const vp = p.getViewport({ scale: 1.4 });
-              const c = document.createElement('canvas');
-              c.width = vp.width;
-              c.height = vp.height;
-              const cCtx = c.getContext('2d');
-              if (cCtx) {
-                cCtx.fillStyle = '#ffffff';
-                cCtx.fillRect(0, 0, c.width, c.height);
-                await p.render({ canvasContext: cCtx, canvas: c, viewport: vp }).promise;
-                const jpgUrl = c.toDataURL('image/jpeg', 0.66);
-                c.width = 0;
-                c.height = 0;
-                const jpgIm = await embedImageAuto(outDoc, jpgUrl);
-                if (jpgIm) {
-                  const { pg, boxX, boxY, boxW, boxH } = addPageWithOptionalHeading();
-                  const scale = Math.min(boxW / jpgIm.width, boxH / jpgIm.height);
-                  const dw = jpgIm.width * scale;
-                  const dh = jpgIm.height * scale;
-                  pg.drawImage(jpgIm, {
-                    x: boxX + (boxW - dw) / 2,
-                    y: boxY + (boxH - dh) / 2,
-                    width: dw,
-                    height: dh
-                  });
-                  finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
-                }
-              }
-            }
-          } else {
-            const extPdf = await PDFDocument.load(bytes);
-            const totalExt = extPdf.getPageCount();
-            for (let epIdx = 0; epIdx < totalExt; epIdx++) {
-              const srcEp = extPdf.getPage(epIdx);
-              const emb = await outDoc.embedPage(srcEp);
-              const { pg, boxX, boxY, boxW, boxH } = addPageWithOptionalHeading();
-              const scale = Math.min(boxW / emb.width, boxH / emb.height);
-              const dw = emb.width * scale;
-              const dh = emb.height * scale;
-              pg.drawPage(emb, {
-                x: boxX + (boxW - dw) / 2,
-                y: boxY + (boxH - dh) / 2,
-                width: dw,
-                height: dh
-              });
-              finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
-            }
-          }
+          bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
         } catch {
-          // ignore malformed pdf
+          throw new Error(`El archivo PDF "${item.fileName}" tiene una codificación inválida o dañada.`);
+        }
+
+        if (activeDiagnostics) {
+          activeDiagnostics.annexOriginalBytes += bytes.byteLength;
+          activeDiagnostics.annexCount++;
+        }
+
+        // Detectar firmas digitales criptográficas o anotaciones interactivas antes de incrustar
+        const rawPreview = bytesToLatin1Quick(bytes);
+        if (/\/ByteRange\s*\[/.test(rawPreview) && /\/Type\s*\/Sig\b/.test(rawPreview)) {
+          const msg = `El anexo "${item.fileName}" contiene firma digital criptográfica. La firma visible se conserva intacta, pero al integrarse en otro PDF la validación criptográfica original puede invalidarse.`;
+          console.warn(`[BankPIPC] ${msg}`);
+          if (activeDiagnostics) activeDiagnostics.signatureWarnings.push(msg);
+        }
+        if (/\/Subtype\s*\/Link\b|\/AcroForm\b/.test(rawPreview)) {
+          const msg = `El anexo "${item.fileName}" contiene enlaces o campos de formulario; embedPages() preserva el aspecto visual pero puede no transferir la interactividad original.`;
+          console.warn(`[BankPIPC] ${msg}`);
+          if (activeDiagnostics) activeDiagnostics.annotWarnings.push(msg);
+        }
+
+        try {
+          // Conserva 100% de la calidad original (vectorial, texto seleccionable, QR, firmas, sellos)
+          // independientemente del tamaño del archivo — SIN rasterización ni recompresión JPEG.
+          const pdfHash = await computeContentHash(bytes);
+          const extPdf = await loadExternalPdfOnce(bytes, pdfHash);
+          const srcPages = extPdf.getPages();
+          if (srcPages.length === 0) {
+            throw new Error(`El archivo PDF "${item.fileName}" no contiene páginas.`);
+          }
+          // Incrustación por lote para compartir recursos internos (fuentes, logotipos, imágenes) entre páginas del mismo documento
+          const embeddedPages = await outDoc.embedPages(srcPages);
+          for (const emb of embeddedPages) {
+            const { pg, boxX, boxY, boxW, boxH } = addPageWithOptionalHeading();
+            const scale = Math.min(boxW / emb.width, boxH / emb.height);
+            const dw = emb.width * scale;
+            const dh = emb.height * scale;
+            pg.drawPage(emb, {
+              x: boxX + (boxW - dw) / 2,
+              y: boxY + (boxH - dh) / 2,
+              width: dw,
+              height: dh
+            });
+            finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
+          }
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : String(err);
+          throw new Error(
+            `No se pudo incorporar el anexo PDF "${item.fileName}" sin pérdida de calidad: ${detail}`
+          );
         }
       } else {
         const im = await embedImageAuto(outDoc, item.dataUrl);
-        if (im) {
-          const { pg, boxX, boxY, boxW, boxH } = addPageWithOptionalHeading();
-          const scale = Math.min(boxW / im.width, boxH / im.height);
-          const w = im.width * scale;
-          const h = im.height * scale;
-          pg.drawImage(im, { x: boxX + (boxW - w) / 2, y: boxY + (boxH - h) / 2, width: w, height: h });
-          finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
+        if (!im) {
+          throw new Error(`No se pudo incorporar la imagen anexa "${item.fileName}".`);
         }
+        const { pg, boxX, boxY, boxW, boxH } = addPageWithOptionalHeading();
+        const scale = Math.min(boxW / im.width, boxH / im.height);
+        const w = im.width * scale;
+        const h = im.height * scale;
+        pg.drawImage(im, { x: boxX + (boxW - w) / 2, y: boxY + (boxH - h) / 2, width: w, height: h });
+        finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
       }
     }
   };
@@ -1029,8 +1186,9 @@ export async function generateBankPIPCPDF(
       continue;
     }
 
-    // Categoría A — Página original del V15 (con su logo Banamex y diseño exacto) + inserción de datos en coordenadas exactas
-    const page = copiedPages[srcIdx];
+    // Categoría A — Página original del V15 (copiada selectivamente) + inserción de datos en coordenadas exactas
+    const page = copiedPageByV15Num.get(pNum);
+    if (!page) continue;
     outDoc.addPage(page);
     v15ToFinalPage.set(pNum, finalPagesMeta.length + 1);
     finalPagesMeta.push({ page, isStaticV15: true, skipFrame: pNum === 1, v15Num: pNum });
@@ -1383,6 +1541,20 @@ export async function generateBankPIPCPDF(
     }
   }
   const blob = new Blob([finalOutBytes as unknown as BlobPart], { type: 'application/pdf' });
+  if (isDev && activeDiagnostics) {
+    const elapsedMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - tStart);
+    const memInfo = (typeof performance !== 'undefined' ? (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory : undefined);
+    console.info('[BankPIPC Diagnostics]', {
+      ...activeDiagnostics,
+      totalFinalPages: totalFinal,
+      bytesBeforeEncrypt: rawOutBytes.byteLength,
+      bytesAfterEncrypt: finalOutBytes.byteLength,
+      encryptOverheadBytes: finalOutBytes.byteLength - rawOutBytes.byteLength,
+      elapsedMs,
+      usedJSHeapMB: memInfo ? Number((memInfo.usedJSHeapSize / (1024 * 1024)).toFixed(2)) : 'no medible'
+    });
+  }
+  activeDiagnostics = null;
   const fileName = `P.I.P.C. ${ejercicioClean} ${sucursalClean}${sirhClean ? ` ${codeLabel} ${sirhClean}` : ''}`
     .replace(/[\\/:*?"<>|]+/g, ' ')
     .replace(/\s+/g, ' ')
