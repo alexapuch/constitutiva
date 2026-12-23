@@ -697,6 +697,25 @@ export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PD
     { boldCol0: true, fontSize: 8.8 }
   );
 
+  // Medidas de puertas y salidas (exterior e interior)
+  const doorsForP16 =
+    data.exitDoors && data.exitDoors.length > 0 ? data.exitDoors : DEFAULT_BANK_EXIT_DOORS;
+  if (doorsForP16.length > 0) {
+    drawCorporateTable(
+      outDoc,
+      ref,
+      fonts,
+      ['Puerta / Salida', 'Medidas (alto × ancho)', 'Ubicación / Características'],
+      doorsForP16.map((d) => [
+        d.name || 'Puerta / Salida',
+        d.dimensions || 'Por verificar',
+        d.swingAndType || d.signalAndStatus || '—'
+      ]),
+      [145, 165, 214],
+      { boldCol0: true, fontSize: 8.3, rowPad: 4, minRowH: 16, headerH: 19, lineHFactor: 1.18 }
+    );
+  }
+
   // Fase 5 — Colindancias inmediatas del inmueble
   if (ref.y < 230) {
     const pCol = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Entorno inmediato', sucursalClean, ejercicioClean, v15HeaderEmbed);
