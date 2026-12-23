@@ -40,7 +40,10 @@ import {
   fetchBranchesFromServer,
   hydrateBranchMediaFromIDB,
   hydrateSessionDocBinaries,
+  isBranchExpiredInTrash,
   loadBranchesLocal,
+  moveBranchToTrash,
+  restoreBranchFromTrash,
   saveBranchLocal,
   syncBranchToServer
 } from '../../utils/bankBranchStore';
@@ -209,7 +212,19 @@ export default function BankPIPCModal({
     // Siempre iniciar en la pantalla principal "Mis sucursales"
     setActiveBranchId(null);
     setBankData(null);
-    const localList = loadBranchesLocal();
+    const purgeExpired = (list: BankBranchRecord[]): BankBranchRecord[] => {
+      const kept: BankBranchRecord[] = [];
+      for (const b of list) {
+        if (isBranchExpiredInTrash(b)) {
+          deleteBranchLocal(b.id);
+          deleteBranchFromServer(b.id);
+        } else {
+          kept.push(b);
+        }
+      }
+      return kept;
+    };
+    const localList = purgeExpired(loadBranchesLocal());
     setBranches(localList);
 
     setLoadingCloud(true);
@@ -224,8 +239,10 @@ export default function BankPIPCModal({
             mergedMap.set(c.id, c);
           }
         }
-        const merged = Array.from(mergedMap.values()).sort(
-          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        const merged = purgeExpired(
+          Array.from(mergedMap.values()).sort(
+            (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+          )
         );
         setBranches(merged);
       })
@@ -302,6 +319,20 @@ export default function BankPIPCModal({
   };
 
   const handleDeleteBranch = (branch: BankBranchRecord) => {
+    const trashed = moveBranchToTrash(branch);
+    const nextList = saveBranchLocal(trashed);
+    setBranches(nextList);
+    syncBranchToServer(trashed);
+  };
+
+  const handleRestoreBranch = (branch: BankBranchRecord) => {
+    const restored = restoreBranchFromTrash(branch);
+    const nextList = saveBranchLocal(restored);
+    setBranches(nextList);
+    syncBranchToServer(restored);
+  };
+
+  const handlePermanentDeleteBranch = (branch: BankBranchRecord) => {
     const nextList = deleteBranchLocal(branch.id);
     setBranches(nextList);
     deleteBranchFromServer(branch.id);
@@ -595,6 +626,8 @@ export default function BankPIPCModal({
               onDuplicateBranch={handleDuplicateBranch}
               onToggleArchive={handleToggleArchiveBranch}
               onDeleteBranch={handleDeleteBranch}
+              onRestoreBranch={handleRestoreBranch}
+              onPermanentDeleteBranch={handlePermanentDeleteBranch}
             />
           </div>
         ) : (

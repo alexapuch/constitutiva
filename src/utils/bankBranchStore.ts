@@ -19,8 +19,61 @@ export interface BankBranchRecord {
   commercialName: string;
   progressPercent: number;
   archived?: boolean;
+  deletedAt?: string;
   updatedAt: string;
   data: BankPIPCData;
+}
+
+export const TRASH_RETENTION_DAYS = 15;
+const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+export function getBranchDeletedAt(branch: BankBranchRecord): string | null {
+  const raw = branch.deletedAt || (branch.data as (BankPIPCData & { __deletedAt?: string }) | undefined)?.__deletedAt;
+  return typeof raw === 'string' && raw.trim() ? raw : null;
+}
+
+export function isBranchInTrash(branch: BankBranchRecord): boolean {
+  return Boolean(getBranchDeletedAt(branch));
+}
+
+export function getTrashDaysRemaining(branch: BankBranchRecord): number {
+  const deletedAt = getBranchDeletedAt(branch);
+  if (!deletedAt) return TRASH_RETENTION_DAYS;
+  const elapsed = Date.now() - new Date(deletedAt).getTime();
+  if (Number.isNaN(elapsed)) return TRASH_RETENTION_DAYS;
+  return Math.max(0, Math.ceil((TRASH_RETENTION_MS - elapsed) / (24 * 60 * 60 * 1000)));
+}
+
+export function isBranchExpiredInTrash(branch: BankBranchRecord): boolean {
+  const deletedAt = getBranchDeletedAt(branch);
+  if (!deletedAt) return false;
+  const ts = new Date(deletedAt).getTime();
+  if (Number.isNaN(ts)) return false;
+  return Date.now() - ts >= TRASH_RETENTION_MS;
+}
+
+export function moveBranchToTrash(branch: BankBranchRecord): BankBranchRecord {
+  const now = new Date().toISOString();
+  return {
+    ...branch,
+    deletedAt: now,
+    updatedAt: now,
+    data: {
+      ...branch.data,
+      ...({ __deletedAt: now } as Record<string, unknown>)
+    } as BankPIPCData
+  };
+}
+
+export function restoreBranchFromTrash(branch: BankBranchRecord): BankBranchRecord {
+  const nextData = { ...branch.data } as BankPIPCData & { __deletedAt?: string };
+  delete nextData.__deletedAt;
+  return {
+    ...branch,
+    deletedAt: undefined,
+    updatedAt: new Date().toISOString(),
+    data: nextData
+  };
 }
 
 const BRANCHES_STORAGE_KEY = 'pipc_bank_branches_v1';
@@ -493,14 +546,18 @@ export async function fetchBranchesFromServer(): Promise<{
     const rows = Array.isArray(json?.branches) ? json.branches : [];
     const mapped: BankBranchRecord[] = rows
       .filter((r: any) => r?.id && r?.data)
-      .map((r: any) => ({
-        id: String(r.id),
-        commercialName: String(r.commercial_name || r.data?.sucursal || 'Sucursal'),
-        progressPercent: Number(r.progress_percent || 0),
-        archived: Boolean(r.archived),
-        updatedAt: String(r.updated_at || new Date().toISOString()),
-        data: hydrateSessionDocBinaries(String(r.id), r.data as BankPIPCData)
-      }));
+      .map((r: any) => {
+        const rawDeletedAt = typeof r.data?.__deletedAt === 'string' ? r.data.__deletedAt : undefined;
+        return {
+          id: String(r.id),
+          commercialName: String(r.commercial_name || r.data?.sucursal || 'Sucursal'),
+          progressPercent: Number(r.progress_percent || 0),
+          archived: Boolean(r.archived),
+          deletedAt: rawDeletedAt,
+          updatedAt: String(r.updated_at || new Date().toISOString()),
+          data: hydrateSessionDocBinaries(String(r.id), r.data as BankPIPCData)
+        };
+      });
     return { branches: mapped };
   } catch {
     return { branches: [] };
