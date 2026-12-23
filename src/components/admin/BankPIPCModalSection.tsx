@@ -17,6 +17,7 @@ import {
   Download,
   Eye,
   Plus,
+  RefreshCw,
   Trash2,
   Upload
 } from 'lucide-react';
@@ -2437,37 +2438,61 @@ export default function BankPIPCModalSection({
             />
 
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/50 border border-slate-200 space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold">Extintores (Pág. 72–73)</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    patch(
-                      syncPlanFromInventoryEdits(
-                        {
-                          extinguishers: [
-                            ...data.extinguishers,
-                            {
-                              id: `ext-${Date.now()}`,
-                              code: `EXT-${data.extinguishers.length + 1}`,
-                              area: '',
-                              provider: '',
-                              agentType: 'PQS ABC',
-                              capacityKg: '4.5',
-                              rechargeDate: '',
-                              hydrostaticDate: '',
-                              status: 'Vigente / Bueno'
-                            }
-                          ]
-                        },
-                        data
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const synced = syncInventoriesFromPlanElements(data.planElements || [], data);
+                      const count = synced.extinguishers?.length || 0;
+                      if (count > 0) {
+                        patch(synced);
+                        Swal.fire({
+                          icon: 'success',
+                          title: 'Extintores sincronizados',
+                          text: `Se sincronizaron ${count} extintor(es) desde el croquis.`,
+                          timer: 1800,
+                          showConfirmButton: false
+                        });
+                      } else {
+                        Swal.fire('Sin extintores en croquis', 'Primero coloca los extintores en el editor de planos.', 'info');
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded border border-[#0f294a]/30 bg-white dark:bg-gray-900 text-[#0f294a] dark:text-sky-300 text-xs font-bold inline-flex items-center gap-1 hover:bg-slate-50"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Sincronizar del croquis
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patch(
+                        syncPlanFromInventoryEdits(
+                          {
+                            extinguishers: [
+                              ...data.extinguishers,
+                              {
+                                id: `ext-${Date.now()}`,
+                                code: `EXT-${data.extinguishers.length + 1}`,
+                                area: '',
+                                provider: '',
+                                agentType: 'PQS ABC',
+                                capacityKg: '4.5',
+                                rechargeDate: '',
+                                hydrostaticDate: '',
+                                status: 'Vigente / Bueno'
+                              }
+                            ]
+                          },
+                          data
+                        )
                       )
-                    )
-                  }
-                  className="px-2.5 py-1 rounded bg-[#0f294a] text-white text-xs font-bold inline-flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Agregar extintor
-                </button>
+                    }
+                    className="px-2.5 py-1 rounded bg-[#0f294a] text-white text-xs font-bold inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Agregar extintor
+                  </button>
+                </div>
               </div>
               <datalist id="bank-areas-datalist">
                 {(BANK_PROFILES[data.bankId]?.zoneLabels || []).map((z) => (

@@ -29,7 +29,8 @@ import {
   BankInstitutionId,
   BankMunicipalityId,
   BankPIPCData,
-  MUNICIPALITY_PROFILES
+  MUNICIPALITY_PROFILES,
+  syncInventoriesFromPlanElements
 } from '../../utils/pipcBankTypes';
 import {
   BankBranchRecord,
@@ -268,12 +269,29 @@ export default function BankPIPCModal({
   if (!isOpen) return null;
 
   const openBranchEditor = (branch: BankBranchRecord) => {
+    // Reconciliar automáticamente extintores y detectores colocados en distintas capas del croquis
+    // (recupera registros que hubieran quedado ocultos por el filtro anterior de v5.73 o previo)
+    let initialData = branch.data;
+    if ((branch.data.planElements || []).length > 0) {
+      const synced = syncInventoriesFromPlanElements(branch.data.planElements || [], branch.data);
+      const extGrew = (synced.extinguishers?.length || 0) > (branch.data.extinguishers?.length || 0);
+      const detGrew = (synced.smokeDetectors?.length || 0) > (branch.data.smokeDetectors?.length || 0);
+      if (extGrew || detGrew) {
+        initialData = {
+          ...branch.data,
+          ...(extGrew && synced.extinguishers ? { extinguishers: synced.extinguishers } : {}),
+          ...(detGrew && synced.smokeDetectors ? { smokeDetectors: synced.smokeDetectors } : {}),
+          ...(synced.signalInventoryRows ? { signalInventoryRows: synced.signalInventoryRows } : {}),
+          ...(synced.resourceInventoryRows ? { resourceInventoryRows: synced.resourceInventoryRows } : {})
+        };
+      }
+    }
     setActiveBranchId(branch.id);
-    setBankData(branch.data);
+    setBankData(initialData);
     setSaveState('idle');
     setMobileScreen('home');
     // Recuperar automáticamente imágenes pegadas/subidas y planos guardados en IndexedDB
-    hydrateBranchMediaFromIDB(branch.id, branch.data)
+    hydrateBranchMediaFromIDB(branch.id, initialData)
       .then(() => {
         if (activeBranchIdRef.current === branch.id) {
           setBankData((prev) => (prev ? hydrateSessionDocBinaries(branch.id, prev) : prev));
