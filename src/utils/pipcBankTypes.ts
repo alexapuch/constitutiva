@@ -1635,12 +1635,9 @@ export function getEffectiveLayerElements(
         el.signalType === 'lampara_emergencia')
     );
   } else if (layer === 'senalizacion') {
-    tryInherit(['equipos_emergencia', 'detectores_humo', 'lamparas_emergencia'], (el) =>
+    tryInherit(['equipos_emergencia'], (el) =>
       el.kind === 'signal' &&
-      (el.signalType === 'extintor' ||
-        el.signalType === 'botiquin' ||
-        el.signalType === 'detector_humo' ||
-        el.signalType === 'lampara_emergencia')
+      (el.signalType === 'extintor' || el.signalType === 'botiquin')
     );
   } else if (layer === 'riesgos_internos') {
     tryInherit(['senalizacion', 'equipos_emergencia'], (el) => el.kind === 'signal' && el.signalType === 'riesgo_electrico');
@@ -1769,15 +1766,8 @@ export function syncInventoriesFromPlanElements(
           ? cur.id
           : `ext-plan-${el.id}`;
       usedExtIds.add(`out:${uniqueId}`);
-      let nextCode = (cur?.code || '').trim();
-      if (!nextCode || usedExtCodes.has(nextCode)) {
-        nextCode = `EXT-${String(idx + 1).padStart(2, '0')}`;
-        let suffix = idx + 1;
-        while (usedExtCodes.has(nextCode)) {
-          suffix += 1;
-          nextCode = `EXT-${String(suffix).padStart(2, '0')}`;
-        }
-      }
+      // Renumerar siempre de forma consecutiva (EXT-01, EXT-02, EXT-03...) para evitar saltos tras eliminar alguno
+      const nextCode = `EXT-${String(idx + 1).padStart(2, '0')}`;
       usedExtCodes.add(nextCode);
       return {
         id: uniqueId,
