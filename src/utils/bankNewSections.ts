@@ -1660,11 +1660,12 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   }
 
   // 5. Línea de sucesión y cadena de mando — SIEMPRE en hoja limpia después del mapa satelital de sede alterna
+  // Compactamos verticalmente 5–9 para que los 5 apartados quepan juntos en una sola hoja (sin dejar el punto 9 huérfano)
   const p5Chain = createBanamexPage(outDoc, fonts, headerTag, sucursalClean, ejercicioClean, v15HeaderEmbed);
   pages.push(p5Chain);
   markAnchor('cadenaMando');
   st.page = p5Chain;
-  st.y = 706;
+  st.y = 714;
 
   const spLabel: Record<string, string> = {
     evacuacion: 'Enc. Evacuación de Inmuebles',
@@ -1691,8 +1692,8 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
       p.authorizedPhone || p.officePhone || data.telefonoInstitucional
     ]);
   }
-  st.page.drawText('5. Línea de sucesión o cadena de mando', { x: 44, y: st.y, size: 10.5, font: fonts.bold, color: BANAMEX_TEAL });
-  st.y -= 10;
+  st.page.drawText('5. Línea de sucesión o cadena de mando', { x: 44, y: st.y, size: 10.2, font: fonts.bold, color: BANAMEX_TEAL });
+  st.y -= 8;
   drawStyledTable(
     outDoc,
     pages,
@@ -1705,7 +1706,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
     ['CARGO', 'RESPONSABLE', 'FUNCIÓN DURANTE LA CONTINGENCIA', 'MEDIO DE CONTACTO'],
     chainRows,
     [110, 140, 174, 100],
-    { fontSize: 8.2, lineH: 10.6, padY: 4.0, boldCols: [0] }
+    { fontSize: 7.9, lineH: 9.6, padY: 2.8, boldCols: [0] }
   );
 
   // 6. Recursos humanos (conteo real sin cifras heredadas de Word)
@@ -1713,6 +1714,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
     (data.titularNombre?.trim() ? 1 : 0) +
     (data.suplenteNombre?.trim() ? 1 : 0) +
     (data.personnel || []).filter((p) => p.name?.trim()).length;
+  st.y -= 2;
   drawSub(
     '6. Recursos humanos',
     `La sucursal cuenta con ${totalReg > 0 ? totalReg : data.poblacionFija || '0'} colaboradores registrados en la plantilla operativa y de respuesta del presente programa. Los requerimientos mínimos para el restablecimiento de servicios esenciales serán determinados por las áreas corporativas competentes en función de la naturaleza y duración de la contingencia.`,
@@ -1721,8 +1723,8 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
 
   // 7. Dependencias e interdependencias
   markAnchor('dependenciasInterdependencias');
-  st.page.drawText('7. Dependencias e interdependencias', { x: 44, y: st.y, size: 9.2, font: fonts.bold, color: BANAMEX_TEAL });
-  st.y -= 8;
+  st.page.drawText('7. Dependencias e interdependencias', { x: 44, y: st.y, size: 9.4, font: fonts.bold, color: BANAMEX_TEAL });
+  st.y -= 7;
   drawStyledTable(
     outDoc,
     pages,
@@ -1746,16 +1748,24 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
       ['Accesibilidad al inmueble', 'Ingreso seguro de usuarios', 'Cierre temporal de sucursal', 'Canalización a sucursal cercana', 'Gerencia']
     ],
     [88, 92, 114, 134, 96],
-    { fontSize: 7.2, lineH: 9.4, padY: 3.3, boldCols: [0] }
+    { fontSize: 7.2, lineH: 8.8, padY: 2.3, boldCols: [0] }
   );
 
-  // 8, 9, 10, 11
-  drawSub(
+  // 8 y 9 juntos debajo de la tabla 7 con separación clara
+  const drawCompactSub = (title: string, body: string, anchorKey?: string) => {
+    if (anchorKey) markAnchor(anchorKey);
+    st.y -= 6;
+    st.page.drawText(title, { x: 44, y: st.y, size: 9.4, font: fonts.bold, color: BANAMEX_TEAL });
+    st.y -= 11;
+    st.y = drawJustified(st.page, body, 44, st.y, 524, fonts.regular, 8.1, 10.6);
+    st.y -= 4;
+  };
+  drawCompactSub(
     '8. Requerimientos mínimos',
     'Para restablecer las funciones críticas se requiere contar con personal autorizado disponible, acceso seguro al inmueble o sede alterna, suministro eléctrico estable, enlaces de telecomunicaciones operativos, equipos de cómputo funcionales y validación de seguridad emitida por las áreas institucionales correspondientes.',
     'requerimientosMinimos'
   );
-  drawSub(
+  drawCompactSub(
     '9. Interoperabilidad de las comunicaciones',
     'La notificación de interrupciones se realiza de forma escalonada a través de los canales institucionales autorizados entre la gerencia de la sucursal, coordinación regional, seguridad bancaria y soporte tecnológico. En caso de indisponibilidad de la telefonía fija se emplearán canales alternos designados por la institución.',
     'comunicaciones'
