@@ -23,7 +23,8 @@ export const BANK_SIGNAL_PALETTE: {
   { type: 'no_pasar', label: 'No pasar', imgUrl: '/senales/no_pasar.png' },
   { type: 'que_hacer_emergencia', label: 'Qué hacer en caso de sismo / incendio', imgUrl: '/senales/que_hacer_emergencia.jpg' },
   { type: 'riesgo_electrico', label: 'Riesgo eléctrico', imgUrl: '/senales/riesgo_electrico.png' },
-  { type: 'punto_reunion', label: 'Punto de reunión', imgUrl: '/senales/punto_reunion.png' }
+  { type: 'punto_reunion', label: 'Punto de reunión', imgUrl: '/senales/punto_reunion.png' },
+  { type: 'zona_segura', label: 'Zona segura', imgUrl: '/senales/zona_segura.png' }
 ];
 
 async function drawElementsOnCanvas(

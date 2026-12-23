@@ -2556,6 +2556,7 @@ const SIGNAL_MEANINGS: Record<string, string> = {
   que_hacer_emergencia: 'Instructivo visual de actuación ante sismo o incendio.',
   riesgo_electrico: 'Zona con tableros o instalaciones eléctricas energizadas.',
   punto_reunion: 'Área segura externa para concentración y conteo del personal.',
+  zona_segura: 'Zona de menor riesgo al interior del inmueble para resguardo temporal ante sismo u otra emergencia.',
   lampara_emergencia: 'Dispositivo de iluminación autónoma que facilita la identificación de las rutas de evacuación y salidas de emergencia ante una interrupción del suministro eléctrico.'
 };
 

@@ -1507,6 +1507,12 @@ export const BANK_SIGNAL_STANDARDS: Record<
     dimensionsCm: 'Según equipo',
     color: 'Amarillo / Blanco'
   },
+  zona_segura: {
+    label: 'Zona segura',
+    resourceLabel: 'Señalética Zona segura',
+    dimensionsCm: '20 x 25 cm',
+    color: 'Verde / Blanco'
+  },
   botiquin: {
     label: 'Botiquín de primeros auxilios',
     resourceLabel: 'Botiquín de primeros auxilios',
