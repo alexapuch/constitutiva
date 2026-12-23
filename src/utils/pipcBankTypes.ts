@@ -367,14 +367,17 @@ export type BankDocSlotId =
   | 'recarga_extintores'
   | 'planos_arquitectonicos'
   | 'poliza_seguro'
-  | 'reporte_fotografico';
+  | 'reporte_fotografico'
+  | 'nom_154'
+  | 'mantenimiento'
+  | 'evidencia_capacitacion';
 
 export const BANK_DOCUMENT_SLOTS: {
   id: BankDocSlotId;
   label: string;
   refPage: string;
   hasExpiry?: boolean;
-  insertMode: 'replace_marker' | 'after_cover';
+  insertMode: 'replace_marker' | 'after_cover' | 'append';
 }[] = [
   { id: 'acta_constitutiva', label: 'Acta constitutiva', refPage: '23', insertMode: 'replace_marker' },
   { id: 'dictamen_electrico', label: 'Dictamen eléctrico', refPage: '80', hasExpiry: true, insertMode: 'replace_marker' },
@@ -388,7 +391,10 @@ export const BANK_DOCUMENT_SLOTS: {
   { id: 'recarga_extintores', label: 'Recarga de extintores', refPage: '131', hasExpiry: true, insertMode: 'replace_marker' },
   { id: 'planos_arquitectonicos', label: 'Planos arquitectónicos', refPage: '133', insertMode: 'replace_marker' },
   { id: 'poliza_seguro', label: 'Póliza de seguro', refPage: '134', hasExpiry: true, insertMode: 'replace_marker' },
-  { id: 'reporte_fotografico', label: 'Reporte fotográfico', refPage: '135', insertMode: 'replace_marker' }
+  { id: 'reporte_fotografico', label: 'Reporte fotográfico', refPage: '135', insertMode: 'replace_marker' },
+  { id: 'nom_154', label: 'NOM-154', refPage: 'Anexo', insertMode: 'append' },
+  { id: 'mantenimiento', label: 'Mantenimiento', refPage: 'Anexo', insertMode: 'append' },
+  { id: 'evidencia_capacitacion', label: 'Evidencia capacitación', refPage: 'Anexo', insertMode: 'append' }
 ];
 
 export interface BankUploadedDocument {
@@ -735,6 +741,9 @@ export function classifyUploadedBankDocument(fileName: string): BankDocSlotId {
   if (/evidencia.*simulacro|simulacro.*foto/.test(n)) return 'evidencias_simulacro_interno';
   if (/simulacro/.test(n)) return 'cedula_simulacro_interno';
   if (/extintor|recarga/.test(n)) return 'recarga_extintores';
+  if (/nom[-_\s]*154/.test(n)) return 'nom_154';
+  if (/mantenimiento/.test(n)) return 'mantenimiento';
+  if (/evidencia.*capacitaci/.test(n)) return 'evidencia_capacitacion';
   if (/plano/.test(n)) return 'planos_arquitectonicos';
   if (/p[oó]liza|seguro/.test(n)) return 'poliza_seguro';
   if (/reporte.*foto|fotogr/.test(n)) return 'reporte_fotografico';

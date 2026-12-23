@@ -122,7 +122,10 @@ export const BANK_TOC_ENTRIES: BankTocEntry[] = [
   { title: 'Anexo II. Documentación adicional', v15Page: 132, level: 'apartado' },
   { title: 'Planos arquitectónicos', v15Page: 133, level: 'item' },
   { title: 'Póliza de seguro', v15Page: 134, level: 'item' },
-  { title: 'Reporte fotográfico', v15Page: 135, level: 'item' }
+  { title: 'Reporte fotográfico', v15Page: 135, level: 'item' },
+  { title: 'NOM-154', v15Page: 13501, level: 'item' },
+  { title: 'Mantenimiento', v15Page: 13502, level: 'item' },
+  { title: 'Evidencia capacitación', v15Page: 13503, level: 'item' }
 ];
 
 function addPageLinkAnnotation(

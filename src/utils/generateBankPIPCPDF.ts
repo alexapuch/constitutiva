@@ -390,7 +390,10 @@ export async function generateBankPIPCPDF(
     'recarga_extintores',
     'planos_arquitectonicos',
     'poliza_seguro',
-    'reporte_fotografico'
+    'reporte_fotografico',
+    'nom_154',
+    'mantenimiento',
+    'evidencia_capacitacion'
   ]);
   const SLOT_EYEBROW: Partial<Record<BankDocSlotId, string>> = {
     acta_constitutiva: 'DOCUMENTACIÓN LEGAL',
@@ -405,7 +408,10 @@ export async function generateBankPIPCPDF(
     recarga_extintores: 'ANEXO',
     planos_arquitectonicos: 'ANEXO',
     poliza_seguro: 'ANEXO',
-    reporte_fotografico: 'ANEXO'
+    reporte_fotografico: 'ANEXO',
+    nom_154: 'ANEXO',
+    mantenimiento: 'ANEXO',
+    evidencia_capacitacion: 'ANEXO'
   };
   const SLOT_SUBTITLE: Partial<Record<BankDocSlotId, string>> = {
     acta_constitutiva: 'Instrumento constitutivo y acreditación legal del inmueble y la institución.',
@@ -420,7 +426,10 @@ export async function generateBankPIPCPDF(
     recarga_extintores: 'Comprobantes y certificados de mantenimiento y recarga de extintores.',
     planos_arquitectonicos: 'Planos arquitectónicos y de referencia de la sucursal.',
     poliza_seguro: 'Póliza de seguro vigente aplicable al inmueble y operaciones.',
-    reporte_fotografico: 'Reporte fotográfico complementario de la sucursal.'
+    reporte_fotografico: 'Reporte fotográfico complementario de la sucursal.',
+    nom_154: 'Documentación y acreditación correspondiente a la NOM-154-SCFI-2005.',
+    mantenimiento: 'Comprobantes, bitácoras y evidencia de mantenimiento preventivo y correctivo.',
+    evidencia_capacitacion: 'Evidencia fotográfica y documental de las sesiones de capacitación.'
   };
 
   /** Inserta una portada separadora con el mismo diseño corporativo de tarjeta de los Apartados.
@@ -1111,6 +1120,20 @@ export async function generateBankPIPCPDF(
       for (const bp of bombPages) {
         finalPagesMeta.push({ page: bp, isStaticV15: false, skipFrame: true });
       }
+    }
+  }
+
+  // Anexos adicionales configurables al final del expediente
+  const extraAnnexSlots: { slotId: BankDocSlotId; tocKey: number }[] = [
+    { slotId: 'nom_154', tocKey: 13501 },
+    { slotId: 'mantenimiento', tocKey: 13502 },
+    { slotId: 'evidencia_capacitacion', tocKey: 13503 }
+  ];
+  for (const extra of extraAnnexSlots) {
+    if (disabledSlots.has(extra.slotId)) continue;
+    if ((docsBySlot.get(extra.slotId) || []).length > 0) {
+      v15ToFinalPage.set(extra.tocKey, finalPagesMeta.length + 1);
+      await appendUploadedSlotDocs(extra.slotId);
     }
   }
 
