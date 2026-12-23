@@ -270,17 +270,25 @@ export default function BankPIPCModal({
 
   const openBranchEditor = (branch: BankBranchRecord) => {
     // Reconciliar automáticamente extintores y detectores colocados en distintas capas del croquis
-    // (recupera registros que hubieran quedado ocultos por el filtro anterior de v5.73 o previo)
+    // (también repara IDs/códigos duplicados si alguna sucursal quedó desincronizada por v5.74/v5.75)
     let initialData = branch.data;
     if ((branch.data.planElements || []).length > 0) {
       const synced = syncInventoriesFromPlanElements(branch.data.planElements || [], branch.data);
-      const extGrew = (synced.extinguishers?.length || 0) > (branch.data.extinguishers?.length || 0);
-      const detGrew = (synced.smokeDetectors?.length || 0) > (branch.data.smokeDetectors?.length || 0);
-      if (extGrew || detGrew) {
+      const extList = branch.data.extinguishers || [];
+      const hasDupExtIds = new Set(extList.map((e) => e.id)).size !== extList.length;
+      const extMismatch =
+        hasDupExtIds ||
+        (synced.extinguishers?.length || 0) > extList.length;
+      const detList = branch.data.smokeDetectors || [];
+      const hasDupDetIds = new Set(detList.map((d) => d.id)).size !== detList.length;
+      const detMismatch =
+        hasDupDetIds ||
+        (synced.smokeDetectors?.length || 0) > detList.length;
+      if (extMismatch || detMismatch) {
         initialData = {
           ...branch.data,
-          ...(extGrew && synced.extinguishers ? { extinguishers: synced.extinguishers } : {}),
-          ...(detGrew && synced.smokeDetectors ? { smokeDetectors: synced.smokeDetectors } : {}),
+          ...(extMismatch && synced.extinguishers ? { extinguishers: synced.extinguishers } : {}),
+          ...(detMismatch && synced.smokeDetectors ? { smokeDetectors: synced.smokeDetectors } : {}),
           ...(synced.signalInventoryRows ? { signalInventoryRows: synced.signalInventoryRows } : {}),
           ...(synced.resourceInventoryRows ? { resourceInventoryRows: synced.resourceInventoryRows } : {})
         };

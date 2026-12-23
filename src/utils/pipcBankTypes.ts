@@ -1729,20 +1729,62 @@ export function syncInventoriesFromPlanElements(
   });
 
   // Sincronizar extintores colocados en el croquis (ya deduplicados por coordenada en signalEls entre todas las capas)
+  // Cada extintor existente solo puede emparejarse UNA vez (usedExtIds) para evitar IDs/códigos duplicados (EXT-01 x3).
   const extUniqueEls = signalEls.filter((el) => el.signalType === 'extintor');
 
   let nextExtinguishers = existingData.extinguishers;
   if (extUniqueEls.length > 0) {
+    const extElIds = new Set(extUniqueEls.map((el) => el.id));
+    const usedExtIds = new Set<string>();
+    const usedExtCodes = new Set<string>();
+    const preMatchedExt = new Map<string, (typeof existingData.extinguishers)[number]>();
+
+    // Paso 1: emparejamiento exacto por linkedPlanElementId
+    for (const el of extUniqueEls) {
+      const exact = existingData.extinguishers.find(
+        (x) => x.linkedPlanElementId === el.id && !usedExtIds.has(x.id)
+      );
+      if (exact) {
+        preMatchedExt.set(el.id, exact);
+        usedExtIds.add(exact.id);
+      }
+    }
+
     nextExtinguishers = extUniqueEls.map((el, idx) => {
-      const cur =
-        existingData.extinguishers.find((x) => x.linkedPlanElementId === el.id) ||
-        existingData.extinguishers[idx];
+      let cur = preMatchedExt.get(el.id);
+      // Paso 2: si no hubo coincidencia exacta, usar solo un registro existente no usado y no enlazado a otro punto del croquis
+      if (!cur) {
+        const free = existingData.extinguishers.find(
+          (x) =>
+            !usedExtIds.has(x.id) &&
+            (!x.linkedPlanElementId || !extElIds.has(x.linkedPlanElementId))
+        );
+        if (free) {
+          cur = free;
+          usedExtIds.add(free.id);
+        }
+      }
+      const uniqueId =
+        cur?.id && !usedExtIds.has(`out:${cur.id}`)
+          ? cur.id
+          : `ext-plan-${el.id}`;
+      usedExtIds.add(`out:${uniqueId}`);
+      let nextCode = (cur?.code || '').trim();
+      if (!nextCode || usedExtCodes.has(nextCode)) {
+        nextCode = `EXT-${String(idx + 1).padStart(2, '0')}`;
+        let suffix = idx + 1;
+        while (usedExtCodes.has(nextCode)) {
+          suffix += 1;
+          nextCode = `EXT-${String(suffix).padStart(2, '0')}`;
+        }
+      }
+      usedExtCodes.add(nextCode);
       return {
-        id: cur?.id || `ext-plan-${idx + 1}`,
-        code: cur?.code || `EXT-${String(idx + 1).padStart(2, '0')}`,
+        id: uniqueId,
+        code: nextCode,
         provider: cur?.provider || '',
-        agentType: cur?.agentType || 'PQS',
-        capacityKg: cur?.capacityKg || '4.5 kg',
+        agentType: cur?.agentType ?? 'PQS',
+        capacityKg: cur?.capacityKg ?? '4.5 kg',
         area: (el.area || '').trim() || cur?.area || 'Por asignar',
         rechargeDate: cur?.rechargeDate || '',
         hydrostaticDate: cur?.hydrostaticDate || '',
@@ -1757,12 +1799,40 @@ export function syncInventoriesFromPlanElements(
 
   let nextDetectors = existingData.smokeDetectors;
   if (detUniqueEls.length > 0) {
+    const detElIds = new Set(detUniqueEls.map((el) => el.id));
+    const usedDetIds = new Set<string>();
+    const preMatchedDet = new Map<string, (typeof existingData.smokeDetectors)[number]>();
+
+    for (const el of detUniqueEls) {
+      const exact = existingData.smokeDetectors.find(
+        (x) => x.linkedPlanElementId === el.id && !usedDetIds.has(x.id)
+      );
+      if (exact) {
+        preMatchedDet.set(el.id, exact);
+        usedDetIds.add(exact.id);
+      }
+    }
+
     nextDetectors = detUniqueEls.map((el, idx) => {
-      const cur =
-        existingData.smokeDetectors.find((x) => x.linkedPlanElementId === el.id) ||
-        existingData.smokeDetectors[idx];
+      let cur = preMatchedDet.get(el.id);
+      if (!cur) {
+        const free = existingData.smokeDetectors.find(
+          (x) =>
+            !usedDetIds.has(x.id) &&
+            (!x.linkedPlanElementId || !detElIds.has(x.linkedPlanElementId))
+        );
+        if (free) {
+          cur = free;
+          usedDetIds.add(free.id);
+        }
+      }
+      const uniqueId =
+        cur?.id && !usedDetIds.has(`out:${cur.id}`)
+          ? cur.id
+          : `det-plan-${el.id}`;
+      usedDetIds.add(`out:${uniqueId}`);
       return {
-        id: cur?.id || `det-plan-${idx + 1}`,
+        id: uniqueId,
         area: (el.area || '').trim() || cur?.area || 'Por asignar',
         detectorType: cur?.detectorType || 'Fotoeléctrico',
         installOrCheckDate: cur?.installOrCheckDate || '',
