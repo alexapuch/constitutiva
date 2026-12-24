@@ -5,18 +5,14 @@ import {
   BANK_PROFILES,
   BankDocSlotId,
   BankPIPCData,
-  PIPC_BANAMEX_MERIDA_V15_URL,
+  getBankTemplateAssetUrl,
   detectGasStationInSurroundingRisks,
   translatePlaceToSpanishCategory
 } from './pipcBankTypes';
 import { savePdf } from './savePdf';
 import {
-  BANAMEX_CARD_BG,
   BANAMEX_DARK_TEXT,
   BANAMEX_MUTED,
-  BANAMEX_RED,
-  BANAMEX_ROW_ALT,
-  BANAMEX_TEAL,
   cleanPdfText,
   createBanamexPage,
   drawSectionHeading,
@@ -27,7 +23,8 @@ import {
   resetActiveBankTheme,
   setActiveBankTheme,
   stampBanamexFooterAndPageNum,
-  wrapTextLines
+  wrapTextLines,
+  getThemeCardBg
 } from './bankPdfPrimitives';
 import { renderPlanLayerToDataUrl } from './bankPlanRenderer';
 import { buildInteractiveBankIndex } from './bankIndexBuilder';
@@ -293,9 +290,10 @@ export async function generateBankPIPCPDF(
     : null;
   report('Descargando machote institucional Banamex V15...', 5);
 
-  const res = await fetch(PIPC_BANAMEX_MERIDA_V15_URL);
+  const templateUrl = getBankTemplateAssetUrl(data.bankId);
+  const res = await fetch(templateUrl);
   if (!res.ok) {
-    throw new Error(`No se pudo cargar el machote Banamex V15 (HTTP ${res.status})`);
+    throw new Error(`No se pudo cargar el machote bancario (${templateUrl}, HTTP ${res.status})`);
   }
   const srcBytes = await res.arrayBuffer();
   if (activeDiagnostics) activeDiagnostics.v15SizeBytes = srcBytes.byteLength;
@@ -1194,15 +1192,15 @@ export async function generateBankPIPCPDF(
     finalPagesMeta.push({ page, isStaticV15: true, skipFrame: pNum === 1, v15Num: pNum });
 
     if (pNum === 1) {
-      drawMaskedText(page, ejercicioClean, 44, 622.9, 260, 22, fontBold, 18, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
-      drawMaskedText(page, sucursalClean, 44, 430.3, 520, 24, fontBold, 19, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
-      drawMaskedText(page, `${codeLabel} ${sirhClean}`, 44, 398.3, 300, 22, fontBold, 16, rgb(1, 1, 1), -4, undefined, BANAMEX_TEAL);
-      drawMaskedText(page, data.domicilio || '', 57, 269, 490, 14, fontRegular, 10, BANAMEX_DARK_TEXT, -3, 490, BANAMEX_CARD_BG);
-      drawMaskedText(page, `${data.municipio}, ${data.estado}`, 57, 256.3, 420, 13, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_CARD_BG);
+      drawMaskedText(page, ejercicioClean, 44, 622.9, 260, 22, fontBold, 18, rgb(1, 1, 1), -4, undefined, getThemePrimary());
+      drawMaskedText(page, sucursalClean, 44, 430.3, 520, 24, fontBold, 19, rgb(1, 1, 1), -4, undefined, getThemePrimary());
+      drawMaskedText(page, `${codeLabel} ${sirhClean}`, 44, 398.3, 300, 22, fontBold, 16, rgb(1, 1, 1), -4, undefined, getThemePrimary());
+      drawMaskedText(page, data.domicilio || '', 57, 269, 490, 14, fontRegular, 10, BANAMEX_DARK_TEXT, -3, 490, getThemeCardBg());
+      drawMaskedText(page, `${data.municipio}, ${data.estado}`, 57, 256.3, 420, 13, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, getThemeCardBg());
     } else if (new Set([19, 20, 33, 35, 40, 61, 67, 69, 82, 85, 90, 92, 98, 116, 120, 124, 129]).has(pNum)) {
-      drawMaskedText(page, `${sucursalClean} · ${codeLabel} ${sirhClean} · ${ejercicioClean}`, 66, 212, 430, 16, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, BANAMEX_CARD_BG);
+      drawMaskedText(page, `${sucursalClean} · ${codeLabel} ${sirhClean} · ${ejercicioClean}`, 66, 212, 430, 16, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, getThemeCardBg());
     } else if (pNum === 34) {
-      drawMaskedText(page, `CRONOGRAMA DE ACTIVIDADES ${ejercicioClean}`, 44, 629, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
+      drawMaskedText(page, `CRONOGRAMA DE ACTIVIDADES ${ejercicioClean}`, 44, 629, 430, 18, fontBold, 14, getThemePrimary(), -4, undefined, rgb(1, 1, 1));
     } else if (pNum === 48) {
       applyP48SurroundingMatrix(page, fontBold, data.extP48SurroundingLevels);
     } else if (pNum === 49) {
@@ -1223,7 +1221,7 @@ export async function generateBankPIPCPDF(
     } else if (pNum === 53) {
       applyP53NonStructuralDefaults(page, fontBold);
     } else if (pNum === 93) {
-      drawMaskedText(page, `Calendario de simulacros ${ejercicioClean}`, 44, 681, 430, 18, fontBold, 14, BANAMEX_TEAL, -4, undefined, rgb(1, 1, 1));
+      drawMaskedText(page, `Calendario de simulacros ${ejercicioClean}`, 44, 681, 430, 18, fontBold, 14, getThemePrimary(), -4, undefined, rgb(1, 1, 1));
     }
 
     // Fase 7 — Reconstruir por completo el recuadro residual "Word original" de V15 P122
@@ -1237,11 +1235,11 @@ export async function generateBankPIPCPDF(
         y: boxY,
         width: boxW,
         height: boxH,
-        color: BANAMEX_CARD_BG,
-        borderColor: BANAMEX_ROW_ALT,
+        color: getThemeCardBg(),
+        borderColor: getThemeRowAlt(),
         borderWidth: 0.6
       });
-      page.drawRectangle({ x: boxX, y: boxY, width: 4, height: boxH, color: BANAMEX_RED });
+      page.drawRectangle({ x: boxX, y: boxY, width: 4, height: boxH, color: getThemeAccent() });
       const cleanNote =
         'Las medidas preventivas y de control deberán adecuarse a las actividades desarrolladas, las condiciones particulares del establecimiento y los riesgos identificados en cada área de trabajo. Las actividades de mantenimiento especializado deberán ser realizadas por personal capacitado y autorizado.';
       const noteLines = wrapTextLines(cleanNote, fontRegular, 8.2, boxW - 22);

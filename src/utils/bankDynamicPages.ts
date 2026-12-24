@@ -31,12 +31,8 @@ import {
 } from './bankPlanRenderer';
 import { generateCroquis250mDataUrl } from './generateCroquis250mImage';
 import {
-  BANAMEX_BORDER,
-  BANAMEX_CARD_BG,
   BANAMEX_DARK_TEXT,
   BANAMEX_MUTED,
-  BANAMEX_RED,
-  BANAMEX_TEAL,
   BankFonts,
   PageTrackRef,
   cleanPdfText,
@@ -45,8 +41,11 @@ import {
   drawFittedImageInBox,
   drawParagraphs,
   drawSectionHeading,
-  wrapTextLines
-} from './bankPdfPrimitives';
+  wrapTextLines,
+  getThemePrimary,
+  getThemeAccent,
+  getThemeCardBg,
+  getThemeBorder} from './bankPdfPrimitives';
 
 export interface DynamicRenderCtx {
   outDoc: PDFDocument;
@@ -86,9 +85,9 @@ export function renderPortadaPage(ctx: DynamicRenderCtx): PDFPage[] {
   const page = outDoc.addPage([612, 792]);
 
   // Fondo superior e izquierdo teal corporativo Banamex (#004650)
-  page.drawRectangle({ x: 0, y: 310, width: 612, height: 482, color: BANAMEX_TEAL });
+  page.drawRectangle({ x: 0, y: 310, width: 612, height: 482, color: getThemePrimary() });
   // Franja roja Banamex (#d71946)
-  page.drawRectangle({ x: 0, y: 302, width: 612, height: 8, color: BANAMEX_RED });
+  page.drawRectangle({ x: 0, y: 302, width: 612, height: 8, color: getThemeAccent() });
   // Fondo inferior claro
   page.drawRectangle({ x: 0, y: 0, width: 612, height: 302, color: rgb(1, 1, 1) });
 
@@ -105,7 +104,7 @@ export function renderPortadaPage(ctx: DynamicRenderCtx): PDFPage[] {
   // Título principal
   page.drawText('PROGRAMA INTERNO DE', { x: 44, y: 585, size: 24, font: fonts.bold, color: rgb(1, 1, 1) });
   page.drawText('PROTECCIÓN CIVIL', { x: 44, y: 554, size: 24, font: fonts.bold, color: rgb(1, 1, 1) });
-  page.drawRectangle({ x: 44, y: 538, width: 88, height: 3.5, color: BANAMEX_RED });
+  page.drawRectangle({ x: 44, y: 538, width: 88, height: 3.5, color: getThemeAccent() });
 
   // Nombre de sucursal y SIRH
   const sucLines = wrapTextLines(sucursalClean, fonts.bold, 20, 520);
@@ -136,17 +135,17 @@ export function renderPortadaPage(ctx: DynamicRenderCtx): PDFPage[] {
     y: 168,
     width: 524,
     height: 102,
-    color: BANAMEX_CARD_BG,
-    borderColor: BANAMEX_TEAL,
+    color: getThemeCardBg(),
+    borderColor: getThemePrimary(),
     borderWidth: 1
   });
-  page.drawRectangle({ x: 44, y: 168, width: 5, height: 102, color: BANAMEX_RED });
+  page.drawRectangle({ x: 44, y: 168, width: 5, height: 102, color: getThemeAccent() });
   page.drawText('UBICACIÓN DEL ESTABLECIMIENTO', {
     x: 58,
     y: 248,
     size: 9,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   const domLines = wrapTextLines(data.domicilio || 'Domicilio por confirmar', fonts.bold, 10.5, 495);
   let dy = 228;
@@ -354,14 +353,14 @@ export async function renderVistaSatelital(ctx: DynamicRenderCtx): Promise<PDFPa
   const x0 = 44;
   const colW = [274, 250];
   const headerH = 22;
-  ref.page.drawRectangle({ x: x0, y: ref.y - headerH, width: 524, height: headerH, color: BANAMEX_TEAL });
+  ref.page.drawRectangle({ x: x0, y: ref.y - headerH, width: 524, height: headerH, color: getThemePrimary() });
   ref.page.drawText('Identificación del inmueble', { x: x0 + 8, y: ref.y - 14.5, size: 9, font: fonts.bold, color: rgb(1, 1, 1) });
   ref.page.drawText('Simbología / referencia', { x: x0 + colW[0] + 8, y: ref.y - 14.5, size: 9, font: fonts.bold, color: rgb(1, 1, 1) });
   ref.y -= headerH;
 
   const rowH = 58;
-  ref.page.drawRectangle({ x: x0, y: ref.y - rowH, width: colW[0], height: rowH, color: rgb(1, 1, 1), borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
-  ref.page.drawRectangle({ x: x0 + colW[0], y: ref.y - rowH, width: colW[1], height: rowH, color: rgb(1, 1, 1), borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+  ref.page.drawRectangle({ x: x0, y: ref.y - rowH, width: colW[0], height: rowH, color: rgb(1, 1, 1), borderColor: getThemeBorder(), borderWidth: 0.6 });
+  ref.page.drawRectangle({ x: x0 + colW[0], y: ref.y - rowH, width: colW[1], height: rowH, color: rgb(1, 1, 1), borderColor: getThemeBorder(), borderWidth: 0.6 });
 
   let ly = ref.y - 16;
   for (const ln of wrapTextLines(commercialName, fonts.bold, 8.6, colW[0] - 16)) {
@@ -434,8 +433,8 @@ export async function renderVistaSatelital(ctx: DynamicRenderCtx): Promise<PDFPa
     y: ref.y - coordBarH,
     width: 524,
     height: coordBarH,
-    color: BANAMEX_TEAL,
-    borderColor: BANAMEX_BORDER,
+    color: getThemePrimary(),
+    borderColor: getThemeBorder(),
     borderWidth: 0.6
   });
   const coordLabel = `COORDENADAS: ${coordsText}`;
@@ -529,7 +528,7 @@ export async function renderAccesibilidadP15(ctx: DynamicRenderCtx): Promise<PDF
   ];
 
   // Header de tabla 3x2
-  ref.page.drawRectangle({ x: 44, y: ref.y - 20, width: 524, height: 20, color: BANAMEX_TEAL });
+  ref.page.drawRectangle({ x: 44, y: ref.y - 20, width: 524, height: 20, color: getThemePrimary() });
   ref.page.drawText('Evidencia gráfica', { x: 52, y: ref.y - 13.5, size: 8.8, font: fonts.bold, color: rgb(1, 1, 1) });
   ref.page.drawText('Descripción de accesibilidad', { x: 306, y: ref.y - 13.5, size: 8.8, font: fonts.bold, color: rgb(1, 1, 1) });
   ref.y -= 20;
@@ -544,11 +543,11 @@ export async function renderAccesibilidadP15(ctx: DynamicRenderCtx): Promise<PDF
       y: rowBot,
       width: 524,
       height: rowH,
-      color: i % 2 === 0 ? rgb(1, 1, 1) : BANAMEX_CARD_BG,
-      borderColor: BANAMEX_TEAL,
+      color: i % 2 === 0 ? rgb(1, 1, 1) : getThemeCardBg(),
+      borderColor: getThemePrimary(),
       borderWidth: 0.6
     });
-    ref.page.drawLine({ start: { x: 298, y: rowBot }, end: { x: 298, y: rowTop }, thickness: 0.6, color: BANAMEX_TEAL });
+    ref.page.drawLine({ start: { x: 298, y: rowBot }, end: { x: 298, y: rowTop }, thickness: 0.6, color: getThemePrimary() });
 
     const im = await embedImage(r.imgUrl);
     if (im) {
@@ -618,7 +617,7 @@ export async function renderAccesibilidadP15(ctx: DynamicRenderCtx): Promise<PDF
       ref.page.drawText('Imagen pendiente en editor', { x: 95, y: rowBot + rowH / 2, size: 8.5, font: fonts.regular, color: BANAMEX_MUTED });
     }
 
-    ref.page.drawText(r.title, { x: 308, y: rowTop - 20, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
+    ref.page.drawText(r.title, { x: 308, y: rowTop - 20, size: 9.5, font: fonts.bold, color: getThemePrimary() });
     drawJustifiedWithBoldPhrase(
       ref.page,
       r.desc,
@@ -666,7 +665,7 @@ export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PD
       ref.y = 702;
     }
     drawFittedImageInBox(ref.page, exitImg, 44, ref.y - 185, 255, 185);
-    ref.page.drawText('Salidas hacia el exterior:', { x: 312, y: ref.y - 18, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
+    ref.page.drawText('Salidas hacia el exterior:', { x: 312, y: ref.y - 18, size: 9.5, font: fonts.bold, color: getThemePrimary() });
     const sLines = wrapTextLines(
       `El inmueble cuenta con ${data.numSalidas || '1'} salida(s) hacia el exterior del banco, identificada(s) en el croquis.`,
       fonts.regular,
@@ -678,7 +677,7 @@ export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PD
       ref.page.drawText(ln, { x: 312, y: ty, size: 9, font: fonts.regular, color: BANAMEX_DARK_TEXT });
       ty -= 12.5;
     }
-    ref.page.drawText('Sistemas de alarma:', { x: 312, y: ty - 8, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
+    ref.page.drawText('Sistemas de alarma:', { x: 312, y: ty - 8, size: 9.5, font: fonts.bold, color: getThemePrimary() });
     ty -= 24;
     for (const ln of wrapTextLines(data.alarmasP16, fonts.regular, 8.5, 252)) {
       ref.page.drawText(ln, { x: 312, y: ty, size: 8.5, font: fonts.regular, color: BANAMEX_DARK_TEXT });
@@ -823,7 +822,7 @@ export async function renderZonasPrincipalesP17(ctx: DynamicRenderCtx): Promise<
       width: boxW,
       height: croquisH,
       color: rgb(1, 1, 1),
-      borderColor: BANAMEX_TEAL,
+      borderColor: getThemePrimary(),
       borderWidth: 0.9
     });
     const sc = Math.min((boxW - 6) / zImg.width, (croquisH - 6) / zImg.height);
@@ -880,18 +879,18 @@ export async function renderZonasPrincipalesP17(ctx: DynamicRenderCtx): Promise<
     y: cardBot,
     width: boxW,
     height: tableH,
-    color: BANAMEX_CARD_BG,
-    borderColor: BANAMEX_TEAL,
+    color: getThemeCardBg(),
+    borderColor: getThemePrimary(),
     borderWidth: 0.9
   });
   // Encabezado teal + franja roja sutil
-  ref.page.drawRectangle({ x: boxX, y: cardTop - hdrH, width: boxW, height: hdrH, color: BANAMEX_TEAL });
-  ref.page.drawRectangle({ x: boxX, y: cardTop - hdrH - 2, width: leftW, height: 2, color: BANAMEX_RED });
+  ref.page.drawRectangle({ x: boxX, y: cardTop - hdrH, width: boxW, height: hdrH, color: getThemePrimary() });
+  ref.page.drawRectangle({ x: boxX, y: cardTop - hdrH - 2, width: leftW, height: 2, color: getThemeAccent() });
   ref.page.drawLine({
     start: { x: boxX + leftW, y: cardTop },
     end: { x: boxX + leftW, y: cardBot },
     thickness: 0.8,
-    color: BANAMEX_BORDER
+    color: getThemeBorder()
   });
 
   ref.page.drawText('DATOS DEL ESTABLECIMIENTO', {
@@ -916,11 +915,11 @@ export async function renderZonasPrincipalesP17(ctx: DynamicRenderCtx): Promise<
     y: ly,
     size: 6.8,
     font: fonts.bold,
-    color: BANAMEX_RED
+    color: getThemeAccent()
   });
   ly -= 12;
   for (const ln of wrapTextLines(cleanPdfText(commercialName), fonts.bold, 9.2, leftW - 24).slice(0, 2)) {
-    ref.page.drawText(ln, { x: boxX + 12, y: ly, size: 9.2, font: fonts.bold, color: BANAMEX_TEAL });
+    ref.page.drawText(ln, { x: boxX + 12, y: ly, size: 9.2, font: fonts.bold, color: getThemePrimary() });
     ly -= 11.5;
   }
   ly -= 2;
@@ -933,10 +932,10 @@ export async function renderZonasPrincipalesP17(ctx: DynamicRenderCtx): Promise<
     start: { x: boxX + 12, y: ly },
     end: { x: boxX + leftW - 12, y: ly },
     thickness: 0.6,
-    color: BANAMEX_BORDER
+    color: getThemeBorder()
   });
   ly -= 12;
-  ref.page.drawText('DIRECCIÓN:', { x: boxX + 12, y: ly, size: 7.2, font: fonts.bold, color: BANAMEX_TEAL });
+  ref.page.drawText('DIRECCIÓN:', { x: boxX + 12, y: ly, size: 7.2, font: fonts.bold, color: getThemePrimary() });
   ly -= 10.5;
   for (const ln of wrapTextLines(cleanPdfText(domicilioFull), fonts.regular, 7.6, leftW - 24).slice(0, 3)) {
     ref.page.drawText(ln, { x: boxX + 12, y: ly, size: 7.6, font: fonts.regular, color: BANAMEX_DARK_TEXT });
@@ -968,7 +967,7 @@ export async function renderZonasPrincipalesP17(ctx: DynamicRenderCtx): Promise<
       y: iy - badgeSize,
       width: badgeSize,
       height: badgeSize,
-      color: BANAMEX_TEAL
+      color: getThemePrimary()
     });
     const numStr = String(idx + 1);
     const nw = fonts.bold.widthOfTextAtSize(numStr, 7.5);
@@ -1089,7 +1088,7 @@ export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Prom
     const srw = fonts.bold.widthOfTextAtSize(subRep, 8.2);
     ref.page.drawText(subRep, { x: 164 - srw / 2, y: ref.y - 14, size: 8.2, font: fonts.bold, color: BANAMEX_DARK_TEXT });
     const rw = fonts.regular.widthOfTextAtSize(rep, 8.4);
-    ref.page.drawText(rep, { x: 164 - rw / 2, y: ref.y - 26, size: 8.4, font: fonts.regular, color: BANAMEX_TEAL });
+    ref.page.drawText(rep, { x: 164 - rw / 2, y: ref.y - 26, size: 8.4, font: fonts.regular, color: getThemePrimary() });
 
     if (jorgeSigIm) {
       drawTransparentSig(jorgeSigIm, 359, ref.y + 1, 160, 68);
@@ -1103,7 +1102,7 @@ export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Prom
     const respW = fonts.regular.widthOfTextAtSize(resp, 8.2);
     ref.page.drawText(subResp1, { x: 439 - s1w / 2, y: ref.y - 14, size: 7.6, font: fonts.bold, color: BANAMEX_DARK_TEXT });
     ref.page.drawText(subResp2, { x: 439 - s2w / 2, y: ref.y - 24, size: 7.4, font: fonts.bold, color: BANAMEX_DARK_TEXT });
-    ref.page.drawText(resp, { x: 439 - respW / 2, y: ref.y - 36, size: 8.2, font: fonts.regular, color: BANAMEX_TEAL });
+    ref.page.drawText(resp, { x: 439 - respW / 2, y: ref.y - 36, size: 8.2, font: fonts.regular, color: getThemePrimary() });
   } else {
     // Solo Representante legal (sin nombre ni firma de Jorge Humberto, sin recuadro)
     if (davidSigIm) {
@@ -1113,7 +1112,7 @@ export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Prom
     const srw = fonts.bold.widthOfTextAtSize(subRep, 8.8);
     ref.page.drawText(subRep, { x: 306 - srw / 2, y: ref.y - 15, size: 8.8, font: fonts.bold, color: BANAMEX_DARK_TEXT });
     const rw = fonts.regular.widthOfTextAtSize(rep, 9.2);
-    ref.page.drawText(rep, { x: 306 - rw / 2, y: ref.y - 28, size: 9.2, font: fonts.regular, color: BANAMEX_TEAL });
+    ref.page.drawText(rep, { x: 306 - rw / 2, y: ref.y - 28, size: 9.2, font: fonts.regular, color: getThemePrimary() });
   }
 
   return ref.pages;
@@ -1240,7 +1239,7 @@ export function renderCronogramaP34(ctx: DynamicRenderCtx): PDFPage[] {
     y: topY - headerH,
     width: actW + mW * 12 + respW + evidW,
     height: headerH,
-    color: BANAMEX_TEAL,
+    color: getThemePrimary(),
     borderColor: borderGray,
     borderWidth: 0.6
   });
@@ -1554,10 +1553,10 @@ export function renderOrganigramaP24(ctx: DynamicRenderCtx): PDFPage[] {
   const splitNames = (s: string) => (s || 'Por asignar').split(/,\s*/).filter(Boolean).slice(0, 6);
 
   const topY = ref.y - 10;
-  drawNode(306, topY, 290, 42, 'JEFE DE INMUEBLE / TITULAR UIPC', [titularName], BANAMEX_TEAL);
-  ref.page.drawLine({ start: { x: 306, y: topY - 42 }, end: { x: 306, y: topY - 58 }, thickness: 1.3, color: BANAMEX_TEAL });
+  drawNode(306, topY, 290, 42, 'JEFE DE INMUEBLE / TITULAR UIPC', [titularName], getThemePrimary());
+  ref.page.drawLine({ start: { x: 306, y: topY - 42 }, end: { x: 306, y: topY - 58 }, thickness: 1.3, color: getThemePrimary() });
   drawNode(306, topY - 58, 290, 42, 'SUPLENTE DEL JEFE DE INMUEBLE', [suplenteName], rgb(0.15, 0.25, 0.3));
-  ref.page.drawLine({ start: { x: 306, y: topY - 100 }, end: { x: 306, y: topY - 120 }, thickness: 1.3, color: BANAMEX_TEAL });
+  ref.page.drawLine({ start: { x: 306, y: topY - 100 }, end: { x: 306, y: topY - 120 }, thickness: 1.3, color: getThemePrimary() });
 
   if (data.brigadeMode === 'multifuncional') {
     const multiMembers = data.personnel.filter(
@@ -1582,17 +1581,17 @@ export function renderOrganigramaP24(ctx: DynamicRenderCtx): PDFPage[] {
       boxH,
       'BRIGADA MULTIFUNCIONAL (EVACUACIÓN · AUXILIOS · INCENDIOS)',
       boxLines,
-      BANAMEX_RED
+      getThemeAccent()
     );
   } else {
-    ref.page.drawLine({ start: { x: 132, y: topY - 120 }, end: { x: 480, y: topY - 120 }, thickness: 1.3, color: BANAMEX_TEAL });
+    ref.page.drawLine({ start: { x: 132, y: topY - 120 }, end: { x: 480, y: topY - 120 }, thickness: 1.3, color: getThemePrimary() });
     const branches = [
       { cx: 132, title: 'EVACUACIÓN, BÚSQ. Y RESCATE', body: splitNames(evacMembers), col: rgb(0.09, 0.52, 0.28) },
       { cx: 306, title: 'PRIMEROS AUXILIOS', body: splitNames(auxMembers), col: rgb(0.08, 0.35, 0.65) },
-      { cx: 480, title: 'PREVENCIÓN DE INCENDIOS', body: splitNames(fireMembers), col: BANAMEX_RED }
+      { cx: 480, title: 'PREVENCIÓN DE INCENDIOS', body: splitNames(fireMembers), col: getThemeAccent() }
     ];
     for (const b of branches) {
-      ref.page.drawLine({ start: { x: b.cx, y: topY - 120 }, end: { x: b.cx, y: topY - 136 }, thickness: 1.3, color: BANAMEX_TEAL });
+      ref.page.drawLine({ start: { x: b.cx, y: topY - 120 }, end: { x: b.cx, y: topY - 136 }, thickness: 1.3, color: getThemePrimary() });
       drawNode(b.cx, topY - 136, 154, 98, b.title, b.body, b.col);
     }
   }
@@ -1909,7 +1908,7 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
     width: croqBoxW,
     height: croqBoxH,
     color: rgb(1, 1, 1),
-    borderColor: BANAMEX_TEAL,
+    borderColor: getThemePrimary(),
     borderWidth: 0.9
   });
   if (croqIm) {
@@ -2079,7 +2078,7 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
             y: rowBot,
             width: cellW,
             height: rowH,
-            color: BANAMEX_TEAL,
+            color: getThemePrimary(),
             borderColor: rgb(1, 1, 1),
             borderWidth: 1.8
           });
@@ -2231,7 +2230,7 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
       width: mapW,
       height: mapH,
       color: rgb(1, 1, 1),
-      borderColor: BANAMEX_TEAL,
+      borderColor: getThemePrimary(),
       borderWidth: 0.9
     });
 
@@ -2276,11 +2275,11 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
       y: legBot,
       width: legW,
       height: legH,
-      color: BANAMEX_CARD_BG,
-      borderColor: BANAMEX_TEAL,
+      color: getThemeCardBg(),
+      borderColor: getThemePrimary(),
       borderWidth: 0.8
     });
-    ref.page.drawRectangle({ x: mapX, y: legTop - hdrH, width: legW, height: hdrH, color: BANAMEX_TEAL });
+    ref.page.drawRectangle({ x: mapX, y: legTop - hdrH, width: legW, height: hdrH, color: getThemePrimary() });
     ref.page.drawText('SIMBOLOGÍA', { x: mapX + 12, y: legTop - 14.5, size: 9.5, font: fonts.bold, color: rgb(1, 1, 1) });
 
     for (let i = 0; i < legendDefs.length; i++) {
@@ -2296,7 +2295,7 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
           start: { x: mapX, y: legTop - hdrH - r * rowH },
           end: { x: mapX + legW, y: legTop - hdrH - r * rowH },
           thickness: 0.5,
-          color: BANAMEX_BORDER
+          color: getThemeBorder()
         });
       }
       if (!isLastOdd && c === 1) {
@@ -2304,7 +2303,7 @@ export async function renderRiesgosCircundantes(ctx: DynamicRenderCtx): Promise<
           start: { x: cx, y: legTop - hdrH - r * rowH },
           end: { x: cx, y: legTop - hdrH - (r + 1) * rowH },
           thickness: 0.5,
-          color: BANAMEX_BORDER
+          color: getThemeBorder()
         });
       }
       const iconX = isLastOdd ? mapX + 125 : cx + 26;
@@ -2364,7 +2363,7 @@ export async function renderRiesgosInternosP60(ctx: DynamicRenderCtx): Promise<P
     y: ref.y,
     size: 9.2,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   ref.y -= 13;
 
@@ -2520,7 +2519,7 @@ async function drawTwoColumnPhotoEvidenceTable(
       y: ref.y - headerH,
       width: tableW,
       height: headerH,
-      color: BANAMEX_TEAL,
+      color: getThemePrimary(),
       borderColor: BANAMEX_DARK_TEXT,
       borderWidth: 0.7
     });
@@ -2642,7 +2641,7 @@ export async function drawLayerSymbologyBox(
 
   const topY = ref.y;
   // Encabezado SIMBOLOGÍA
-  ref.page.drawRectangle({ x: 44, y: topY - headerH, width: 524, height: headerH, color: BANAMEX_TEAL });
+  ref.page.drawRectangle({ x: 44, y: topY - headerH, width: 524, height: headerH, color: getThemePrimary() });
   ref.page.drawText('SIMBOLOGÍA', {
     x: 54,
     y: topY - 16,
@@ -2666,8 +2665,8 @@ export async function drawLayerSymbologyBox(
       y: cellBot,
       width: colW,
       height: rowH,
-      color: r % 2 === 0 ? rgb(1, 1, 1) : BANAMEX_CARD_BG,
-      borderColor: BANAMEX_BORDER,
+      color: r % 2 === 0 ? rgb(1, 1, 1) : getThemeCardBg(),
+      borderColor: getThemeBorder(),
       borderWidth: 0.6
     });
 
@@ -2700,7 +2699,7 @@ export async function drawLayerSymbologyBox(
       y: txtTop,
       size: labelSize,
       font: fonts.bold,
-      color: BANAMEX_TEAL
+      color: getThemePrimary()
     });
     mLines.forEach((ml, li) => {
       ref.page.drawText(ml, {
@@ -2751,7 +2750,7 @@ export async function renderCroquisLayerPage(
       width: 524,
       height: croqH,
       color: rgb(1, 1, 1),
-      borderColor: BANAMEX_TEAL,
+      borderColor: getThemePrimary(),
       borderWidth: 0.8
     });
     const sc = Math.min(516 / im.width, (croqH - 8) / im.height);
@@ -2858,8 +2857,8 @@ export async function renderExtintoresP72(ctx: DynamicRenderCtx): Promise<PDFPag
     y: ref.y - 26,
     width: 524,
     height: 26,
-    color: BANAMEX_CARD_BG,
-    borderColor: BANAMEX_BORDER,
+    color: getThemeCardBg(),
+    borderColor: getThemeBorder(),
     borderWidth: 0.6
   });
   ref.page.drawText(
@@ -2984,14 +2983,14 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
           y: ref.y - 10,
           size: leftSize,
           font: fonts.bold,
-          color: BANAMEX_TEAL
+          color: getThemePrimary()
         });
         ref.page.drawText(cleanPdfText(`Ubicación en croquis — Botiquín #${numLabel} (círculo rojo)`), {
           x: 248,
           y: ref.y - 10,
           size: 8,
           font: fonts.bold,
-          color: BANAMEX_RED
+          color: getThemeAccent()
         });
         ref.y -= 15;
         drawFittedImageInBox(ref.page, photoIm, 44, ref.y - boxH, 194, boxH);
@@ -3003,7 +3002,7 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
           y: ref.y - 10,
           size: 8.5,
           font: fonts.bold,
-          color: BANAMEX_TEAL
+          color: getThemePrimary()
         });
         ref.y -= 15;
         drawFittedImageInBox(ref.page, photoIm, 44, ref.y - boxH, 220, boxH);
@@ -3014,7 +3013,7 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
           y: ref.y - 10,
           size: 8.5,
           font: fonts.bold,
-          color: BANAMEX_RED
+          color: getThemeAccent()
         });
         ref.y -= 15;
         drawFittedImageInBox(ref.page, croqIm, 44, ref.y - boxH, 524, boxH);
@@ -3294,7 +3293,7 @@ export function renderAnalisisIncendioP54(ctx: DynamicRenderCtx): PDFPage[] {
   const colWidths = [244, 140, 140];
   const x0 = 44;
   const headerH = 24;
-  ref.page.drawRectangle({ x: x0, y: ref.y - headerH, width: 524, height: headerH, color: BANAMEX_TEAL });
+  ref.page.drawRectangle({ x: x0, y: ref.y - headerH, width: 524, height: headerH, color: getThemePrimary() });
   ref.page.drawText('Concepto', { x: x0 + 8, y: ref.y - 15.5, size: 9.5, font: fonts.bold, color: rgb(1, 1, 1) });
   ref.page.drawText('Riesgo Ordinario', { x: x0 + colWidths[0] + 24, y: ref.y - 15.5, size: 9.5, font: fonts.bold, color: rgb(1, 1, 1) });
   ref.page.drawText('Riesgo Alto', { x: x0 + colWidths[0] + colWidths[1] + 38, y: ref.y - 15.5, size: 9.5, font: fonts.bold, color: rgb(1, 1, 1) });
@@ -3321,7 +3320,7 @@ export function renderAnalisisIncendioP54(ctx: DynamicRenderCtx): PDFPage[] {
       width: colWidths[0],
       height: rowH,
       color: rgb(1, 1, 1),
-      borderColor: BANAMEX_BORDER,
+      borderColor: getThemeBorder(),
       borderWidth: 0.6
     });
     ref.page.drawRectangle({
@@ -3330,7 +3329,7 @@ export function renderAnalisisIncendioP54(ctx: DynamicRenderCtx): PDFPage[] {
       width: colWidths[1],
       height: rowH,
       color: SOFT_GREEN_BG,
-      borderColor: BANAMEX_BORDER,
+      borderColor: getThemeBorder(),
       borderWidth: 0.6
     });
     ref.page.drawRectangle({
@@ -3339,7 +3338,7 @@ export function renderAnalisisIncendioP54(ctx: DynamicRenderCtx): PDFPage[] {
       width: colWidths[2],
       height: rowH,
       color: SOFT_RED_BG,
-      borderColor: BANAMEX_BORDER,
+      borderColor: getThemeBorder(),
       borderWidth: 0.6
     });
     // Contorno rojo nítido únicamente en los conceptos que aplican al inmueble
@@ -3388,7 +3387,7 @@ export function renderAnalisisIncendioP54(ctx: DynamicRenderCtx): PDFPage[] {
     y: ref.y,
     size: 10,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   ref.y -= 15;
 
@@ -3508,7 +3507,7 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
   const colW = [42, 332, 150];
   const x0 = 44;
   const headerH = 22;
-  ref.page.drawRectangle({ x: x0, y: ref.y - headerH, width: 524, height: headerH, color: BANAMEX_TEAL });
+  ref.page.drawRectangle({ x: x0, y: ref.y - headerH, width: 524, height: headerH, color: getThemePrimary() });
   ref.page.drawText('Id.', { x: x0 + 14, y: ref.y - 14.5, size: 9, font: fonts.bold, color: rgb(1, 1, 1) });
   ref.page.drawText('Concepto', { x: x0 + colW[0] + 8, y: ref.y - 14.5, size: 9, font: fonts.bold, color: rgb(1, 1, 1) });
   ref.page.drawText('Cantidad', { x: x0 + colW[0] + colW[1] + 45, y: ref.y - 14.5, size: 9, font: fonts.bold, color: rgb(1, 1, 1) });
@@ -3565,9 +3564,9 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
     const qtyBg = row.isPending ? SOFT_AMBER_BG : row.isHigh ? SOFT_RED_BG : SOFT_GREEN_BG;
     const qtyFg = row.isPending ? SOFT_AMBER_TEXT : row.isHigh ? SOFT_RED_TEXT : SOFT_GREEN_TEXT;
 
-    ref.page.drawRectangle({ x: x0, y: ref.y - rowH, width: colW[0], height: rowH, color: rgb(1, 1, 1), borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
-    ref.page.drawRectangle({ x: x0 + colW[0], y: ref.y - rowH, width: colW[1], height: rowH, color: rgb(1, 1, 1), borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
-    ref.page.drawRectangle({ x: x0 + colW[0] + colW[1], y: ref.y - rowH, width: colW[2], height: rowH, color: qtyBg, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    ref.page.drawRectangle({ x: x0, y: ref.y - rowH, width: colW[0], height: rowH, color: rgb(1, 1, 1), borderColor: getThemeBorder(), borderWidth: 0.6 });
+    ref.page.drawRectangle({ x: x0 + colW[0], y: ref.y - rowH, width: colW[1], height: rowH, color: rgb(1, 1, 1), borderColor: getThemeBorder(), borderWidth: 0.6 });
+    ref.page.drawRectangle({ x: x0 + colW[0] + colW[1], y: ref.y - rowH, width: colW[2], height: rowH, color: qtyBg, borderColor: getThemeBorder(), borderWidth: 0.6 });
 
     ref.page.drawText(row.id, { x: x0 + 17, y: ref.y - 14.5, size: 9, font: fonts.bold, color: BANAMEX_DARK_TEXT });
     ref.page.drawText(row.label, { x: x0 + colW[0] + 8, y: ref.y - 14.5, size: 9, font: fonts.regular, color: BANAMEX_DARK_TEXT });
@@ -3582,7 +3581,7 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
     y: ref.y,
     size: 9.5,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   ref.y -= 16;
 
@@ -3600,7 +3599,7 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
     y: ref.y,
     size: 9.5,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   ref.y -= 8;
 
@@ -3620,7 +3619,7 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
     width: 524,
     height: bannerH,
     color: bannerBg,
-    borderColor: BANAMEX_BORDER,
+    borderColor: getThemeBorder(),
     borderWidth: 0.7
   });
   const bw = fonts.bold.widthOfTextAtSize(bannerTxt, 12);
@@ -3641,7 +3640,7 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
       width: 524,
       height: warnH,
       color: SOFT_AMBER_BG,
-      borderColor: BANAMEX_BORDER,
+      borderColor: getThemeBorder(),
       borderWidth: 0.6
     });
     const warnTxt = `ADVERTENCIA PREVENTIVA COMPLEMENTARIA: R = ${evalRes.formulaResult.toFixed(4)} alcanzó >= 80% del umbral normativo (no constituye una tercera categoría).`;
@@ -3663,7 +3662,7 @@ export function renderAplicacionIncendioP55(ctx: DynamicRenderCtx): PDFPage[] {
     y: ref.y,
     size: 9.5,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   ref.y -= 14;
 
@@ -3724,7 +3723,7 @@ export async function renderSalidasEvacuacionP74(ctx: DynamicRenderCtx): Promise
       width: 524,
       height: croqH,
       color: rgb(1, 1, 1),
-      borderColor: BANAMEX_TEAL,
+      borderColor: getThemePrimary(),
       borderWidth: 0.8
     });
     const sc = Math.min(516 / im.width, (croqH - 8) / im.height);
@@ -3841,8 +3840,8 @@ export async function renderSalidasDetalleP75(ctx: DynamicRenderCtx): Promise<PD
       y: ref.y - 110,
       width: 524,
       height: 110,
-      color: BANAMEX_CARD_BG,
-      borderColor: BANAMEX_BORDER,
+      color: getThemeCardBg(),
+      borderColor: getThemeBorder(),
       borderWidth: 0.7
     });
     const msg =
@@ -3960,7 +3959,7 @@ export async function renderCartografiaP41(ctx: DynamicRenderCtx): Promise<PDFPa
   );
   ref.y -= 6;
 
-  ref.page.drawText('Riesgos internos', { x: 44, y: ref.y, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
+  ref.page.drawText('Riesgos internos', { x: 44, y: ref.y, size: 9.5, font: fonts.bold, color: getThemePrimary() });
   ref.y -= 13;
   ref.y = drawJustifiedBlock(
     ref.page,
@@ -3974,7 +3973,7 @@ export async function renderCartografiaP41(ctx: DynamicRenderCtx): Promise<PDFPa
   );
   ref.y -= 6;
 
-  ref.page.drawText('Riesgos externos', { x: 44, y: ref.y, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
+  ref.page.drawText('Riesgos externos', { x: 44, y: ref.y, size: 9.5, font: fonts.bold, color: getThemePrimary() });
   ref.y -= 13;
   ref.y = drawJustifiedBlock(
     ref.page,
@@ -3993,7 +3992,7 @@ export async function renderCartografiaP41(ctx: DynamicRenderCtx): Promise<PDFPa
     y: ref.y,
     size: 10,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   ref.y -= 8;
 
@@ -4052,7 +4051,7 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
     `Conclusión regional y cartografía territorial · ${commercialName} (${codeLabel} ${sirhClean})`
   );
 
-  ref.page.drawText('Conclusión de la evaluación regional', { x: 44, y: ref.y, size: 9.5, font: fonts.bold, color: BANAMEX_TEAL });
+  ref.page.drawText('Conclusión de la evaluación regional', { x: 44, y: ref.y, size: 9.5, font: fonts.bold, color: getThemePrimary() });
   ref.y -= 13;
   ref.y = drawJustifiedBlock(
     ref.page,
@@ -4090,7 +4089,7 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
       y: ref.y,
       size: 9.5,
       font: fonts.bold,
-      color: BANAMEX_TEAL
+      color: getThemePrimary()
     }
   );
   ref.y -= 8;
@@ -4125,7 +4124,7 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
   );
   ref.y -= 6;
 
-  ref.page.drawText('Referencias territoriales:', { x: 44, y: ref.y, size: 9, font: fonts.bold, color: BANAMEX_TEAL });
+  ref.page.drawText('Referencias territoriales:', { x: 44, y: ref.y, size: 9, font: fonts.bold, color: getThemePrimary() });
   ref.y -= 12;
   drawJustifiedBlock(
     ref.page,
@@ -4201,7 +4200,7 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
       y: pHur.y,
       size: 9.2,
       font: fonts.bold,
-      color: BANAMEX_TEAL
+      color: getThemePrimary()
     });
     pHur.y -= 6;
 
@@ -4263,7 +4262,7 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
       y: pInu.y,
       size: 9.2,
       font: fonts.bold,
-      color: BANAMEX_TEAL
+      color: getThemePrimary()
     });
     pInu.y -= 6;
 
@@ -4329,7 +4328,7 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
       y: pCal.y,
       size: 9.2,
       font: fonts.bold,
-      color: BANAMEX_TEAL
+      color: getThemePrimary()
     });
     pCal.y -= 6;
 
@@ -4377,7 +4376,7 @@ export function renderNormativaSenalizacionPage(ctx: DynamicRenderCtx): PDFPage[
     y: ref.y - 2,
     size: 8.8,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   ref.y -= 10;
 
@@ -4440,7 +4439,7 @@ export function renderNormativaSenalizacionPage(ctx: DynamicRenderCtx): PDFPage[
   ];
 
   const t1HdrH = 20;
-  ref.page.drawRectangle({ x: 44, y: ref.y - t1HdrH, width: 524, height: t1HdrH, color: BANAMEX_TEAL });
+  ref.page.drawRectangle({ x: 44, y: ref.y - t1HdrH, width: 524, height: t1HdrH, color: getThemePrimary() });
   let cx = 44;
   t1Headers.forEach((h, i) => {
     const hw = fonts.bold.widthOfTextAtSize(h, 8);
@@ -4453,15 +4452,15 @@ export function renderNormativaSenalizacionPage(ctx: DynamicRenderCtx): PDFPage[
   t1Rows.forEach((r, idx) => {
     const yBot = ref.y - t1RowH;
     // Celda color seguridad
-    ref.page.drawRectangle({ x: 44, y: yBot, width: t1Cols[0], height: t1RowH, color: r.segBg, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    ref.page.drawRectangle({ x: 44, y: yBot, width: t1Cols[0], height: t1RowH, color: r.segBg, borderColor: getThemeBorder(), borderWidth: 0.6 });
     const sw = fonts.bold.widthOfTextAtSize(r.seg, 8);
     ref.page.drawText(r.seg, { x: 44 + (t1Cols[0] - sw) / 2, y: yBot + 7.2, size: 8, font: fonts.bold, color: r.segFg });
     // Celda color contrastante
-    ref.page.drawRectangle({ x: 44 + t1Cols[0], y: yBot, width: t1Cols[1], height: t1RowH, color: r.conBg, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    ref.page.drawRectangle({ x: 44 + t1Cols[0], y: yBot, width: t1Cols[1], height: t1RowH, color: r.conBg, borderColor: getThemeBorder(), borderWidth: 0.6 });
     const cw = fonts.bold.widthOfTextAtSize(r.con, 8);
     ref.page.drawText(r.con, { x: 44 + t1Cols[0] + (t1Cols[1] - cw) / 2, y: yBot + 7.2, size: 8, font: fonts.bold, color: r.conFg });
     // Celda descripción
-    ref.page.drawRectangle({ x: 44 + t1Cols[0] + t1Cols[1], y: yBot, width: t1Cols[2], height: t1RowH, color: idx % 2 === 0 ? rgb(1, 1, 1) : BANAMEX_CARD_BG, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    ref.page.drawRectangle({ x: 44 + t1Cols[0] + t1Cols[1], y: yBot, width: t1Cols[2], height: t1RowH, color: idx % 2 === 0 ? rgb(1, 1, 1) : getThemeCardBg(), borderColor: getThemeBorder(), borderWidth: 0.6 });
     ref.page.drawText(r.desc, { x: 44 + t1Cols[0] + t1Cols[1] + 8, y: yBot + 7.5, size: 7.4, font: fonts.regular, color: BANAMEX_DARK_TEXT });
     ref.y = yBot;
   });
@@ -4481,7 +4480,7 @@ export function renderNormativaSenalizacionPage(ctx: DynamicRenderCtx): PDFPage[
     y: ref.y,
     size: 8.8,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   ref.y -= 13;
 
@@ -4503,13 +4502,13 @@ export function renderNormativaSenalizacionPage(ctx: DynamicRenderCtx): PDFPage[
     y: ref.y - formBoxH,
     width: 524,
     height: formBoxH,
-    color: BANAMEX_CARD_BG,
-    borderColor: BANAMEX_TEAL,
+    color: getThemeCardBg(),
+    borderColor: getThemePrimary(),
     borderWidth: 0.7
   });
   const formulaTxt = 'S  >=  L² / 2000';
   const fw = fonts.bold.widthOfTextAtSize(formulaTxt, 12.5);
-  ref.page.drawText(formulaTxt, { x: 44 + (524 - fw) / 2, y: ref.y - 15, size: 12.5, font: fonts.bold, color: BANAMEX_TEAL });
+  ref.page.drawText(formulaTxt, { x: 44 + (524 - fw) / 2, y: ref.y - 15, size: 12.5, font: fonts.bold, color: getThemePrimary() });
   const legendTxt = 'Donde:   S = superficie de la señal en m²     |     L = distancia máxima de observación en metros (m)';
   const lw = fonts.regular.widthOfTextAtSize(legendTxt, 7.6);
   ref.page.drawText(legendTxt, { x: 44 + (524 - lw) / 2, y: ref.y - 27, size: 7.6, font: fonts.regular, color: BANAMEX_DARK_TEXT });
@@ -4521,12 +4520,12 @@ export function renderNormativaSenalizacionPage(ctx: DynamicRenderCtx): PDFPage[
     y: ref.y,
     size: 8.8,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   ref.y -= 8;
 
   const t2Cols = [150, 374];
-  ref.page.drawRectangle({ x: 44, y: ref.y - 20, width: 524, height: 20, color: BANAMEX_TEAL });
+  ref.page.drawRectangle({ x: 44, y: ref.y - 20, width: 524, height: 20, color: getThemePrimary() });
   const t2h1 = 'Color de seguridad';
   const t2h2 = 'Significado';
   ref.page.drawText(t2h1, { x: 44 + (t2Cols[0] - fonts.bold.widthOfTextAtSize(t2h1, 8)) / 2, y: ref.y - 13, size: 8, font: fonts.bold, color: rgb(1, 1, 1) });
@@ -4541,10 +4540,10 @@ export function renderNormativaSenalizacionPage(ctx: DynamicRenderCtx): PDFPage[
   t2Rows.forEach((r, idx) => {
     const rowH = 22;
     const yBot = ref.y - rowH;
-    ref.page.drawRectangle({ x: 44, y: yBot, width: t2Cols[0], height: rowH, color: r.bg, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    ref.page.drawRectangle({ x: 44, y: yBot, width: t2Cols[0], height: rowH, color: r.bg, borderColor: getThemeBorder(), borderWidth: 0.6 });
     const rw = fonts.bold.widthOfTextAtSize(r.label, 8.2);
     ref.page.drawText(r.label, { x: 44 + (t2Cols[0] - rw) / 2, y: yBot + 7.5, size: 8.2, font: fonts.bold, color: r.fg });
-    ref.page.drawRectangle({ x: 44 + t2Cols[0], y: yBot, width: t2Cols[1], height: rowH, color: idx % 2 === 0 ? rgb(1, 1, 1) : BANAMEX_CARD_BG, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    ref.page.drawRectangle({ x: 44 + t2Cols[0], y: yBot, width: t2Cols[1], height: rowH, color: idx % 2 === 0 ? rgb(1, 1, 1) : getThemeCardBg(), borderColor: getThemeBorder(), borderWidth: 0.6 });
     ref.page.drawText(r.desc, { x: 44 + t2Cols[0] + 10, y: yBot + 7.5, size: 8.2, font: fonts.bold, color: BANAMEX_DARK_TEXT });
     ref.y = yBot;
   });
@@ -4557,13 +4556,13 @@ export function renderNormativaSenalizacionPage(ctx: DynamicRenderCtx): PDFPage[
     y: ref.y,
     size: 8.8,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   ref.y -= 8;
 
   const t3Cols = [90, 96, 186, 152];
   const t3Headers = ['Significado', 'Forma geométrica', 'Descripción de forma geométrica', 'Utilización'];
-  ref.page.drawRectangle({ x: 44, y: ref.y - 22, width: 524, height: 22, color: BANAMEX_TEAL });
+  ref.page.drawRectangle({ x: 44, y: ref.y - 22, width: 524, height: 22, color: getThemePrimary() });
   let tx = 44;
   t3Headers.forEach((h, i) => {
     const hw = fonts.bold.widthOfTextAtSize(h, 7.6);
@@ -4605,16 +4604,16 @@ export function renderNormativaSenalizacionPage(ctx: DynamicRenderCtx): PDFPage[
 
   t3Rows.forEach((r, idx) => {
     const yBot = ref.y - r.h;
-    const rowBg = idx % 2 === 0 ? rgb(1, 1, 1) : BANAMEX_CARD_BG;
+    const rowBg = idx % 2 === 0 ? rgb(1, 1, 1) : getThemeCardBg();
     let cx3 = 44;
     t3Cols.forEach((w) => {
-      ref.page.drawRectangle({ x: cx3, y: yBot, width: w, height: r.h, color: rowBg, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+      ref.page.drawRectangle({ x: cx3, y: yBot, width: w, height: r.h, color: rowBg, borderColor: getThemeBorder(), borderWidth: 0.6 });
       cx3 += w;
     });
 
     // Col 0: Significado
     const sigW = fonts.bold.widthOfTextAtSize(r.sig, 8.2);
-    ref.page.drawText(r.sig, { x: 44 + (t3Cols[0] - sigW) / 2, y: yBot + r.h / 2 - 3, size: 8.2, font: fonts.bold, color: BANAMEX_TEAL });
+    ref.page.drawText(r.sig, { x: 44 + (t3Cols[0] - sigW) / 2, y: yBot + r.h / 2 - 3, size: 8.2, font: fonts.bold, color: getThemePrimary() });
 
     // Col 1: Forma geométrica vectorial nítida
     const midX = 44 + t3Cols[0] + t3Cols[1] / 2;
@@ -4681,20 +4680,20 @@ export function renderPresentacionP21(ctx: DynamicRenderCtx): PDFPage[] {
     y: 678,
     size: 8.5,
     font: fonts.bold,
-    color: BANAMEX_RED
+    color: getThemeAccent()
   });
   ref.page.drawText('Presentación', {
     x: 44,
     y: 646,
     size: 20,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   ref.page.drawLine({
     start: { x: 44, y: 637 },
     end: { x: 568, y: 637 },
     thickness: 0.7,
-    color: BANAMEX_BORDER
+    color: getThemeBorder()
   });
 
   let y = 618;
@@ -4711,9 +4710,9 @@ export function renderPresentacionP21(ctx: DynamicRenderCtx): PDFPage[] {
   y -= 10;
 
   const drawBand = (label: string, topY: number) => {
-    ref.page.drawRectangle({ x: 44, y: topY - 22, width: 524, height: 22, color: BANAMEX_CARD_BG });
-    ref.page.drawRectangle({ x: 44, y: topY - 22, width: 4.5, height: 22, color: BANAMEX_TEAL });
-    ref.page.drawText(label, { x: 56, y: topY - 14.5, size: 11, font: fonts.bold, color: BANAMEX_TEAL });
+    ref.page.drawRectangle({ x: 44, y: topY - 22, width: 524, height: 22, color: getThemeCardBg() });
+    ref.page.drawRectangle({ x: 44, y: topY - 22, width: 4.5, height: 22, color: getThemePrimary() });
+    ref.page.drawText(label, { x: 56, y: topY - 14.5, size: 11, font: fonts.bold, color: getThemePrimary() });
     return topY - 36;
   };
 

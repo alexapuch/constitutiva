@@ -1,19 +1,18 @@
 import { PDFDocument, PDFEmbeddedPage, PDFPage, rgb } from 'pdf-lib';
 import type { BankPIPCData } from './pipcBankTypes';
 import {
-  BANAMEX_BORDER,
-  BANAMEX_CARD_BG,
   BANAMEX_DARK_TEXT,
   BANAMEX_MUTED,
-  BANAMEX_RED,
-  BANAMEX_ROW_ALT,
-  BANAMEX_TEAL,
   BankFonts,
   cleanPdfText,
   createBanamexPage,
   drawSectionHeading,
-  wrapTextLines
-} from './bankPdfPrimitives';
+  wrapTextLines,
+  getThemePrimary,
+  getThemeAccent,
+  getThemeCardBg,
+  getThemeRowAlt,
+  getThemeBorder} from './bankPdfPrimitives';
 import {
   isAtmOnlyOrInvalidAlternateBranch,
   resolveBankAreasForBranch,
@@ -122,7 +121,7 @@ function drawStyledTable(
       y: state.y - effHeaderH,
       width: totalW,
       height: effHeaderH,
-      color: BANAMEX_TEAL
+      color: getThemePrimary()
     });
     let cx = x0;
     wrappedHeaders.forEach((lines, i) => {
@@ -177,7 +176,7 @@ function drawStyledTable(
     }
 
     let cx = x0;
-    const baseBg = rIdx % 2 === 1 ? BANAMEX_ROW_ALT : rgb(1, 1, 1);
+    const baseBg = rIdx % 2 === 1 ? getThemeRowAlt() : rgb(1, 1, 1);
     row.forEach((_, cIdx) => {
       let cellBg = baseBg;
       let txtColor = BANAMEX_DARK_TEXT;
@@ -200,7 +199,7 @@ function drawStyledTable(
         width: colWidths[cIdx],
         height: rowH,
         color: cellBg,
-        borderColor: BANAMEX_BORDER,
+        borderColor: getThemeBorder(),
         borderWidth: 0.45
       });
       const font = opts.boldCols?.includes(cIdx) || opts.levelCol === cIdx ? fonts.bold : fonts.regular;
@@ -329,8 +328,8 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
     y: state.y - 22,
     width: 524,
     height: 22,
-    color: BANAMEX_CARD_BG,
-    borderColor: BANAMEX_BORDER,
+    color: getThemeCardBg(),
+    borderColor: getThemeBorder(),
     borderWidth: 0.6
   });
   state.page.drawText(`Total de lámparas de emergencia registradas: ${lamps.length}`, {
@@ -338,7 +337,7 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
     y: state.y - 14.5,
     size: 9,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   state.y -= 30;
 
@@ -394,7 +393,7 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
       y: state.y - 4,
       size: 9.2,
       font: fonts.bold,
-      color: BANAMEX_TEAL
+      color: getThemePrimary()
     });
     state.y -= 12;
     state.page.drawRectangle({
@@ -403,7 +402,7 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
       width: 524,
       height: boxH,
       color: rgb(1, 1, 1),
-      borderColor: BANAMEX_TEAL,
+      borderColor: getThemePrimary(),
       borderWidth: 0.8
     });
     const sc = Math.min(516 / croqImg.width, (boxH - 8) / croqImg.height);
@@ -442,7 +441,7 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
       y: symTopY - symHeaderH,
       width: 524,
       height: symHeaderH,
-      color: BANAMEX_TEAL
+      color: getThemePrimary()
     });
     state.page.drawText('SIMBOLOGÍA', {
       x: 54,
@@ -459,7 +458,7 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
       width: 524,
       height: symRowH,
       color: rgb(1, 1, 1),
-      borderColor: BANAMEX_BORDER,
+      borderColor: getThemeBorder(),
       borderWidth: 0.6
     });
     const legendSignImg = await embedImage('/senales/lampara_emergencia.png');
@@ -486,7 +485,7 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
       y: txtTop,
       size: symLabelSize,
       font: fonts.bold,
-      color: BANAMEX_TEAL
+      color: getThemePrimary()
     });
     mLines.forEach((ml, li) => {
       state.page.drawText(ml, {
@@ -549,7 +548,7 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
           width: cardW,
           height: cardH,
           color: rgb(1, 1, 1),
-          borderColor: BANAMEX_BORDER,
+          borderColor: getThemeBorder(),
           borderWidth: 0.7
         });
         const fullHeader = cleanPdfText(
@@ -567,7 +566,7 @@ export async function renderEmergencyLampsSection(ctx: NewSectionCtx): Promise<P
         }
         const hdrLineH = hdrSize * 1.25;
         const hdrH = Math.max(20, hdrLines.length * hdrLineH + 8);
-        state.page.drawRectangle({ x, y: yTop - hdrH, width: cardW, height: hdrH, color: BANAMEX_TEAL });
+        state.page.drawRectangle({ x, y: yTop - hdrH, width: cardW, height: hdrH, color: getThemePrimary() });
         let hy = yTop - (hdrH - hdrLines.length * hdrLineH) / 2 - hdrSize * 0.85;
         for (const hln of hdrLines) {
           state.page.drawText(hln, {
@@ -647,7 +646,7 @@ function drawBulletList(
 ): number {
   let cy = y;
   for (const item of items) {
-    page.drawCircle({ x: x + 3, y: cy + 3, size: 1.7, color: BANAMEX_RED });
+    page.drawCircle({ x: x + 3, y: cy + 3, size: 1.7, color: getThemeAccent() });
     cy = drawJustified(page, item, x + 10, cy, maxWidth - 10, fonts.regular, size, lineH);
     cy -= 2.2;
   }
@@ -670,8 +669,8 @@ function drawInstitutionalBannerBox(
     y: yTop - h,
     width: w,
     height: h,
-    color: BANAMEX_CARD_BG,
-    borderColor: BANAMEX_BORDER,
+    color: getThemeCardBg(),
+    borderColor: getThemeBorder(),
     borderWidth: 0.7
   });
   page.drawRectangle({ x, y: yTop - h, width: 5, height: h, color: accentColor });
@@ -680,7 +679,7 @@ function drawInstitutionalBannerBox(
     y: yTop - 16,
     size: 9.2,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   drawJustified(page, subtitle, x + 14, yTop - 30, w - 24, fonts.regular, 8.3, 11.4, BANAMEX_DARK_TEXT);
 }
@@ -704,10 +703,10 @@ function drawInclusivePictogramStrip(
       width: boxW,
       height: boxH,
       color: rgb(1, 1, 1),
-      borderColor: BANAMEX_TEAL,
+      borderColor: getThemePrimary(),
       borderWidth: 0.8
     });
-    page.drawRectangle({ x: bx, y: yTop - 15, width: boxW, height: 15, color: BANAMEX_TEAL });
+    page.drawRectangle({ x: bx, y: yTop - 15, width: boxW, height: 15, color: getThemePrimary() });
     const stepTxt = `PASO ${String(idx + 1).padStart(2, '0')}`;
     const sw = fonts.bold.widthOfTextAtSize(stepTxt, 7.2);
     page.drawText(stepTxt, { x: bx + (boxW - sw) / 2, y: yTop - 10.5, size: 7.2, font: fonts.bold, color: rgb(1, 1, 1) });
@@ -752,7 +751,7 @@ function drawFramedPhoto(
     width: w,
     height: h,
     color: rgb(1, 1, 1),
-    borderColor: BANAMEX_BORDER,
+    borderColor: getThemeBorder(),
     borderWidth: 0.7
   });
   const capH = 15;
@@ -768,14 +767,14 @@ function drawFramedPhoto(
       height: dh
     });
   }
-  page.drawRectangle({ x, y: yTop - h, width: w, height: capH, color: BANAMEX_ROW_ALT });
+  page.drawRectangle({ x, y: yTop - h, width: w, height: capH, color: getThemeRowAlt() });
   const cw = fonts.bold.widthOfTextAtSize(cleanPdfText(caption), 6.8);
   page.drawText(cleanPdfText(caption), {
     x: x + Math.max(4, (w - cw) / 2),
     y: yTop - h + 5,
     size: 6.8,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
 }
 
@@ -814,7 +813,7 @@ export async function renderInclusiveEvacuationPages(ctx: NewSectionCtx): Promis
     y,
     524,
     62,
-    BANAMEX_RED
+    getThemeAccent()
   );
   y -= 72;
 
@@ -838,13 +837,13 @@ export async function renderInclusiveEvacuationPages(ctx: NewSectionCtx): Promis
     { t: '5. Comunicación accesible', b: 'Emplear mensajes breves, claros y tranquilos, verificando visual o verbalmente la comprensión de las indicaciones de seguridad.' }
   ];
   for (const s of sections1) {
-    p1.drawText(cleanPdfText(s.t), { x: 44, y, size: 8.6, font: fonts.bold, color: BANAMEX_TEAL });
+    p1.drawText(cleanPdfText(s.t), { x: 44, y, size: 8.6, font: fonts.bold, color: getThemePrimary() });
     y -= 11;
     y = drawJustified(p1, s.b, 44, y, 524, fonts.regular, 8, 10.6);
     y -= 4;
   }
 
-  p1.drawText('6. Acciones clave y acompañamiento al punto de reunión', { x: 44, y, size: 8.6, font: fonts.bold, color: BANAMEX_TEAL });
+  p1.drawText('6. Acciones clave y acompañamiento al punto de reunión', { x: 44, y, size: 8.6, font: fonts.bold, color: getThemePrimary() });
   y -= 11;
   drawBulletList(p1, fonts, [
     'Presentarse e identificarse claramente como brigadista de la sucursal.',
@@ -879,7 +878,7 @@ export async function renderInclusiveEvacuationPages(ctx: NewSectionCtx): Promis
     y,
     524,
     54,
-    BANAMEX_RED
+    getThemeAccent()
   );
   y -= 64;
 
@@ -918,7 +917,7 @@ export async function renderInclusiveEvacuationPages(ctx: NewSectionCtx): Promis
     }
   ];
   for (const blk of motrizBlocks) {
-    p2.drawRectangle({ x: 44, y: y - 16, width: 524, height: 16, color: BANAMEX_TEAL });
+    p2.drawRectangle({ x: 44, y: y - 16, width: 524, height: 16, color: getThemePrimary() });
     p2.drawText(blk.title, { x: 54, y: y - 11.2, size: 8.2, font: fonts.bold, color: rgb(1, 1, 1) });
     y -= 24;
     y = drawBulletList(p2, fonts, blk.items, 44, y, 524, 8.1, 10.9);
@@ -957,7 +956,7 @@ export async function renderInclusiveEvacuationPages(ctx: NewSectionCtx): Promis
       cy -= 162;
     }
     cy = drawBulletList(p3, fonts, bullets, x + 12, cy, colW3 - 24, 8.2, 11.4);
-    p3.drawRectangle({ x: x + 10, y: yTop - cardH + 14, width: colW3 - 20, height: 64, color: BANAMEX_CARD_BG, borderColor: BANAMEX_BORDER, borderWidth: 0.6 });
+    p3.drawRectangle({ x: x + 10, y: yTop - cardH + 14, width: colW3 - 20, height: 64, color: getThemeCardBg(), borderColor: getThemeBorder(), borderWidth: 0.6 });
     drawJustified(p3, note, x + 18, yTop - cardH + 62, colW3 - 36, fonts.regular, 7.6, 10.4, BANAMEX_DARK_TEXT);
   };
 
@@ -965,7 +964,7 @@ export async function renderInclusiveEvacuationPages(ctx: NewSectionCtx): Promis
     44,
     y,
     'DISCAPACIDAD VISUAL',
-    BANAMEX_TEAL,
+    getThemePrimary(),
     img04,
     'Técnica de guía ofreciendo el brazo',
     [
@@ -984,7 +983,7 @@ export async function renderInclusiveEvacuationPages(ctx: NewSectionCtx): Promis
     314,
     y,
     'DISCAPACIDAD AUDITIVA',
-    BANAMEX_RED,
+    getThemeAccent(),
     img05,
     'Contacto visual y apoyo escrito',
     [
@@ -1024,7 +1023,7 @@ export async function renderInclusiveEvacuationPages(ctx: NewSectionCtx): Promis
     y,
     524,
     54,
-    BANAMEX_TEAL
+    getThemePrimary()
   );
   y -= 66;
 
@@ -1045,8 +1044,8 @@ export async function renderInclusiveEvacuationPages(ctx: NewSectionCtx): Promis
   ], 44, y, 524, 8.4, 11.4);
 
   y -= 8;
-  p4.drawRectangle({ x: 44, y: y - 82, width: 524, height: 82, color: BANAMEX_ROW_ALT, borderColor: BANAMEX_BORDER, borderWidth: 0.7 });
-  p4.drawText('GUÍA RÁPIDA DE COMUNICACIÓN SERENA', { x: 56, y: y - 16, size: 8.6, font: fonts.bold, color: BANAMEX_TEAL });
+  p4.drawRectangle({ x: 44, y: y - 82, width: 524, height: 82, color: getThemeRowAlt(), borderColor: getThemeBorder(), borderWidth: 0.7 });
+  p4.drawText('GUÍA RÁPIDA DE COMUNICACIÓN SERENA', { x: 56, y: y - 16, size: 8.6, font: fonts.bold, color: getThemePrimary() });
   const tips = [
     ['Evitar', 'Hablar rápido, levantar la voz, dar varias órdenes simultáneas o tocar sin avisar.'],
     ['Aplicar', 'Mirar de frente con postura tranquila, frases cortas ("vamos por esta puerta") y validar que comprendió.'],
@@ -1072,7 +1071,7 @@ export async function renderInclusiveEvacuationPages(ctx: NewSectionCtx): Promis
   const groupCards: Array<{ title: string; color: ReturnType<typeof rgb>; items: string[] }> = [
     {
       title: 'PERSONAS ADULTAS MAYORES',
-      color: BANAMEX_TEAL,
+      color: getThemePrimary(),
       items: [
         'Brindar acompañamiento cercano durante todo el desplazamiento.',
         'Adaptar el ritmo de marcha evitando prisas excesivas o empujones.',
@@ -1102,7 +1101,7 @@ export async function renderInclusiveEvacuationPages(ctx: NewSectionCtx): Promis
     },
     {
       title: 'PERSONAS LESIONADAS O CON MOVILIDAD TEMPORAL',
-      color: BANAMEX_RED,
+      color: getThemeAccent(),
       items: [
         'Identificar de inmediato sus necesidades particulares de asistencia.',
         'Solicitar apoyo de la brigada de primeros auxilios.',
@@ -1131,7 +1130,7 @@ export async function renderInclusiveEvacuationPages(ctx: NewSectionCtx): Promis
     drawFramedPhoto(p5, img08, 314, y, 254, 130, 'Orientación a mujeres embarazadas y familias', fonts);
     y -= 142;
   }
-  p5.drawRectangle({ x: 44, y: y - 16, width: 524, height: 16, color: BANAMEX_TEAL });
+  p5.drawRectangle({ x: 44, y: y - 16, width: 524, height: 16, color: getThemePrimary() });
   p5.drawText('ACCIONES EN EL PUNTO DE REUNIÓN', { x: 54, y: y - 11.2, size: 8.2, font: fonts.bold, color: rgb(1, 1, 1) });
   y -= 24;
   drawBulletList(p5, fonts, [
@@ -1195,7 +1194,7 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
     y: introState.y,
     size: 10,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   introState.y -= 12;
   drawStyledTable(
@@ -1224,7 +1223,7 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
     y: introState.y,
     size: 10,
     font: fonts.bold,
-    color: BANAMEX_TEAL
+    color: getThemePrimary()
   });
   introState.y -= 12;
   drawStyledTable(
@@ -1273,20 +1272,20 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
       y: cardTop - cardH,
       width: 524,
       height: cardH,
-      color: BANAMEX_CARD_BG,
-      borderColor: BANAMEX_BORDER,
+      color: getThemeCardBg(),
+      borderColor: getThemeBorder(),
       borderWidth: 0.7
     });
-    pg.drawRectangle({ x: 44, y: cardTop - cardH, width: 3.5, height: cardH, color: BANAMEX_TEAL });
+    pg.drawRectangle({ x: 44, y: cardTop - cardH, width: 3.5, height: cardH, color: getThemePrimary() });
 
     let hy = cardTop - 16;
-    pg.drawText('Personal correspondiente:', { x: 54, y: hy, size: empFontSize, font: fonts.bold, color: BANAMEX_TEAL });
+    pg.drawText('Personal correspondiente:', { x: 54, y: hy, size: empFontSize, font: fonts.bold, color: getThemePrimary() });
     for (const ln of empLines) {
       pg.drawText(ln, { x: 176, y: hy, size: empFontSize, font: fonts.regular, color: BANAMEX_DARK_TEXT });
       hy -= empLineH;
     }
     hy -= 6;
-    pg.drawText('Actividades principales:', { x: 54, y: hy, size: actFontSize, font: fonts.bold, color: BANAMEX_TEAL });
+    pg.drawText('Actividades principales:', { x: 54, y: hy, size: actFontSize, font: fonts.bold, color: getThemePrimary() });
     for (const ln of actLines) {
       pg.drawText(ln, { x: 176, y: hy, size: actFontSize, font: fonts.regular, color: BANAMEX_DARK_TEXT });
       hy -= actLineH;
@@ -1294,7 +1293,7 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
     st.y = cardTop - cardH - 18;
 
     // Bloque A
-    st.page.drawText('BLOQUE A · IDENTIFICACIÓN Y VALORACIÓN DE RIESGOS', { x: 44, y: st.y, size: 9.8, font: fonts.bold, color: BANAMEX_TEAL });
+    st.page.drawText('BLOQUE A · IDENTIFICACIÓN Y VALORACIÓN DE RIESGOS', { x: 44, y: st.y, size: 9.8, font: fonts.bold, color: getThemePrimary() });
     st.y -= 10;
     drawStyledTable(
       outDoc,
@@ -1313,7 +1312,7 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
 
     st.y -= 10;
     // Bloque B
-    st.page.drawText('BLOQUE B · MEDIDAS PREVENTIVAS Y AUTOPROTECCIÓN', { x: 44, y: st.y, size: 9.8, font: fonts.bold, color: BANAMEX_TEAL });
+    st.page.drawText('BLOQUE B · MEDIDAS PREVENTIVAS Y AUTOPROTECCIÓN', { x: 44, y: st.y, size: 9.8, font: fonts.bold, color: getThemePrimary() });
     st.y -= 10;
     drawStyledTable(
       outDoc,
@@ -1338,7 +1337,7 @@ export function renderJobRiskEvaluationPages(ctx: NewSectionCtx): PDFPage[] {
       st.page = np;
       st.y = 706;
     }
-    st.page.drawText('BLOQUE C · RECOMENDACIONES GENERALES', { x: 44, y: st.y, size: 9.8, font: fonts.bold, color: BANAMEX_TEAL });
+    st.page.drawText('BLOQUE C · RECOMENDACIONES GENERALES', { x: 44, y: st.y, size: 9.8, font: fonts.bold, color: getThemePrimary() });
     st.y -= 15;
     drawBulletList(st.page, fonts, rp.profile.recommendations, 44, st.y, 524, 9.6, 13.8);
   }
@@ -1382,7 +1381,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
       st.y = 706;
     }
     if (anchorKey) markAnchor(anchorKey);
-    st.page.drawText(title, { x: 44, y: st.y, size: 9.2, font: fonts.bold, color: BANAMEX_TEAL });
+    st.page.drawText(title, { x: 44, y: st.y, size: 9.2, font: fonts.bold, color: getThemePrimary() });
     st.y -= 12.8;
     st.y = drawJustified(st.page, body, 44, st.y, 524, fonts.regular, 8.6, 11.9);
     st.y -= 7;
@@ -1399,7 +1398,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   );
 
   // 3. Funciones críticas
-  st.page.drawText('3. Funciones críticas o esenciales', { x: 44, y: st.y, size: 9.2, font: fonts.bold, color: BANAMEX_TEAL });
+  st.page.drawText('3. Funciones críticas o esenciales', { x: 44, y: st.y, size: 9.2, font: fonts.bold, color: getThemePrimary() });
   st.y -= 8;
   drawStyledTable(
     outDoc,
@@ -1602,7 +1601,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
           width: boxW,
           height: boxH,
           color: rgb(1, 1, 1),
-          borderColor: BANAMEX_TEAL,
+          borderColor: getThemePrimary(),
           borderWidth: 1
         });
         const sc = Math.min((boxW - 6) / mapImg.width, (boxH - 6) / mapImg.height);
@@ -1622,16 +1621,16 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
           y: mSt.y - 26,
           width: boxW,
           height: 26,
-          color: BANAMEX_ROW_ALT,
-          borderColor: BANAMEX_BORDER,
+          color: getThemeRowAlt(),
+          borderColor: getThemeBorder(),
           borderWidth: 0.6
         });
-        mp.drawCircle({ x: 60, y: mSt.y - 13, size: 6.5, color: BANAMEX_RED });
+        mp.drawCircle({ x: 60, y: mSt.y - 13, size: 6.5, color: getThemeAccent() });
         mp.drawText('O  Sucursal de origen', { x: 72, y: mSt.y - 16, size: 8, font: fonts.bold, color: BANAMEX_DARK_TEXT });
-        mp.drawCircle({ x: 196, y: mSt.y - 13, size: 6.5, color: BANAMEX_TEAL });
+        mp.drawCircle({ x: 196, y: mSt.y - 13, size: 6.5, color: getThemePrimary() });
         mp.drawText('A  Sede alterna propuesta', { x: 208, y: mSt.y - 16, size: 8, font: fonts.bold, color: BANAMEX_DARK_TEXT });
-        mp.drawLine({ start: { x: 342, y: mSt.y - 13 }, end: { x: 368, y: mSt.y - 13 }, thickness: 2.5, color: BANAMEX_RED });
-        mp.drawText(`Dirección y distancia aprox.: ${altDistLabel}`, { x: 376, y: mSt.y - 16, size: 8, font: fonts.bold, color: BANAMEX_RED });
+        mp.drawLine({ start: { x: 342, y: mSt.y - 13 }, end: { x: 368, y: mSt.y - 13 }, thickness: 2.5, color: getThemeAccent() });
+        mp.drawText(`Dirección y distancia aprox.: ${altDistLabel}`, { x: 376, y: mSt.y - 16, size: 8, font: fonts.bold, color: getThemeAccent() });
         mSt.y -= 36;
 
         drawStyledTable(
@@ -1692,7 +1691,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
       p.authorizedPhone || p.officePhone || data.telefonoInstitucional
     ]);
   }
-  st.page.drawText('5. Línea de sucesión o cadena de mando', { x: 44, y: st.y, size: 10.2, font: fonts.bold, color: BANAMEX_TEAL });
+  st.page.drawText('5. Línea de sucesión o cadena de mando', { x: 44, y: st.y, size: 10.2, font: fonts.bold, color: getThemePrimary() });
   st.y -= 8;
   drawStyledTable(
     outDoc,
@@ -1723,7 +1722,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
 
   // 7. Dependencias e interdependencias
   markAnchor('dependenciasInterdependencias');
-  st.page.drawText('7. Dependencias e interdependencias', { x: 44, y: st.y, size: 9.4, font: fonts.bold, color: BANAMEX_TEAL });
+  st.page.drawText('7. Dependencias e interdependencias', { x: 44, y: st.y, size: 9.4, font: fonts.bold, color: getThemePrimary() });
   st.y -= 7;
   drawStyledTable(
     outDoc,
@@ -1755,7 +1754,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   const drawCompactSub = (title: string, body: string, anchorKey?: string) => {
     if (anchorKey) markAnchor(anchorKey);
     st.y -= 6;
-    st.page.drawText(title, { x: 44, y: st.y, size: 9.4, font: fonts.bold, color: BANAMEX_TEAL });
+    st.page.drawText(title, { x: 44, y: st.y, size: 9.4, font: fonts.bold, color: getThemePrimary() });
     st.y -= 11;
     st.y = drawJustified(st.page, body, 44, st.y, 524, fonts.regular, 8.1, 10.6);
     st.y -= 4;
@@ -1777,7 +1776,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   st.page = pFinal;
   st.y = 706;
 
-  st.page.drawText('10. Protección y respaldo de la información', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: BANAMEX_TEAL });
+  st.page.drawText('10. Protección y respaldo de la información', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: getThemePrimary() });
   st.y -= 13.5;
   st.y = drawJustified(
     st.page,
@@ -1791,7 +1790,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   );
   st.y -= 12;
 
-  st.page.drawText('11. Protección y respaldo de bases de datos', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: BANAMEX_TEAL });
+  st.page.drawText('11. Protección y respaldo de bases de datos', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: getThemePrimary() });
   markAnchor('respaldoBasesDatos');
   st.y -= 13.5;
   st.y = drawJustified(
@@ -1806,7 +1805,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   );
   st.y -= 12;
 
-  st.page.drawText('12. Activación y desactivación del plan', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: BANAMEX_TEAL });
+  st.page.drawText('12. Activación y desactivación del plan', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: getThemePrimary() });
   markAnchor('activacionPlan');
   st.y -= 10;
   drawStyledTable(
@@ -1837,7 +1836,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   );
 
   st.y -= 8;
-  st.page.drawText('Desactivación del plan y retorno a la operación ordinaria', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: BANAMEX_TEAL });
+  st.page.drawText('Desactivación del plan y retorno a la operación ordinaria', { x: 44, y: st.y, size: 10.6, font: fonts.bold, color: getThemePrimary() });
   st.y -= 13.5;
   drawJustified(
     st.page,

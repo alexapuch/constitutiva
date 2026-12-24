@@ -50,6 +50,18 @@ export interface MunicipalityProfile {
 export const PIPC_BANAMEX_MERIDA_V15_URL =
   '/api/protected-assets/MACHOTE_PIPC_BANAMEX_MERIDA_V15.pdf';
 
+export const PIPC_BBVA_V1_URL =
+  '/api/protected-assets/MACHOTE_PIPC_BBVA_V1.pdf';
+
+export const PIPC_HSBC_V1_URL =
+  '/api/protected-assets/MACHOTE_PIPC_HSBC_V1.pdf';
+
+export function getBankTemplateAssetUrl(bankId?: BankInstitutionId): string {
+  if (bankId === 'bbva') return PIPC_BBVA_V1_URL;
+  if (bankId === 'hsbc') return PIPC_HSBC_V1_URL;
+  return PIPC_BANAMEX_MERIDA_V15_URL;
+}
+
 export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = {
   banamex: {
     id: 'banamex',
