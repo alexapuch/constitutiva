@@ -534,6 +534,29 @@ export function duplicateBranchRecord(
   };
 }
 
+let prefetchedCloudBranches: BankBranchRecord[] | null = null;
+let prefetchInFlight: Promise<BankBranchRecord[]> | null = null;
+
+export function getPrefetchedCloudBranches(): BankBranchRecord[] | null {
+  return prefetchedCloudBranches;
+}
+
+export function prefetchBankBranchesList(): Promise<BankBranchRecord[]> {
+  if (prefetchInFlight) return prefetchInFlight;
+  prefetchInFlight = fetchBranchesFromServer()
+    .then(({ branches }) => {
+      if (branches.length > 0) {
+        prefetchedCloudBranches = branches;
+      }
+      return branches;
+    })
+    .catch(() => [])
+    .finally(() => {
+      prefetchInFlight = null;
+    });
+  return prefetchInFlight;
+}
+
 export async function fetchBranchesFromServer(): Promise<{
   branches: BankBranchRecord[];
   missingTable?: boolean;

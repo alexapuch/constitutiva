@@ -91,6 +91,11 @@ export default function AdminView() {
       if (active) {
         setIsAuthenticated(ok);
         setAuthLoading(false);
+        if (ok) {
+          // Precargar en segundo plano la lista ligera (~1-3 KB) de PIPC bancarios y el chunk del modal
+          import('../utils/bankBranchStore').then((m) => m.prefetchBankBranchesList()).catch(() => {});
+          import('../components/admin/BankPIPCModal').catch(() => {});
+        }
       }
     };
 

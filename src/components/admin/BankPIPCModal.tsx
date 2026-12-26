@@ -40,6 +40,7 @@ import {
   duplicateBranchRecord,
   fetchBranchByIdFromServer,
   fetchBranchesFromServer,
+  getPrefetchedCloudBranches,
   hydrateBranchMediaFromIDB,
   hydrateSessionDocBinaries,
   isBranchExpiredInTrash,
@@ -154,11 +155,24 @@ export default function BankPIPCModal({
   employees,
   onPreview
 }: BankPIPCModalProps) {
-  const [branches, setBranches] = useState<BankBranchRecord[]>(() =>
-    loadBranchesLocal().filter((b) => !isBranchExpiredInTrash(b))
-  );
+  const [branches, setBranches] = useState<BankBranchRecord[]>(() => {
+    const local = loadBranchesLocal().filter((b) => !isBranchExpiredInTrash(b));
+    const prefetched = getPrefetchedCloudBranches();
+    if (!prefetched || prefetched.length === 0) return local;
+    const map = new Map<string, BankBranchRecord>();
+    for (const l of local) map.set(l.id, l);
+    for (const c of prefetched) {
+      const existing = map.get(c.id);
+      if (!existing || new Date(c.updatedAt).getTime() > new Date(existing.updatedAt).getTime()) {
+        map.set(c.id, c);
+      }
+    }
+    return Array.from(map.values())
+      .filter((b) => !isBranchExpiredInTrash(b))
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  });
   const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
-  const [loadingCloud, setLoadingCloud] = useState<boolean>(true);
+  const [loadingCloud, setLoadingCloud] = useState<boolean>(() => !getPrefetchedCloudBranches());
   const [bankData, setBankData] = useState<BankPIPCData | null>(null);
   const [mapsApiKey, setMapsApiKey] = useState<string>('');
   const [generating, setGenerating] = useState<boolean>(false);
