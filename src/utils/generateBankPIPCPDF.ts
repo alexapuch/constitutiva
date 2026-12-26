@@ -1110,7 +1110,7 @@ export async function generateBankPIPCPDF(
         // 1 evidencia por página a tamaño amplio para que se aprecie con claridad
         for (let i = 0; i < data.pastedEvidenceP38.length; i += 1) {
           const pg = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Evidencia fotográfica', sucursalClean, ejercicioClean, v15HeaderEmbed);
-          finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
+          finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false, v15Num: 38 });
           const im = await embedImageAuto(outDoc, data.pastedEvidenceP38[i].dataUrl);
           if (im) {
             const boxX = 34;
@@ -1150,7 +1150,7 @@ export async function generateBankPIPCPDF(
       if (pNum === 96 && data.internalDrillPhotos.length > 0) {
         const pg = outDoc.addPage([612, 792]);
         v15ToFinalPage.set(pNum, finalPagesMeta.length + 1);
-        finalPagesMeta.push({ page: pg, isStaticV15: false });
+        finalPagesMeta.push({ page: pg, isStaticV15: false, v15Num: 96 });
         let py = 690;
         for (const ph of data.internalDrillPhotos.slice(0, 4)) {
           const im = await embedImageAuto(outDoc, ph.dataUrl);
