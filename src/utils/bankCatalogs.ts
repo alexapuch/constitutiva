@@ -1,4 +1,4 @@
-import type { BankPIPCData, BankPersonnelMember } from './pipcBankTypes';
+import { BANK_PROFILES, type BankPIPCData, type BankPersonnelMember } from './pipcBankTypes';
 
 export interface BankAreaCatalogEntry {
   id: string;
@@ -259,7 +259,11 @@ export function resolveBankAreasForBranch(data: BankPIPCData): ResolvedBankArea[
 
   const candidates: Array<{ name: string; fallbackDesc?: string }> = [];
 
-  for (const a of data.areas || []) {
+  const rawAreas =
+    Array.isArray(data.areas) && data.areas.length > 0
+      ? data.areas
+      : (BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex).areasBase;
+  for (const a of rawAreas) {
     if (a.active && a.name?.trim()) {
       candidates.push({ name: a.name.trim(), fallbackDesc: a.description?.trim() });
     }

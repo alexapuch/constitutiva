@@ -403,7 +403,10 @@ export default function BankPIPCModalSection({
                   propietario: nextProfile.razonSocial,
                   telefonoInstitucional: nextProfile.telefonoInstitucional,
                   horario: nextProfile.horario,
-                  representanteLegal: nextProfile.representanteLegalDefault
+                  representanteLegal: nextProfile.representanteLegalDefault,
+                  ...(Array.isArray(data.areas) && data.areas.length > 0
+                    ? {}
+                    : { areas: nextProfile.areasBase.map((a) => ({ ...a })) })
                 });
               }}
               className="flex-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white dark:bg-gray-900 text-xs font-bold"
@@ -617,40 +620,48 @@ export default function BankPIPCModalSection({
               )}
             </div>
 
-            <details className="p-2.5 rounded-lg bg-slate-50 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 text-xs">
-              <summary className="font-bold cursor-pointer">
-                Información corporativa precargada Banamex y áreas base ({data.areas.filter((a) => a.active).length} activas)
-              </summary>
-              <div className="mt-2 space-y-2 text-[11px] text-slate-600 dark:text-gray-300">
-                <p><strong>Razón social:</strong> {data.razonSocial}</p>
-                <p><strong>Giro:</strong> {data.giro} | <strong>Horario:</strong> {data.horario}</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
-                  {data.areas.map((area) => (
-                    <label key={area.id} className="flex items-start gap-2 p-1.5 bg-white dark:bg-gray-900 rounded border border-slate-200 dark:border-gray-700">
-                      <input
-                        type="checkbox"
-                        checked={area.active}
-                        onChange={(e) =>
-                          patch({
-                            areas: data.areas.map((a) =>
-                              a.id === area.id ? { ...a, active: e.target.checked } : a
-                            )
-                          })
-                        }
-                      />
-                      <span><strong>{area.name}:</strong> {area.description}</span>
-                    </label>
-                  ))}
-                </div>
-                <input
-                  type="text"
-                  value={data.areasAdicionales}
-                  onChange={(e) => patch({ areasAdicionales: e.target.value })}
-                  placeholder="Áreas adicionales o particularidades (Pág. 9)..."
-                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 bg-white dark:bg-gray-900 text-xs"
-                />
-              </div>
-            </details>
+            {(() => {
+              const baseAreasList =
+                Array.isArray(data.areas) && data.areas.length > 0
+                  ? data.areas
+                  : profile.areasBase.map((a) => ({ ...a }));
+              return (
+                <details className="p-2.5 rounded-lg bg-slate-50 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 text-xs">
+                  <summary className="font-bold cursor-pointer">
+                    Información corporativa precargada {profile.name} y áreas base ({baseAreasList.filter((a) => a.active).length} activas)
+                  </summary>
+                  <div className="mt-2 space-y-2 text-[11px] text-slate-600 dark:text-gray-300">
+                    <p><strong>Razón social:</strong> {data.razonSocial}</p>
+                    <p><strong>Giro:</strong> {data.giro} | <strong>Horario:</strong> {data.horario}</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                      {baseAreasList.map((area) => (
+                        <label key={area.id} className="flex items-start gap-2 p-1.5 bg-white dark:bg-gray-900 rounded border border-slate-200 dark:border-gray-700">
+                          <input
+                            type="checkbox"
+                            checked={area.active}
+                            onChange={(e) =>
+                              patch({
+                                areas: baseAreasList.map((a) =>
+                                  a.id === area.id ? { ...a, active: e.target.checked } : a
+                                )
+                              })
+                            }
+                          />
+                          <span><strong>{area.name}:</strong> {area.description}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      value={data.areasAdicionales}
+                      onChange={(e) => patch({ areasAdicionales: e.target.value })}
+                      placeholder="Áreas adicionales o particularidades (Pág. 9)..."
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-200 bg-white dark:bg-gray-900 text-xs"
+                    />
+                  </div>
+                </details>
+              );
+            })()}
           </div>
         )}
       </div>

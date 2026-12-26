@@ -62,6 +62,81 @@ export function getBankTemplateAssetUrl(bankId?: BankInstitutionId): string {
   return PIPC_BANAMEX_MERIDA_V15_URL;
 }
 
+const SHARED_BANK_AREAS_BASE: { id: string; name: string; description: string; active: boolean }[] = [
+  {
+    id: 'atencion_cliente',
+    name: 'Área de atención al cliente',
+    description: 'Generalmente incluye mostradores, salas de espera, y cajeros automáticos.',
+    active: true
+  },
+  {
+    id: 'oficinas',
+    name: 'Oficinas administrativas',
+    description:
+      'Espacios donde se realizan tareas administrativas, incluyendo despachos de gerentes y personal.',
+    active: true
+  },
+  {
+    id: 'cajeros_atm',
+    name: 'Cajeros automáticos',
+    description: 'Área destinada para los cajeros automáticos de autoservicio.',
+    active: true
+  },
+  {
+    id: 'sala_juntas',
+    name: 'Sala de juntas o reuniones',
+    description: 'Lugar donde se llevan a cabo reuniones internas.',
+    active: true
+  },
+  {
+    id: 'seguridad_com',
+    name: 'Área de seguridad/comunicaciones',
+    description:
+      'Espacio reservado para el control, monitoreo de seguridad y comunicaciones.',
+    active: true
+  },
+  {
+    id: 'banos',
+    name: 'Baños',
+    description: 'Áreas de servicios sanitarios para empleados.',
+    active: true
+  },
+  {
+    id: 'almacen',
+    name: 'Almacén',
+    description: 'Pequeña área para guardar suministros o documentos.',
+    active: true
+  },
+  {
+    id: 'boveda',
+    name: 'Bóveda',
+    description:
+      'Área de alta seguridad destinada al resguardo de efectivo, documentos valiosos y otros bienes importantes.',
+    active: true
+  },
+  {
+    id: 'tableros',
+    name: 'Área de tableros eléctricos',
+    description:
+      'Espacio donde se encuentran los tableros de distribución eléctrica, esenciales para el control y funcionamiento de la energía en el establecimiento.',
+    active: true
+  }
+];
+
+const SHARED_BANK_ZONE_LABELS: string[] = [
+  'CAJEROS AUTOMÁTICOS',
+  'EJECUTIVOS',
+  'SALA DE ESPERA',
+  'CAJEROS',
+  'PAPELERÍA',
+  'ZONA COMUNICACIÓN',
+  'BAÑOS',
+  'COMEDOR',
+  'TABLEROS ELÉCTRICOS',
+  'ZONA ASEO',
+  'PASILLOS INTERNOS'
+];
+
 export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = {
   banamex: {
     id: 'banamex',
@@ -86,79 +161,8 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
       const id = (sirh || '').trim().toUpperCase() || '[IDENTIFICADOR]';
       return `BANAMEX SUC. ${s} SIRH ${id}`;
     },
-    areasBase: [
-      {
-        id: 'atencion_cliente',
-        name: 'Área de atención al cliente',
-        description: 'Generalmente incluye mostradores, salas de espera, y cajeros automáticos.',
-        active: true
-      },
-      {
-        id: 'oficinas',
-        name: 'Oficinas administrativas',
-        description:
-          'Espacios donde se realizan tareas administrativas, incluyendo despachos de gerentes y personal.',
-        active: true
-      },
-      {
-        id: 'cajeros_atm',
-        name: 'Cajeros automáticos',
-        description: 'Área destinada para los cajeros automáticos de autoservicio.',
-        active: true
-      },
-      {
-        id: 'sala_juntas',
-        name: 'Sala de juntas o reuniones',
-        description: 'Lugar donde se llevan a cabo reuniones internas.',
-        active: true
-      },
-      {
-        id: 'seguridad_com',
-        name: 'Área de seguridad/comunicaciones',
-        description:
-          'Espacio reservado para el control, monitoreo de seguridad y comunicaciones.',
-        active: true
-      },
-      {
-        id: 'banos',
-        name: 'Baños',
-        description: 'Áreas de servicios sanitarios para empleados.',
-        active: true
-      },
-      {
-        id: 'almacen',
-        name: 'Almacén',
-        description: 'Pequeña área para guardar suministros o documentos.',
-        active: true
-      },
-      {
-        id: 'boveda',
-        name: 'Bóveda',
-        description:
-          'Área de alta seguridad destinada al resguardo de efectivo, documentos valiosos y otros bienes importantes.',
-        active: true
-      },
-      {
-        id: 'tableros',
-        name: 'Área de tableros eléctricos',
-        description:
-          'Espacio donde se encuentran los tableros de distribución eléctrica, esenciales para el control y funcionamiento de la energía en el establecimiento.',
-        active: true
-      }
-    ],
-    zoneLabels: [
-      'CAJEROS AUTOMÁTICOS',
-      'EJECUTIVOS',
-      'SALA DE ESPERA',
-      'CAJEROS',
-      'PAPELERÍA',
-      'ZONA COMUNICACIÓN',
-      'BAÑOS',
-      'COMEDOR',
-      'TABLEROS ELÉCTRICOS',
-      'ZONA ASEO',
-      'PASILLOS INTERNOS'
-    ],
+    areasBase: SHARED_BANK_AREAS_BASE,
+    zoneLabels: SHARED_BANK_ZONE_LABELS,
     alarmasP12Default:
       'Una alarma que se encuentra en la zona de comunicaciones, manejada con sistema de seguridad de manera interna y controlada y, de igual manera, dos alarmas en la sala de atención a clientes del banco.',
     alarmasP16Default:
@@ -192,8 +196,8 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
       const id = (sirh || '').trim().toUpperCase() || '[IDENTIFICADOR]';
       return `BBVA SUC. ${s} CR ${id}`;
     },
-    areasBase: [],
-    zoneLabels: ['CAJEROS AUTOMÁTICOS', 'EJECUTIVOS', 'SALA DE ESPERA', 'CAJEROS', 'BAÑOS', 'ZONA ASEO', 'PASILLOS INTERNOS'],
+    areasBase: SHARED_BANK_AREAS_BASE,
+    zoneLabels: SHARED_BANK_ZONE_LABELS,
     alarmasP12Default:
       'Una alarma que se encuentra en la zona de comunicaciones, manejada con sistema de seguridad de manera interna y controlada y, de igual manera, dos alarmas en la sala de atención a clientes del banco.',
     alarmasP16Default:
@@ -227,8 +231,8 @@ export const BANK_PROFILES: Record<BankInstitutionId, BankInstitutionProfile> = 
       const id = (sirh || '').trim().toUpperCase() || '[IDENTIFICADOR]';
       return `HSBC SUC. ${s} CC ${id}`;
     },
-    areasBase: [],
-    zoneLabels: ['CAJEROS AUTOMÁTICOS', 'EJECUTIVOS', 'SALA DE ESPERA', 'CAJEROS', 'BAÑOS', 'ZONA ASEO', 'PASILLOS INTERNOS'],
+    areasBase: SHARED_BANK_AREAS_BASE,
+    zoneLabels: SHARED_BANK_ZONE_LABELS,
     alarmasP12Default:
       'Una alarma que se encuentra en la zona de comunicaciones, manejada con sistema de seguridad de manera interna y controlada y, de igual manera, dos alarmas en la sala de atención a clientes del banco.',
     alarmasP16Default:
