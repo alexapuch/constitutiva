@@ -5535,4 +5535,208 @@ export function renderDesignacionResponsablesPages(ctx: DynamicRenderCtx): PDFPa
   return [pg1, pg2];
 }
 
+/**
+ * Página introductoria del Subprograma de Auxilio, Fase de Alerta y Designación
+ * de Responsables del Sistema de Alertamiento (solo BBVA y HSBC; Banamex intacto).
+ * Se coloca inmediatamente antes de la tabla de códigos de colores (P99).
+ */
+export function renderSubprogramaAuxilioAlertamientoPage(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const primary = getThemePrimary();
+  const accent = getThemeAccent();
+  const cardBg = getThemeCardBg();
+  const borderCol = getThemeBorder();
+  const textDark = BANAMEX_DARK_TEXT;
+  const bankName = (BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex).name;
+
+  const ref = makeRef(
+    outDoc,
+    fonts,
+    'AUXILIO | Subprograma de auxilio y fase de alerta',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const pg = ref.page;
+  let y = drawSectionHeading(
+    pg,
+    fonts,
+    'I. PLAN OPERATIVO — b) SUBPROGRAMA DE AUXILIO',
+    ref.y,
+    `Procedimientos de emergencia, fase de alerta y responsables del sistema de alertamiento · ${bankName}.`
+  );
+  y -= 4;
+
+  const drawSubBar = (title: string) => {
+    pg.drawRectangle({ x: 44, y: y - 2, width: 3.5, height: 13, color: accent });
+    pg.drawText(cleanPdfText(title), {
+      x: 53,
+      y: y + 1,
+      size: 9.8,
+      font: fonts.bold,
+      color: primary
+    });
+    y -= 16;
+  };
+
+  y = drawJustifiedBlock(
+    pg,
+    'Conjunto de actividades encaminadas principalmente a salvaguardar a la población que se encuentra en peligro, a fin de mantener en funcionamiento los servicios y equipamiento estratégicos, la seguridad de bienes y el equilibrio del entorno.',
+    44,
+    y,
+    524,
+    fonts.regular,
+    9.0,
+    13.0,
+    textDark
+  );
+  y -= 8;
+
+  // Comprende
+  pg.drawRectangle({ x: 44, y: y - 50, width: 524, height: 52, color: cardBg, borderColor: borderCol, borderWidth: 0.6 });
+  pg.drawRectangle({ x: 44, y: y - 50, width: 3.5, height: 52, color: primary });
+  pg.drawText('Este plan comprende:', { x: 56, y: y - 13, size: 8.6, font: fonts.bold, color: primary });
+  const compItems = ['•  Alertamiento', '•  Plan de emergencia para cada riesgo', '•  Evaluación de daños'];
+  compItems.forEach((it, idx) => {
+    pg.drawText(it, { x: 64, y: y - 25 - idx * 10.5, size: 8.5, font: fonts.regular, color: textDark });
+  });
+  y -= 66;
+
+  // Objetivos
+  drawSubBar('OBJETIVOS');
+  const objetivos = [
+    'Efectuar coordinadamente las acciones de auxilio en caso de que se produzca un siniestro en el inmueble (responsabilidades a cargo de las brigadas).',
+    'Concertar con los elementos de seguridad y auxilio las acciones a efectuarse en caso de alto riesgo o siniestro.',
+    'Contar con un directorio de los servicios de auxilio y seguridad, dividiendo el subprograma de auxilio en las actividades y tareas de trabajo a realizar ante una situación de alto riesgo, siniestro o desastre.'
+  ];
+  for (const obj of objetivos) {
+    pg.drawCircle({ x: 52, y: y + 2.5, size: 1.8, color: accent });
+    const lines = wrapTextLines(cleanPdfText(obj), fonts.regular, 8.7, 502);
+    for (const ln of lines) {
+      pg.drawText(ln, { x: 60, y, size: 8.7, font: fonts.regular, color: textDark });
+      y -= 12.2;
+    }
+    y -= 3;
+  }
+  y -= 10;
+
+  // 1. PROCEDIMIENTOS DE EMERGENCIA / 1.1 FASE DE ALERTA
+  drawSubBar('1. PROCEDIMIENTOS DE EMERGENCIA — 1.1. FASE DE ALERTA');
+  y = drawJustifiedBlock(
+    pg,
+    `La actividad de "alerta" es una de las piezas clave en la reducción de daños y pérdidas que puede originar un siniestro previsible. En caso de emergencia, ${bankName} cuenta con el siguiente sistema de alertamiento:`,
+    44,
+    y,
+    524,
+    fonts.regular,
+    8.9,
+    12.8,
+    textDark
+  );
+  y -= 10;
+
+  // Tabla de alertamiento (3 columnas)
+  const tblX = 44;
+  const colW = [118, 198, 208];
+  const tblW = colW[0] + colW[1] + colW[2];
+  const hdrH = 22;
+  pg.drawRectangle({ x: tblX, y: y - hdrH, width: tblW, height: hdrH, color: primary });
+  const headers = ['Alertamiento', 'Descripción', 'Activación'];
+  let hx = tblX;
+  headers.forEach((h, i) => {
+    const hw = fonts.bold.widthOfTextAtSize(h, 8.6);
+    pg.drawText(h, { x: hx + (colW[i] - hw) / 2, y: y - hdrH + 7, size: 8.6, font: fonts.bold, color: rgb(1, 1, 1) });
+    hx += colW[i];
+  });
+  y -= hdrH;
+
+  const rowH = 44;
+  pg.drawRectangle({
+    x: tblX,
+    y: y - rowH,
+    width: tblW,
+    height: rowH,
+    color: rgb(1, 1, 1),
+    borderColor: borderCol,
+    borderWidth: 0.65
+  });
+  pg.drawLine({ start: { x: tblX + colW[0], y }, end: { x: tblX + colW[0], y: y - rowH }, thickness: 0.6, color: borderCol });
+  pg.drawLine({
+    start: { x: tblX + colW[0] + colW[1], y },
+    end: { x: tblX + colW[0] + colW[1], y: y - rowH },
+    thickness: 0.6,
+    color: borderCol
+  });
+  pg.drawText('Sistema de alarma', {
+    x: tblX + 10,
+    y: y - rowH / 2 - 2.5,
+    size: 8.7,
+    font: fonts.bold,
+    color: primary
+  });
+  const descLines = wrapTextLines(
+    'Audible y visual (se realizará mediante instrucciones del Coordinador General).',
+    fonts.regular,
+    8.3,
+    colW[1] - 16
+  );
+  descLines.forEach((ln, idx) => {
+    pg.drawText(ln, { x: tblX + colW[0] + 8, y: y - 16 - idx * 11, size: 8.3, font: fonts.regular, color: textDark });
+  });
+  const actLines = wrapTextLines(
+    'El Coordinador emitirá los mensajes a través de los códigos de emergencia establecidos.',
+    fonts.regular,
+    8.3,
+    colW[2] - 16
+  );
+  actLines.forEach((ln, idx) => {
+    pg.drawText(ln, {
+      x: tblX + colW[0] + colW[1] + 8,
+      y: y - 16 - idx * 11,
+      size: 8.3,
+      font: fonts.regular,
+      color: textDark
+    });
+  });
+  y -= rowH + 22;
+
+  // DESIGNACIÓN DE RESPONSABLES DEL SISTEMA DE ALERTAMIENTO
+  drawSubBar('DESIGNACIÓN DE RESPONSABLES DEL SISTEMA DE ALERTAMIENTO');
+  y = drawJustifiedBlock(
+    pg,
+    'El alertamiento para iniciar los procedimientos de auxilio será responsabilidad del Coordinador General de la UIPC, mediante la comunicación telefónica y avisos internos dirigidos al personal brigadista, así como para alertar oportunamente a los servicios externos de emergencia.',
+    44,
+    y,
+    524,
+    fonts.regular,
+    8.9,
+    12.9,
+    textDark
+  );
+  y -= 8;
+  y = drawJustifiedBlock(
+    pg,
+    'Posteriormente se esperará la orden oficial para iniciar el desalojo o repliegue del inmueble siguiendo las instrucciones del Coordinador responsable de la emergencia.',
+    44,
+    y,
+    524,
+    fonts.regular,
+    8.9,
+    12.9,
+    textDark
+  );
+  y -= 12;
+
+  // Nota destacada hacia el código de colores (siguiente página P99)
+  pg.drawRectangle({ x: 44, y: y - 34, width: 524, height: 34, color: cardBg, borderColor: borderCol, borderWidth: 0.6 });
+  pg.drawRectangle({ x: 44, y: y - 34, width: 3.5, height: 34, color: accent });
+  pg.drawText(
+    cleanPdfText(`${bankName} utiliza código de colores como sistema de alertamiento (ver tabla en la siguiente página).`),
+    { x: 56, y: y - 20.5, size: 8.9, font: fonts.bold, color: primary }
+  );
+
+  return ref.pages;
+}
+
+
 

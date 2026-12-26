@@ -81,6 +81,7 @@ import {
   renderSalidasDetalleP75,
   renderSalidasEvacuacionP74,
   renderSenalizacionP65,
+  renderSubprogramaAuxilioAlertamientoPage,
   renderVistaSatelital,
   renderZonasPrincipalesP17
 } from './bankDynamicPages';
@@ -1193,6 +1194,10 @@ export async function generateBankPIPCPDF(
     // Categoría A — Página original del V15 (copiada selectivamente) + inserción de datos en coordenadas exactas
     const page = copiedPageByV15Num.get(pNum);
     if (!page) continue;
+    // Solo BBVA y HSBC: insertar página de Subprograma de Auxilio + Fase de Alerta antes de P99 (Banamex intacto)
+    if (pNum === 99 && (data.bankId === 'bbva' || data.bankId === 'hsbc')) {
+      pushDynamicPages(9901, renderSubprogramaAuxilioAlertamientoPage(ctx));
+    }
     outDoc.addPage(page);
     v15ToFinalPage.set(pNum, finalPagesMeta.length + 1);
     finalPagesMeta.push({ page, isStaticV15: true, skipFrame: pNum === 1, v15Num: pNum });
