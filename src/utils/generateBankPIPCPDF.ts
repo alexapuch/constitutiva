@@ -62,6 +62,7 @@ import {
   renderCronogramaP34,
   renderCroquisLayerPage,
   renderDatosGeneralesYAreas,
+  renderDesignacionResponsablesPages,
   renderDiagnosticoInmueble,
   renderDirectorioP36,
   renderEntornoSalidasP16,
@@ -1265,6 +1266,12 @@ export async function generateBankPIPCPDF(
           color: rgb(1, 1, 1)
         });
       }
+    }
+
+    // Insertar Designación de Responsables personalizada (solo BBVA y HSBC; Banamex permanece intacto)
+    if (pNum === 32 && (data.bankId === 'bbva' || data.bankId === 'hsbc')) {
+      const desigPages = renderDesignacionResponsablesPages(ctx);
+      pushDynamicPages(3201, desigPages);
     }
 
     // Insertar Cronograma de Difusión (matriz mensual P/R + info interna/externa) y Medios de Difusión

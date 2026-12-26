@@ -2,6 +2,7 @@ import { PDFDocument, PDFPage, PDFImage, PDFEmbeddedPage, LineCapStyle, degrees,
 import {
   BANK_PROFILES,
   BankPIPCData,
+  BankPersonnelMember,
   DEFAULT_BANK_EXIT_DOORS,
   DEFAULT_BANK_INTERNAL_RISKS,
   PastedEvidenceImage,
@@ -5196,4 +5197,342 @@ export async function renderMediosDifusionPages(ctx: DynamicRenderCtx): Promise<
 
   return ref.pages;
 }
+
+/**
+ * Designación de Responsables y Brigadistas con nombres y puestos reales (solo BBVA y HSBC).
+ * Agrupa automáticamente al personal registrado según `brigadeRole` y `specialtyBrigade`,
+ * admitiendo múltiples integrantes en la misma brigada.
+ */
+export function renderDesignacionResponsablesPages(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, commercialName, sucursalClean, sirhClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const primary = getThemePrimary();
+  const accent = getThemeAccent();
+  const cardBg = getThemeCardBg();
+  const borderCol = getThemeBorder();
+  const textDark = BANAMEX_DARK_TEXT;
+  const profile = BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex;
+  const codeLabel = profile.branchCodeLabel || 'CR';
+
+  const personnel = Array.isArray(data.personnel) ? data.personnel.filter((p) => p.name?.trim()) : [];
+
+  const titularMember =
+    personnel.find((p) => p.brigadeRole === 'titular') ||
+    (data.titularNombre?.trim()
+      ? { id: '__titular', name: data.titularNombre.trim(), puesto: 'Gerente / Responsable del inmueble', brigadeRole: 'titular' as const, officePhone: '', authorizedPhone: '' }
+      : undefined);
+
+  const suplenteMember =
+    personnel.find((p) => p.brigadeRole === 'suplente' && p.id !== titularMember?.id) ||
+    (data.suplenteNombre?.trim()
+      ? { id: '__suplente', name: data.suplenteNombre.trim(), puesto: 'Suplente / Jefe de Piso', brigadeRole: 'suplente' as const, officePhone: '', authorizedPhone: '' }
+      : undefined);
+
+  const jefeBrigadaMember =
+    personnel.find(
+      (p) =>
+        p.id !== titularMember?.id &&
+        p.id !== suplenteMember?.id &&
+        (p.specialtyBrigade === 'ninguna' || !p.specialtyBrigade) &&
+        p.brigadeRole !== 'complementaria'
+    ) ||
+    personnel.find((p) => p.id !== titularMember?.id && p.id !== suplenteMember?.id) ||
+    suplenteMember;
+
+  const getBrigadeMembers = (
+    specialty: 'incendios' | 'primeros_auxilios' | 'evacuacion' | 'busqueda_rescate',
+    fallbackRole?: 'incendios' | 'primeros_auxilios' | 'evacuacion'
+  ): BankPersonnelMember[] => {
+    const out: BankPersonnelMember[] = [];
+    const seen = new Set<string>();
+    for (const p of personnel) {
+      if (seen.has(p.id)) continue;
+      const hasExplicitSpecialty = p.specialtyBrigade && p.specialtyBrigade !== 'ninguna';
+      const matchesSpecialty = p.specialtyBrigade === specialty;
+      const matchesFallback = !hasExplicitSpecialty && fallbackRole && p.brigadeRole === fallbackRole;
+      if (matchesSpecialty || matchesFallback) {
+        seen.add(p.id);
+        out.push(p);
+      }
+    }
+    return out;
+  };
+
+  // --- Helper visual para bloques de rol / brigada ---
+  const drawRoleCard = (
+    pg: PDFPage,
+    topY: number,
+    title: string,
+    members: { name: string; puesto: string }[],
+    bullets: string[],
+    emptyLabel = 'Sin asignación específica (apoyo de brigada multifuncional)'
+  ): number => {
+    const x = 44;
+    const w = 524;
+    const padX = 12;
+
+    // Pre-calcular altura
+    const titleH = 20;
+    const memberLines = members.length > 0 ? members.length : 1;
+    const memberH = 14 * memberLines + 4;
+    let bulletsH = 0;
+    const wrappedBullets: string[][] = [];
+    for (const b of bullets) {
+      const lines = wrapTextLines(cleanPdfText(b), fonts.regular, 8.2, w - padX * 2 - 14);
+      wrappedBullets.push(lines);
+      bulletsH += lines.length * 10.8 + 2.5;
+    }
+    const cardH = titleH + memberH + 14 + bulletsH + 8;
+
+    // Fondo y borde
+    pg.drawRectangle({
+      x,
+      y: topY - cardH,
+      width: w,
+      height: cardH,
+      color: rgb(1, 1, 1),
+      borderColor: borderCol,
+      borderWidth: 0.65
+    });
+    // Franja superior del rol
+    pg.drawRectangle({ x, y: topY - titleH, width: w, height: titleH, color: cardBg });
+    pg.drawRectangle({ x, y: topY - cardH, width: 3.5, height: cardH, color: primary });
+    pg.drawText(cleanPdfText(title), {
+      x: x + padX,
+      y: topY - titleH + 6.5,
+      size: 9.0,
+      font: fonts.bold,
+      color: primary
+    });
+
+    let cy = topY - titleH - 12;
+    if (members.length === 0) {
+      pg.drawText(cleanPdfText(emptyLabel), {
+        x: x + padX,
+        y: cy,
+        size: 8.2,
+        font: fonts.regular,
+        color: BANAMEX_MUTED
+      });
+      cy -= 14;
+    } else {
+      for (const m of members) {
+        const label = members.length > 1 ? 'Integrante: ' : 'Nombre: ';
+        const lblW = fonts.bold.widthOfTextAtSize(label, 8.4);
+        pg.drawText(label, { x: x + padX, y: cy, size: 8.4, font: fonts.bold, color: accent });
+        const nameTxt = cleanPdfText(m.name.toUpperCase());
+        pg.drawText(nameTxt, { x: x + padX + lblW, y: cy, size: 8.4, font: fonts.bold, color: textDark });
+        const nameW = fonts.bold.widthOfTextAtSize(nameTxt, 8.4);
+        if (m.puesto?.trim()) {
+          const pTxt = cleanPdfText(`   |   Puesto: ${m.puesto.trim()}`);
+          if (x + padX + lblW + nameW + fonts.regular.widthOfTextAtSize(pTxt, 8.0) < x + w - padX) {
+            pg.drawText(pTxt, {
+              x: x + padX + lblW + nameW,
+              y: cy,
+              size: 8.0,
+              font: fonts.regular,
+              color: BANAMEX_MUTED
+            });
+          }
+        }
+        cy -= 13.5;
+      }
+    }
+
+    cy -= 2;
+    pg.drawText('Responsabilidades y Funciones:', {
+      x: x + padX,
+      y: cy,
+      size: 8.1,
+      font: fonts.bold,
+      color: primary
+    });
+    cy -= 12;
+
+    for (const lines of wrappedBullets) {
+      pg.drawCircle({ x: x + padX + 4, y: cy + 2.4, size: 1.6, color: accent });
+      for (const ln of lines) {
+        pg.drawText(ln, { x: x + padX + 12, y: cy, size: 8.2, font: fonts.regular, color: textDark });
+        cy -= 10.8;
+      }
+      cy -= 2.5;
+    }
+
+    return topY - cardH - 10;
+  };
+
+  // ==================== PÁGINA 1: Introducción + Estructura Organizacional ====================
+  const ref1 = makeRef(
+    outDoc,
+    fonts,
+    'ORGANIZACIÓN | Designación de responsables',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const pg1 = ref1.page;
+  let y1 = drawSectionHeading(
+    pg1,
+    fonts,
+    'DESIGNACIÓN DE RESPONSABLES',
+    ref1.y,
+    `${cleanPdfText(commercialName)} · Unidad Interna de Protección Civil · Ejercicio ${ejercicioClean}`
+  );
+  y1 -= 4;
+
+  // 1. INTRODUCCIÓN Y OBJETIVO
+  pg1.drawRectangle({ x: 44, y: y1 - 2, width: 3.5, height: 13, color: accent });
+  pg1.drawText('1. INTRODUCCIÓN Y OBJETIVO', {
+    x: 53,
+    y: y1 + 1,
+    size: 9.8,
+    font: fonts.bold,
+    color: primary
+  });
+  y1 -= 16;
+  y1 = drawJustifiedBlock(
+    pg1,
+    'DESIGNACIÓN DE RESPONSABILIDADES: Esta función requiere que se defina con toda claridad el nombre y ubicación del responsable y suplentes de la organización de respuesta del Programa Interno de Protección Civil en el inmueble, previendo su más amplia difusión entre el personal, a efecto de que quien detecte la presencia o proximidad de una emergencia la reporte de inmediato.',
+    44,
+    y1,
+    524,
+    fonts.regular,
+    8.7,
+    12.5,
+    textDark
+  );
+  y1 -= 14;
+
+  // 2. ESTRUCTURA ORGANIZACIONAL (MANDO Y COORDINACIÓN)
+  pg1.drawRectangle({ x: 44, y: y1 - 2, width: 3.5, height: 13, color: accent });
+  pg1.drawText('2. ESTRUCTURA ORGANIZACIONAL (MANDO Y COORDINACIÓN)', {
+    x: 53,
+    y: y1 + 1,
+    size: 9.8,
+    font: fonts.bold,
+    color: primary
+  });
+  y1 -= 16;
+
+  y1 = drawRoleCard(
+    pg1,
+    y1,
+    'Responsable del Inmueble / Coordinador General de la UIPC',
+    titularMember ? [{ name: titularMember.name, puesto: titularMember.puesto }] : [],
+    [
+      'Asumir la máxima autoridad y responsabilidad en la implementación del Programa Interno de Protección Civil.',
+      'Coordinar la elaboración, actualización y difusión permanente del programa.',
+      'Tomar el mando directo de las acciones de respuesta ante cualquier emergencia real.',
+      'Determinar el inicio de la emergencia y dar la orden de evacuación o repliegue según corresponda.',
+      'Fungir como único enlace oficial con las autoridades externas (Protección Civil, Bomberos, Seguridad Pública).'
+    ],
+    'Por designar en la sección de Personal y Brigadas'
+  );
+
+  y1 = drawRoleCard(
+    pg1,
+    y1,
+    'Jefe de Piso',
+    suplenteMember ? [{ name: suplenteMember.name, puesto: suplenteMember.puesto }] : [],
+    [
+      'Coordinar las acciones preventivas y de respuesta en el piso o área asignada.',
+      'Verificar diariamente que las rutas de evacuación y salidas de emergencia de su zona estén despejadas.',
+      'Recibir reportes de riesgos por parte de los brigadistas y canalizarlos a la Coordinación General.',
+      'Asegurar que todo el personal a su cargo participe activamente en simulacros y capacitaciones.'
+    ],
+    'Por designar en la sección de Personal y Brigadas'
+  );
+
+  drawRoleCard(
+    pg1,
+    y1,
+    'Jefe de Brigada',
+    jefeBrigadaMember ? [{ name: jefeBrigadaMember.name, puesto: jefeBrigadaMember.puesto }] : [],
+    [
+      'Coordinar operativamente a los brigadistas de las distintas especialidades durante un siniestro.',
+      'Supervisar que los equipos de emergencia (extintores, botiquines, señalización) estén disponibles y funcionales.',
+      'Realizar el pase de lista de los brigadistas en el punto de reunión.',
+      'Organizar el Puesto de Mando Unificado en la zona de seguridad.'
+    ],
+    'Por designar en la sección de Personal y Brigadas'
+  );
+
+  // ==================== PÁGINA 2: Designación de Brigadistas (A–D) ====================
+  const ref2 = makeRef(
+    outDoc,
+    fonts,
+    'ORGANIZACIÓN | Designación de brigadistas',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const pg2 = ref2.page;
+  let y2 = drawSectionHeading(
+    pg2,
+    fonts,
+    `3. DESIGNACIÓN DE BRIGADISTAS (${codeLabel} ${sirhClean})`,
+    ref2.y,
+    'Asignación automática por especialidad registrada en la sección de Personal y Brigadas de la sucursal.'
+  );
+  y2 -= 2;
+
+  const brigIncendio = getBrigadeMembers('incendios', 'incendios');
+  const brigAuxilios = getBrigadeMembers('primeros_auxilios', 'primeros_auxilios');
+  const brigEvac = getBrigadeMembers('evacuacion', 'evacuacion');
+  const brigRescate = getBrigadeMembers('busqueda_rescate');
+
+  y2 = drawRoleCard(
+    pg2,
+    y2,
+    'A. Brigada de Prevención y Combate de Conatos de Incendio (Uso y manejo de extintores)',
+    brigIncendio.map((p) => ({ name: p.name, puesto: p.puesto })),
+    [
+      'Identificar y eliminar condiciones inseguras que puedan provocar fuego.',
+      'Operar los equipos contra incendio (extintores e hidrantes) para combatir el fuego en su etapa inicial (conato).',
+      'Solicitar apoyo externo si el fuego sale de control y replegarse.',
+      'Verificar mensualmente la vigencia, presión y estado físico de los extintores.'
+    ]
+  );
+
+  y2 = drawRoleCard(
+    pg2,
+    y2,
+    'B. Brigada de Primeros Auxilios',
+    brigAuxilios.map((p) => ({ name: p.name, puesto: p.puesto })),
+    [
+      'Proporcionar cuidados inmediatos y temporales a víctimas de accidentes o enfermedades repentinas.',
+      'Realizar el triage (clasificación de lesionados) si la emergencia lo requiere.',
+      'Mantener el botiquín de primeros auxilios abastecido y revisar la caducidad de los insumos.',
+      'Entregar a los pacientes al personal médico profesional con la información recabada.'
+    ]
+  );
+
+  y2 = drawRoleCard(
+    pg2,
+    y2,
+    'C. Brigada de Evacuación',
+    brigEvac.map((p) => ({ name: p.name, puesto: p.puesto })),
+    [
+      'Conducir al personal, clientes y visitantes hacia las rutas de evacuación y zonas de seguridad.',
+      'Evitar el pánico y asegurar que la salida se realice de forma ordenada y rápida.',
+      'Verificar que ninguna persona regrese al inmueble hasta que se declare el fin de la emergencia.',
+      'Realizar el censo del personal evacuado en el Punto de Reunión.'
+    ]
+  );
+
+  drawRoleCard(
+    pg2,
+    y2,
+    'D. Brigada de Búsqueda y Rescate',
+    brigRescate.map((p) => ({ name: p.name, puesto: p.puesto })),
+    [
+      'Realizar recorridos de búsqueda inmediatos tras el impacto de la emergencia (si es seguro hacerlo).',
+      'Localizar y extraer a personas atrapadas o que no hayan podido evacuar por sus propios medios.',
+      'Realizar la evaluación visual inicial de daños en la estructura del inmueble.',
+      'Informar al Jefe de Brigada sobre los hallazgos y el estado de las instalaciones.'
+    ]
+  );
+
+  return [pg1, pg2];
+}
+
 

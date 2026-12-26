@@ -17,6 +17,7 @@ export const BANK_SPLIT_SECTIONS: BankSplitSectionDef[] = [
   { id: 'acta_constitutiva', label: 'Acta constitutiva', filePrefix: 'ACTA CONSTITUTIVA', v15Pages: [23], category: 'Organización' },
   { id: 'organigrama', label: 'Organigrama', filePrefix: 'ORGANIGRAMA', v15Pages: [24], category: 'Organización' },
   { id: 'designacion_responsables', label: 'Designación de responsables', filePrefix: 'DESIGNACION DE RESPONSABLES', v15Pages: [26, 27, 28, 29, 30, 31, 32], category: 'Organización' },
+  { id: 'designacion_responsables_uipc', label: 'Designación de responsables (personalizada UIPC)', filePrefix: 'DESIGNACION DE RESPONSABLES UIPC', v15Pages: [3201], category: 'Organización' },
   { id: 'directorio_brigadas', label: 'Directorio de brigadas', filePrefix: 'DIRECTORIO BRIGADAS', v15Pages: [36], category: 'Organización' },
 
   // Cronogramas
