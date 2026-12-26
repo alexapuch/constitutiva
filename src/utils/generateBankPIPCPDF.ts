@@ -58,6 +58,7 @@ import {
   renderCartografiaP41,
   renderCartografiaRegionalP47,
   renderContinuidadP126,
+  renderCronogramaDifusionPages,
   renderCronogramaP34,
   renderCroquisLayerPage,
   renderDatosGeneralesYAreas,
@@ -69,6 +70,7 @@ import {
   renderExtintoresP72,
   renderFachadaExterior,
   renderMatricesRiesgos,
+  renderMediosDifusionPages,
   renderNormativaSenalizacionPage,
   renderOrganigramaP24,
   renderPresentacionP21,
@@ -1263,6 +1265,14 @@ export async function generateBankPIPCPDF(
           color: rgb(1, 1, 1)
         });
       }
+    }
+
+    // Insertar Cronograma de Difusión (matriz mensual P/R + info interna/externa) y Medios de Difusión
+    if (pNum === 91) {
+      const difusionPages = renderCronogramaDifusionPages(ctx);
+      pushDynamicPages(9101, difusionPages);
+      const mediosPages = await renderMediosDifusionPages(ctx);
+      pushDynamicPages(9102, mediosPages);
     }
 
     // Insertar las 5 páginas de Evacuación Inclusiva inmediatamente después del cierre del procedimiento general de evacuación

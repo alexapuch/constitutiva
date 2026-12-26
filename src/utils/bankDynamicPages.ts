@@ -4779,3 +4779,421 @@ export function renderPresentacionP21(ctx: DynamicRenderCtx): PDFPage[] {
 
   return ref.pages;
 }
+
+/**
+ * Cronograma de Difusión (matriz mensual ENE–DIC con P/R y responsable UIPC)
+ * + Difusión y concientización + Información a la población externa.
+ * Se adapta automáticamente a los colores y año (ejercicio) del banco activo.
+ */
+export function renderCronogramaDifusionPages(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const ref = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Cronograma de difusión',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const pg = ref.page;
+  const primary = getThemePrimary();
+  const accent = getThemeAccent();
+  const cardBg = getThemeCardBg();
+  const rowAlt = rgb(0.93, 0.95, 0.96);
+  const borderCol = getThemeBorder();
+  const textDark = BANAMEX_DARK_TEXT;
+  const textMuted = BANAMEX_MUTED;
+
+  let y = drawSectionHeading(
+    pg,
+    fonts,
+    'CRONOGRAMA DE DIFUSIÓN',
+    ref.y,
+    `Programación anual de difusión y concientización para población interna y externa · Ejercicio ${ejercicioClean}.`
+  );
+  y -= 4;
+
+  // --- Tabla mensual CRONOGRAMA DE DIFUSIÓN ---
+  const tableX = 44;
+  const tableW = 524;
+  const actW = 148;
+  const prW = 20;
+  const respW = 72;
+  const months = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+  const monthW = (tableW - actW - prW - respW) / months.length; // 23.666 pt
+
+  // Banda título superior
+  const titleH = 21;
+  pg.drawRectangle({ x: tableX, y: y - titleH, width: tableW, height: titleH, color: primary });
+  const titleTxt = cleanPdfText(`CRONOGRAMA DE DIFUSIÓN ${ejercicioClean}`);
+  const titleW = fonts.bold.widthOfTextAtSize(titleTxt, 10);
+  pg.drawText(titleTxt, {
+    x: tableX + (tableW - titleW) / 2,
+    y: y - titleH + 6.5,
+    size: 10,
+    font: fonts.bold,
+    color: rgb(1, 1, 1)
+  });
+  y -= titleH;
+
+  // Fila encabezados (ACTIVIDADES | ENE..DIC | RESPONSABLE)
+  const hdrH = 24;
+  pg.drawRectangle({
+    x: tableX,
+    y: y - hdrH,
+    width: tableW,
+    height: hdrH,
+    color: rowAlt,
+    borderColor: borderCol,
+    borderWidth: 0.6
+  });
+  // Divisor columnas principales
+  pg.drawLine({ start: { x: tableX + actW, y }, end: { x: tableX + actW, y: y - hdrH }, thickness: 0.6, color: borderCol });
+  pg.drawLine({
+    start: { x: tableX + actW + prW, y },
+    end: { x: tableX + actW + prW, y: y - hdrH },
+    thickness: 0.6,
+    color: borderCol
+  });
+  pg.drawText('ACTIVIDADES', {
+    x: tableX + 8,
+    y: y - hdrH + 8.5,
+    size: 7.4,
+    font: fonts.bold,
+    color: primary
+  });
+  pg.drawText('P/R', {
+    x: tableX + actW + 3.5,
+    y: y - hdrH + 8.5,
+    size: 6.2,
+    font: fonts.bold,
+    color: primary
+  });
+  months.forEach((m, idx) => {
+    const mx = tableX + actW + prW + idx * monthW;
+    pg.drawLine({ start: { x: mx, y }, end: { x: mx, y: y - hdrH }, thickness: 0.5, color: borderCol });
+    const mw = fonts.bold.widthOfTextAtSize(m, 6.2);
+    pg.drawText(m, {
+      x: mx + (monthW - mw) / 2,
+      y: y - hdrH + 8.5,
+      size: 6.2,
+      font: fonts.bold,
+      color: primary
+    });
+  });
+  const respX = tableX + actW + prW + months.length * monthW;
+  pg.drawLine({ start: { x: respX, y }, end: { x: respX, y: y - hdrH }, thickness: 0.6, color: borderCol });
+  const rHdr = 'RESPONSABLE';
+  const rHdrW = fonts.bold.widthOfTextAtSize(rHdr, 6.6);
+  pg.drawText(rHdr, {
+    x: respX + (respW - rHdrW) / 2,
+    y: y - hdrH + 8.5,
+    size: 6.6,
+    font: fonts.bold,
+    color: primary
+  });
+  y -= hdrH;
+
+  // Sub-fila de año bajo los meses
+  const subH = 14;
+  pg.drawRectangle({
+    x: tableX,
+    y: y - subH,
+    width: tableW,
+    height: subH,
+    color: cardBg,
+    borderColor: borderCol,
+    borderWidth: 0.5
+  });
+  const yrStr = cleanPdfText(ejercicioClean);
+  const yrW = fonts.bold.widthOfTextAtSize(yrStr, 7.2);
+  pg.drawText(yrStr, {
+    x: tableX + actW + prW + (months.length * monthW - yrW) / 2,
+    y: y - subH + 4,
+    size: 7.2,
+    font: fonts.bold,
+    color: accent
+  });
+  y -= subH;
+
+  // Helper para dibujar grupo de filas (A Plan Operativo / 6. Difusión y concientización)
+  const drawActivityGroup = (
+    label: string,
+    progMonths: number[],
+    realMonths: number[],
+    responsible: string,
+    showPRLabels: boolean
+  ) => {
+    const rH = 17;
+    const totalH = rH * 2;
+    pg.drawRectangle({
+      x: tableX,
+      y: y - totalH,
+      width: tableW,
+      height: totalH,
+      color: rgb(1, 1, 1),
+      borderColor: borderCol,
+      borderWidth: 0.6
+    });
+    // Línea horizontal entre fila P y fila R
+    pg.drawLine({
+      start: { x: tableX + actW, y: y - rH },
+      end: { x: respX, y: y - rH },
+      thickness: 0.5,
+      color: borderCol
+    });
+    // Actividad
+    pg.drawText(cleanPdfText(label), {
+      x: tableX + 7,
+      y: y - totalH / 2 - 2.5,
+      size: 7.5,
+      font: showPRLabels ? fonts.bold : fonts.regular,
+      color: textDark
+    });
+    // Columna P / R
+    pg.drawLine({ start: { x: tableX + actW, y }, end: { x: tableX + actW, y: y - totalH }, thickness: 0.6, color: borderCol });
+    pg.drawLine({
+      start: { x: tableX + actW + prW, y },
+      end: { x: tableX + actW + prW, y: y - totalH },
+      thickness: 0.6,
+      color: borderCol
+    });
+    if (showPRLabels) {
+      pg.drawRectangle({ x: tableX + actW + 0.5, y: y - rH + 0.5, width: prW - 1, height: rH - 1, color: rowAlt });
+      pg.drawRectangle({ x: tableX + actW + 0.5, y: y - totalH + 0.5, width: prW - 1, height: rH - 1, color: cardBg });
+      pg.drawText('P', { x: tableX + actW + 7.5, y: y - rH + 5.5, size: 7.2, font: fonts.bold, color: primary });
+      pg.drawText('R', { x: tableX + actW + 7.3, y: y - totalH + 5.5, size: 7.2, font: fonts.bold, color: textDark });
+    }
+    // Meses
+    for (let i = 0; i < months.length; i++) {
+      const mx = tableX + actW + prW + i * monthW;
+      pg.drawLine({ start: { x: mx, y }, end: { x: mx, y: y - totalH }, thickness: 0.5, color: borderCol });
+      if (progMonths.includes(i)) {
+        const xw = fonts.bold.widthOfTextAtSize('X', 8.2);
+        pg.drawText('X', {
+          x: mx + (monthW - xw) / 2,
+          y: y - rH + 5,
+          size: 8.2,
+          font: fonts.bold,
+          color: primary
+        });
+      }
+      if (realMonths.includes(i)) {
+        const xw = fonts.bold.widthOfTextAtSize('X', 8.2);
+        pg.drawText('X', {
+          x: mx + (monthW - xw) / 2,
+          y: y - totalH + 5,
+          size: 8.2,
+          font: fonts.bold,
+          color: accent
+        });
+      }
+    }
+    // Responsable
+    pg.drawLine({ start: { x: respX, y }, end: { x: respX, y: y - totalH }, thickness: 0.6, color: borderCol });
+    const rw = fonts.bold.widthOfTextAtSize(responsible, 7.6);
+    pg.drawText(responsible, {
+      x: respX + (respW - rw) / 2,
+      y: y - totalH / 2 - 2.5,
+      size: 7.6,
+      font: fonts.bold,
+      color: primary
+    });
+    y -= totalH;
+  };
+
+  drawActivityGroup('A. Plan Operativo', [], [], 'UIPC', false);
+  // Prellenado con las mismas fechas solicitadas: P = ENE, MAR, MAY, AGO, NOV | R = ENE, MAR, MAY
+  drawActivityGroup('6. Difusión y concientización', [0, 2, 4, 7, 10], [0, 2, 4], 'UIPC', true);
+
+  // Pie de abreviaturas
+  const legH = 26;
+  pg.drawRectangle({
+    x: tableX,
+    y: y - legH,
+    width: tableW,
+    height: legH,
+    color: rowAlt,
+    borderColor: borderCol,
+    borderWidth: 0.6
+  });
+  pg.drawText('P: Programado', { x: tableX + 8, y: y - 10.5, size: 6.8, font: fonts.bold, color: primary });
+  pg.drawText('R: Real', { x: tableX + 8, y: y - 21, size: 6.8, font: fonts.bold, color: accent });
+  const abvTitle = 'ABREVIATURAS';
+  const abvTitleW = fonts.bold.widthOfTextAtSize(abvTitle, 6.8);
+  pg.drawText(abvTitle, {
+    x: tableX + 120 + (tableW - 130 - abvTitleW) / 2,
+    y: y - 10.5,
+    size: 6.8,
+    font: fonts.bold,
+    color: primary
+  });
+  const abvBody = 'P.I.P.C.: Programa Interno de Protección Civil     |     U.I.P.C.: Unidad Interna de Protección Civil';
+  const abvBodyW = fonts.regular.widthOfTextAtSize(abvBody, 6.6);
+  pg.drawText(abvBody, {
+    x: tableX + 120 + (tableW - 130 - abvBodyW) / 2,
+    y: y - 21,
+    size: 6.6,
+    font: fonts.regular,
+    color: textMuted
+  });
+  y -= legH + 22;
+
+  // --- Sección DIFUSIÓN Y CONCIENTIZACIÓN ---
+  const drawSubHeading = (title: string) => {
+    pg.drawRectangle({ x: 44, y: y - 2, width: 3.5, height: 14, color: accent });
+    pg.drawText(cleanPdfText(title), {
+      x: 54,
+      y: y + 1,
+      size: 10.5,
+      font: fonts.bold,
+      color: primary
+    });
+    y -= 17;
+  };
+
+  drawSubHeading('DIFUSIÓN Y CONCIENTIZACIÓN');
+  const difParagraphs = [
+    'Con esta herramienta se busca sensibilizar en materia de protección civil y promover la cultura de la prevención entre la población interna y externa del inmueble; esto se logra por medio de diversas estrategias como material impreso, audiovisuales, pláticas y semanas de prevención, entre otros.',
+    'Los integrantes de la Unidad Interna de Protección Civil realizan reuniones informativas por turnos, departamentos o áreas operativas, de modo que todos los empleados del establecimiento reciban una explicación del plan de emergencias.',
+    'Los temas para motivar deben estar enfocados en reforzar los resultados de la capacitación, sensibilizar para la evaluación de resultados durante los simulacros y promover cambios de conductas y actitudes difundiendo el programa interno. Por lo anterior, se considera la entrega de un tríptico o material informativo a cada uno de los colaboradores con al menos los siguientes puntos:'
+  ];
+  for (const para of difParagraphs) {
+    y = drawJustifiedBlock(pg, cleanPdfText(para), 44, y, 524, fonts.regular, 8.8, 12.6, textDark);
+    y -= 6;
+  }
+
+  const bullets = [
+    'Precauciones para evitar condiciones que originen eventos de riesgo.',
+    'Cómo informar cuando detecten una emergencia.',
+    'Tipos de alarma que existen en el inmueble.',
+    'Acciones de qué hacer en caso de emergencia.',
+    'Prevención de incendios.',
+    'Primeros auxilios.',
+    'Evacuación.'
+  ];
+  y -= 2;
+  for (const b of bullets) {
+    pg.drawCircle({ x: 56, y: y + 2.5, size: 1.9, color: accent });
+    const bLines = wrapTextLines(cleanPdfText(b), fonts.regular, 8.6, 496);
+    for (const ln of bLines) {
+      pg.drawText(ln, { x: 64, y, size: 8.6, font: fonts.regular, color: textDark });
+      y -= 12;
+    }
+    y -= 2;
+  }
+  y -= 5;
+  y = drawJustifiedBlock(
+    pg,
+    'Por medio de una lista de control firmada por el colaborador se evidencia la entrega de dicha información.',
+    44,
+    y,
+    524,
+    fonts.bold,
+    8.6,
+    12.4,
+    primary
+  );
+  y -= 18;
+
+  // --- Sección INFORMACIÓN A LA POBLACIÓN EXTERNA ---
+  drawSubHeading('INFORMACIÓN A LA POBLACIÓN EXTERNA');
+  const extParagraphs = [
+    'Para la población externa se deberán incluir letreros, carteles y avisos visibles que contengan consignas sobre prevención de riesgos y actuación en caso de emergencias: señalización, rutas de evacuación, alarmas, ubicación de equipos de emergencia y zonas seguras dentro del inmueble. Dependiendo de la naturaleza de la población externa, la información se hace llegar por medio de inducciones, señalización visible, recepción y avisos informativos.',
+    'De acuerdo con la zona propensa a huracanes, se contará con folletos, letreros o medios impresos en los que se indiquen a los visitantes y usuarios los procedimientos aplicables en caso de presentarse este fenómeno, especialmente durante la temporada de ciclones tropicales.'
+  ];
+  for (const para of extParagraphs) {
+    y = drawJustifiedBlock(pg, cleanPdfText(para), 44, y, 524, fonts.regular, 8.8, 12.6, textDark);
+    y -= 6;
+  }
+
+  return ref.pages;
+}
+
+/**
+ * Página de Medios de Difusión con 4 carteles informativos modernos de nivel bancario
+ * generados para exhibición en sucursal (cuadrícula 2×2).
+ */
+export async function renderMediosDifusionPages(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
+  const { outDoc, fonts, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const ref = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Medios de difusión',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const pg = ref.page;
+  const primary = getThemePrimary();
+  const cardBg = getThemeCardBg();
+  const borderCol = getThemeBorder();
+
+  const headerY = drawSectionHeading(
+    pg,
+    fonts,
+    'MEDIOS DE DIFUSIÓN',
+    ref.y,
+    'Material gráfico informativo sugerido para exhibición visible en áreas de atención al público y personal de la sucursal.'
+  );
+
+  const posters = [
+    { url: '/difusion/siat_ct_alertas.jpg', caption: 'Sistema de Alerta Temprana — Ciclones Tropicales (SIAT-CT)' },
+    { url: '/difusion/huracan_guia.jpg', caption: '¿Qué hacer antes, durante y después de un huracán?' },
+    { url: '/difusion/incendio_evacuacion.jpg', caption: 'Actuación ante incendio y evacuación ordenada' },
+    { url: '/difusion/cultura_prevencion.jpg', caption: 'Cultura de prevención y atención a emergencias en sucursal' }
+  ];
+
+  const startX = 44;
+  const topY = headerY - 6;
+  const gapX = 16;
+  const gapY = 14;
+  const cardW = (524 - gapX) / 2; // 254 pt
+  const cardH = 290;
+  const capH = 22;
+
+  for (let i = 0; i < posters.length; i++) {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const cx = startX + col * (cardW + gapX);
+    const cy = topY - (row + 1) * cardH - row * gapY;
+
+    pg.drawRectangle({
+      x: cx,
+      y: cy,
+      width: cardW,
+      height: cardH,
+      color: rgb(1, 1, 1),
+      borderColor: borderCol,
+      borderWidth: 0.7
+    });
+
+    const img = await fetchMapImageWithFallback(ctx, null, posters[i].url);
+    if (img) {
+      drawFittedImageInBox(pg, img, cx + 6, cy + capH + 4, cardW - 12, cardH - capH - 10);
+    }
+
+    pg.drawRectangle({
+      x: cx,
+      y: cy,
+      width: cardW,
+      height: capH,
+      color: cardBg,
+      borderColor: borderCol,
+      borderWidth: 0.5
+    });
+    const capTxt = cleanPdfText(posters[i].caption);
+    const capSize = 6.7;
+    const capW = fonts.bold.widthOfTextAtSize(capTxt, capSize);
+    pg.drawText(capTxt, {
+      x: cx + Math.max(6, (cardW - capW) / 2),
+      y: cy + 7.5,
+      size: capSize,
+      font: fonts.bold,
+      color: primary
+    });
+  }
+
+  return ref.pages;
+}
+
