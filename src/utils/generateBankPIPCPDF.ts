@@ -85,6 +85,8 @@ import {
 export interface BankPDFResult {
   blobUrl?: string;
   totalPages: number;
+  rawBytes?: Uint8Array;
+  v15PageGroups?: Record<number, number[]>;
 }
 
 interface DocImageCacheEntry {
@@ -264,6 +266,7 @@ export async function generateBankPIPCPDF(
   data: BankPIPCData,
   options: {
     preview?: boolean;
+    returnRawBytes?: boolean;
     docDate?: string;
     mapsApiKey?: string;
     onProgress?: (text: string, pct: number) => void;
@@ -493,7 +496,7 @@ export async function generateBankPIPCPDF(
     if (pages.length === 0) return;
     v15ToFinalPage.set(v15PageNum, finalPagesMeta.length + 1);
     for (const pg of pages) {
-      finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: isCover });
+      finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: isCover, v15Num: v15PageNum });
     }
   };
 
@@ -707,7 +710,7 @@ export async function generateBankPIPCPDF(
     return p;
   };
 
-  const appendUploadedSlotDocs = async (slotId: BankDocSlotId) => {
+  const appendUploadedSlotDocs = async (slotId: BankDocSlotId, ownerV15Num?: number) => {
     const slotDocs = (docsBySlot.get(slotId) || []).filter((it) => Boolean(it.dataUrl));
     if (slotDocs.length === 0) return;
 
@@ -781,7 +784,7 @@ export async function generateBankPIPCPDF(
               width: dw,
               height: dh
             });
-            finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
+            finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false, v15Num: ownerV15Num });
           }
         } catch (err) {
           const detail = err instanceof Error ? err.message : String(err);
@@ -799,7 +802,7 @@ export async function generateBankPIPCPDF(
         const w = im.width * scale;
         const h = im.height * scale;
         pg.drawImage(im, { x: boxX + (boxW - w) / 2, y: boxY + (boxH - h) / 2, width: w, height: h });
-        finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false });
+        finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false, v15Num: ownerV15Num });
       }
     }
   };
@@ -1141,7 +1144,7 @@ export async function generateBankPIPCPDF(
       const hasFiles = (docsBySlot.get(slotCfg.slotId) || []).length > 0;
       if (hasFiles) {
         v15ToFinalPage.set(pNum, finalPagesMeta.length + 1);
-        await appendUploadedSlotDocs(slotCfg.slotId);
+        await appendUploadedSlotDocs(slotCfg.slotId, pNum);
         continue;
       }
       if (pNum === 96 && data.internalDrillPhotos.length > 0) {
@@ -1519,6 +1522,20 @@ export async function generateBankPIPCPDF(
   report('Generando archivo PDF final...', 96);
   resetActiveBankTheme();
   const rawOutBytes = await outDoc.save({ useObjectStreams: true });
+
+  // Si se solicita modo extracción por secciones ("Por partes"), devolver bytes sin cifrar y mapa exacto de índices
+  if (options.returnRawBytes) {
+    const v15PageGroups: Record<number, number[]> = {};
+    finalPagesMeta.forEach((meta, idx) => {
+      if (typeof meta.v15Num === 'number') {
+        if (!v15PageGroups[meta.v15Num]) v15PageGroups[meta.v15Num] = [];
+        v15PageGroups[meta.v15Num].push(idx);
+      }
+    });
+    activeDiagnostics = null;
+    return { totalPages: totalFinal, rawBytes: rawOutBytes, v15PageGroups };
+  }
+
   let finalOutBytes: Uint8Array = rawOutBytes;
   if (!options.preview) {
     report('Aplicando protección contra edición...', 98);

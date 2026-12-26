@@ -106,6 +106,7 @@ async function compressImageFile(file: File): Promise<string> {
 }
 
 const BankPIPCModalSection = React.lazy(() => import('./BankPIPCModalSection'));
+const BankSplitDownloadsModal = React.lazy(() => import('./BankSplitDownloadsModal'));
 
 interface BankPIPCModalProps {
   isOpen: boolean;
@@ -193,6 +194,7 @@ export default function BankPIPCModal({
   const [mobileScreen, setMobileScreen] = useState<'home' | 'block'>('home');
   const [showSidebar, setShowSidebar] = useState<boolean>(true);
   const [showSummaryPanel, setShowSummaryPanel] = useState<boolean>(false);
+  const [showSplitModal, setShowSplitModal] = useState<boolean>(false);
   const [mobileFullscreen, setMobileFullscreen] = useState<boolean>(false);
 
   // Estado real de guardado
@@ -656,6 +658,20 @@ export default function BankPIPCModal({
               </span>
             )}
 
+            {/* Descargar por partes (Cancún / Individual) */}
+            {activeBranchId && bankData && (
+              <button
+                type="button"
+                onClick={() => setShowSplitModal(true)}
+                disabled={generating}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#004650]/10 hover:bg-[#004650]/20 text-[#004650] dark:bg-teal-950/50 dark:text-teal-300 text-[11px] font-bold touch-manipulation shrink-0 disabled:opacity-40"
+                title="Descargar secciones por separado (ideal para Cancún)"
+              >
+                <FolderArchive className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Por partes</span>
+              </button>
+            )}
+
             {/* Pantalla completa móvil para planos/mapas */}
             {activeBranchId && mobileScreen === 'block' && (
               <button
@@ -1060,6 +1076,17 @@ export default function BankPIPCModal({
             </button>
           </div>
         </footer>
+        )}
+        {/* Modal de descarga por partes (Cancún / Individual) */}
+        {showSplitModal && bankData && (
+          <React.Suspense fallback={null}>
+            <BankSplitDownloadsModal
+              isOpen={showSplitModal}
+              onClose={() => setShowSplitModal(false)}
+              data={bankData}
+              mapsApiKey={mapsApiKey}
+            />
+          </React.Suspense>
         )}
       </div>
     </div>
