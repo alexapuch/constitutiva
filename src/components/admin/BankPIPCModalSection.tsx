@@ -268,10 +268,16 @@ export default function BankPIPCModalSection({
         places: risks,
         mapsApiKey
       });
-      // Fallback: sucursal Banamex en el radio de 250 m si Places Text Search no devolvió resultado (excluyendo cajeros/ATM)
+      // Fallback: sucursal del banco activo en el radio de 250 m si Places Text Search no devolvió resultado (excluyendo cajeros/ATM)
+      const altRegex =
+        data.bankId === 'bbva'
+          ? /\bbbva\b|bancomer/i
+          : data.bankId === 'hsbc'
+            ? /\bhsbc\b/i
+            : /banamex|citibanamex/i;
       const altMatch250 = risks.find(
         (r) =>
-          /banamex|citibanamex/i.test(r.name) &&
+          altRegex.test(r.name) &&
           !/cajero|atm|practicaja/i.test(r.name) &&
           parseInt(String(r.distance || '0'), 10) > 80
       );
@@ -1870,7 +1876,7 @@ export default function BankPIPCModalSection({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-bold">Sede alterna Banamex cercana</label>
+                    <label className="block text-[11px] font-bold">Sede alterna {profile.name} cercana</label>
                     <button
                       type="button"
                       onClick={async () => {
@@ -1898,7 +1904,11 @@ export default function BankPIPCModalSection({
                               alternateBranchAuthorized: false
                             });
                           } else {
-                            Swal.fire('Sin sucursal encontrada', 'No se encontró una sucursal Banamex presencial cercana distinta a un cajero automático.', 'info');
+                            Swal.fire(
+                              'Sin sucursal encontrada',
+                              `No se encontró una sucursal ${profile.name} presencial cercana distinta a un cajero automático.`,
+                              'info'
+                            );
                           }
                         } catch (err: any) {
                           Swal.fire('Error', err?.message || 'No se pudo actualizar la sede alterna.', 'error');
@@ -1913,7 +1923,7 @@ export default function BankPIPCModalSection({
                     type="text"
                     value={data.alternateBranchName}
                     onChange={(e) => patch({ alternateBranchName: e.target.value, alternateBranchIsManual: true })}
-                    placeholder="Ej. BANAMEX SUC. CENTRO MÉRIDA (sujeta a validación)"
+                    placeholder={`Ej. ${profile.name.toUpperCase()} SUC. CENTRO ${(data.municipio || 'MÉRIDA').toUpperCase()} (sujeta a validación)`}
                     className="w-full px-2.5 py-1.5 rounded border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs"
                   />
                 </div>
@@ -3698,7 +3708,7 @@ export default function BankPIPCModalSection({
                 onClick={onDownloadPDF}
                 className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#0f294a] hover:bg-[#1a3d6b] text-white text-xs font-bold shadow disabled:opacity-40"
               >
-                <Download className="w-4 h-4" /> Descargar PIPC Banamex PDF
+                <Download className="w-4 h-4" /> Descargar PIPC {profile.name} PDF
               </button>
             </div>
           </div>

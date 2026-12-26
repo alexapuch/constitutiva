@@ -12,7 +12,7 @@ import {
   Camera,
   ClipboardPaste
 } from 'lucide-react';
-import { BankPIPCData, SatelliteArrow } from '../../utils/pipcBankTypes';
+import { BANK_PROFILES, BankPIPCData, SatelliteArrow } from '../../utils/pipcBankTypes';
 import { loadCrossOriginImage } from '../../utils/generateCroquis250mImage';
 
 interface BankAccessibilityEditorProps {
@@ -271,7 +271,8 @@ export default function BankAccessibilityEditor({
     }
   };
 
-  const accessDescPreview = `El acceso a BANAMEX SUC. ${data.sucursal || '[Sucursal]'} SIRH ${data.sirh || '[SIRH]'} se puede realizar ${
+  const bankProfile = BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex;
+  const accessDescPreview = `El acceso a ${bankProfile.commercialNameFormat(data.sucursal, data.sirh)} se puede realizar ${
     data.calleAcceso1Confirmed && data.calleAcceso1
       ? `por la calle ${data.calleAcceso1}${
           data.calleAcceso2Confirmed && data.calleAcceso2 ? ` y la calle ${data.calleAcceso2}` : ''

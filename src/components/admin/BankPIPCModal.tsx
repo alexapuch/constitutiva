@@ -491,9 +491,10 @@ export default function BankPIPCModal({
         }
       });
       if (res.blobUrl) {
+        const activeBankProfile = BANK_PROFILES[bankData.bankId] || BANK_PROFILES.banamex;
         const pdfName = generatePdfName(
-          `PIPC BANAMEX ${bankData.sucursal || ''} SIRH ${bankData.sirh || ''}`,
-          bankData.sucursal || docInfo?.commercial_name || 'BANAMEX',
+          `PIPC ${activeBankProfile.name.toUpperCase()} ${bankData.sucursal || ''} ${activeBankProfile.branchCodeLabel} ${bankData.sirh || ''}`,
+          bankData.sucursal || docInfo?.commercial_name || activeBankProfile.name.toUpperCase(),
           docInfo?.date
         );
         onPreview(res.blobUrl, pdfName);
