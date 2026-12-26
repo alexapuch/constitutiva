@@ -45,6 +45,7 @@ import {
   hydrateSessionDocBinaries,
   isBranchExpiredInTrash,
   loadBranchesLocal,
+  loadSummaryCacheLocal,
   moveBranchToTrash,
   restoreBranchFromTrash,
   saveBranchLocal,
@@ -155,12 +156,18 @@ export default function BankPIPCModal({
   employees,
   onPreview
 }: BankPIPCModalProps) {
-  const [branches, setBranches] = useState<BankBranchRecord[]>(() => {
+  const buildMergedInitialBranches = () => {
     const local = loadBranchesLocal().filter((b) => !isBranchExpiredInTrash(b));
-    const prefetched = getPrefetchedCloudBranches();
-    if (!prefetched || prefetched.length === 0) return local;
+    const cachedSummary = loadSummaryCacheLocal();
+    const prefetched = getPrefetchedCloudBranches() || [];
     const map = new Map<string, BankBranchRecord>();
-    for (const l of local) map.set(l.id, l);
+    for (const s of cachedSummary) map.set(s.id, s);
+    for (const l of local) {
+      const existing = map.get(l.id);
+      if (!existing || new Date(l.updatedAt).getTime() >= new Date(existing.updatedAt).getTime()) {
+        map.set(l.id, l);
+      }
+    }
     for (const c of prefetched) {
       const existing = map.get(c.id);
       if (!existing || new Date(c.updatedAt).getTime() > new Date(existing.updatedAt).getTime()) {
@@ -170,9 +177,10 @@ export default function BankPIPCModal({
     return Array.from(map.values())
       .filter((b) => !isBranchExpiredInTrash(b))
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-  });
+  };
+  const [branches, setBranches] = useState<BankBranchRecord[]>(buildMergedInitialBranches);
   const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
-  const [loadingCloud, setLoadingCloud] = useState<boolean>(() => !getPrefetchedCloudBranches());
+  const [loadingCloud, setLoadingCloud] = useState<boolean>(() => !getPrefetchedCloudBranches() && loadSummaryCacheLocal().length === 0);
   const [bankData, setBankData] = useState<BankPIPCData | null>(null);
   const [mapsApiKey, setMapsApiKey] = useState<string>('');
   const [generating, setGenerating] = useState<boolean>(false);
@@ -242,7 +250,7 @@ export default function BankPIPCModal({
       }
       return kept;
     };
-    const localList = purgeExpired(loadBranchesLocal());
+    const localList = purgeExpired(buildMergedInitialBranches());
     setBranches(localList);
 
     setLoadingCloud(true);

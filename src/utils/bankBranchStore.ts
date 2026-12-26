@@ -78,6 +78,7 @@ export function restoreBranchFromTrash(branch: BankBranchRecord): BankBranchReco
 }
 
 const BRANCHES_STORAGE_KEY = 'pipc_bank_branches_v1';
+const BRANCHES_SUMMARY_CACHE_KEY = 'pipc_bank_branches_summary_v1';
 
 // Caché en memoria de archivos binarios pesados (PDFs/ZIPs) por sucursal durante la sesión actual
 const sessionDocFiles = new Map<string, Map<string, string>>();
@@ -537,6 +538,64 @@ export function duplicateBranchRecord(
 let prefetchedCloudBranches: BankBranchRecord[] | null = null;
 let prefetchInFlight: Promise<BankBranchRecord[]> | null = null;
 
+function saveSummaryCacheLocal(branches: BankBranchRecord[]) {
+  try {
+    const slim = branches.map((b) => ({
+      id: b.id,
+      commercialName: b.commercialName,
+      progressPercent: b.progressPercent,
+      archived: Boolean(b.archived),
+      deletedAt: b.deletedAt,
+      updatedAt: b.updatedAt,
+      bankId: b.data?.bankId || 'banamex',
+      municipalityId: b.data?.municipalityId || 'merida',
+      sucursal: b.data?.sucursal || b.commercialName,
+      sirh: b.data?.sirh || '',
+      ejercicio: b.data?.ejercicio || '2026',
+      municipio: b.data?.municipio || 'Mérida'
+    }));
+    localStorage.setItem(BRANCHES_SUMMARY_CACHE_KEY, JSON.stringify(slim));
+  } catch {
+    // ignore storage quota
+  }
+}
+
+export function loadSummaryCacheLocal(): BankBranchRecord[] {
+  try {
+    const raw = localStorage.getItem(BRANCHES_SUMMARY_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((r: any) => r?.id)
+      .map((r: any) => {
+        const bankId = (r.bankId || 'banamex') as BankInstitutionId;
+        const munId = (r.municipalityId || 'merida') as BankMunicipalityId;
+        return {
+          id: String(r.id),
+          commercialName: String(r.commercialName || r.sucursal || 'Sucursal'),
+          progressPercent: Number(r.progressPercent || 0),
+          archived: Boolean(r.archived),
+          deletedAt: typeof r.deletedAt === 'string' ? r.deletedAt : undefined,
+          summaryOnly: true,
+          updatedAt: String(r.updatedAt || new Date().toISOString()),
+          data: {
+            ...createDefaultBankPIPCData(null, []),
+            bankId,
+            municipalityId: munId,
+            sucursal: String(r.sucursal || r.commercialName || 'Sucursal'),
+            sirh: String(r.sirh || ''),
+            ejercicio: String(r.ejercicio || '2026'),
+            municipio: String(r.municipio || MUNICIPALITY_PROFILES[munId]?.name || 'Mérida'),
+            ...(r.deletedAt ? { __deletedAt: r.deletedAt } : {})
+          } as BankPIPCData
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
 export function getPrefetchedCloudBranches(): BankBranchRecord[] | null {
   return prefetchedCloudBranches;
 }
@@ -547,6 +606,7 @@ export function prefetchBankBranchesList(): Promise<BankBranchRecord[]> {
     .then(({ branches }) => {
       if (branches.length > 0) {
         prefetchedCloudBranches = branches;
+        saveSummaryCacheLocal(branches);
       }
       return branches;
     })
@@ -602,6 +662,10 @@ export async function fetchBranchesFromServer(): Promise<{
           data: stubData
         };
       });
+    if (mapped.length > 0) {
+      prefetchedCloudBranches = mapped;
+      saveSummaryCacheLocal(mapped);
+    }
     return { branches: mapped };
   } catch {
     return { branches: [] };
