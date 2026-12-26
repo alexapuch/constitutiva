@@ -20,6 +20,7 @@ export interface BankBranchRecord {
   progressPercent: number;
   archived?: boolean;
   deletedAt?: string;
+  summaryOnly?: boolean;
   updatedAt: string;
   data: BankPIPCData;
 }
@@ -544,22 +545,66 @@ export async function fetchBranchesFromServer(): Promise<{
     if (json?.missingTable) return { branches: [], missingTable: true };
     const rows = Array.isArray(json?.branches) ? json.branches : [];
     const mapped: BankBranchRecord[] = rows
-      .filter((r: any) => r?.id && r?.data)
+      .filter((r: any) => r?.id)
       .map((r: any) => {
-        const rawDeletedAt = typeof r.data?.__deletedAt === 'string' ? r.data.__deletedAt : undefined;
+        const hasFullData = Boolean(r.data && typeof r.data === 'object');
+        const rawDeletedAt =
+          typeof r.deleted_at === 'string' && r.deleted_at.trim()
+            ? r.deleted_at
+            : typeof r.data?.__deletedAt === 'string'
+              ? r.data.__deletedAt
+              : undefined;
+        const bankId = (r.bank_id || r.data?.bankId || 'banamex') as BankInstitutionId;
+        const munId = (r.municipality_id || r.data?.municipalityId || 'merida') as BankMunicipalityId;
+        const stubData = hasFullData
+          ? hydrateSessionDocBinaries(String(r.id), r.data as BankPIPCData)
+          : ({
+              ...createDefaultBankPIPCData(null, []),
+              bankId,
+              municipalityId: munId,
+              sucursal: String(r.commercial_name || 'Sucursal'),
+              sirh: String(r.sirh || ''),
+              ejercicio: String(r.ejercicio || '2026'),
+              municipio: MUNICIPALITY_PROFILES[munId]?.name || 'Mérida',
+              ...(rawDeletedAt ? { __deletedAt: rawDeletedAt } : {})
+            } as BankPIPCData);
         return {
           id: String(r.id),
-          commercialName: String(r.commercial_name || r.data?.sucursal || 'Sucursal'),
+          commercialName: String(r.commercial_name || stubData.sucursal || 'Sucursal'),
           progressPercent: Number(r.progress_percent || 0),
           archived: Boolean(r.archived),
           deletedAt: rawDeletedAt,
+          summaryOnly: !hasFullData,
           updatedAt: String(r.updated_at || new Date().toISOString()),
-          data: hydrateSessionDocBinaries(String(r.id), r.data as BankPIPCData)
+          data: stubData
         };
       });
     return { branches: mapped };
   } catch {
     return { branches: [] };
+  }
+}
+
+export async function fetchBranchByIdFromServer(id: string): Promise<BankBranchRecord | null> {
+  try {
+    const res = await fetch(`/api/bank-branches/${encodeURIComponent(id)}`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const r = json?.branch;
+    if (!r?.id || !r?.data) return null;
+    const rawDeletedAt = typeof r.data?.__deletedAt === 'string' ? r.data.__deletedAt : undefined;
+    return {
+      id: String(r.id),
+      commercialName: String(r.commercial_name || r.data?.sucursal || 'Sucursal'),
+      progressPercent: Number(r.progress_percent || 0),
+      archived: Boolean(r.archived),
+      deletedAt: rawDeletedAt,
+      summaryOnly: false,
+      updatedAt: String(r.updated_at || new Date().toISOString()),
+      data: hydrateSessionDocBinaries(String(r.id), r.data as BankPIPCData)
+    };
+  } catch {
+    return null;
   }
 }
 

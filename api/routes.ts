@@ -356,10 +356,11 @@ router.get('/documents/:id/bank-pipc', async (req, res) => {
 });
 
 // Multi-branch PIPC Bancario independent cloud storage
+// Listado ligero (solo metadatos para tarjetas — evita descargar MBs de `data` al abrir el panel)
 router.get('/bank-branches', async (_req, res) => {
     const { data, error } = await supabase
         .from('bank_pipc_branches')
-        .select('id, commercial_name, bank_id, municipality_id, sirh, ejercicio, progress_percent, archived, data, updated_at')
+        .select('id, commercial_name, bank_id, municipality_id, sirh, ejercicio, progress_percent, archived, updated_at, deleted_at:data->>__deletedAt')
         .order('updated_at', { ascending: false });
     if (error) {
         if (error.message?.includes('bank_pipc_branches') || error.code === '42P01') {
@@ -368,6 +369,25 @@ router.get('/bank-branches', async (_req, res) => {
         return res.status(500).json({ error: error.message });
     }
     return res.json({ branches: data || [] });
+});
+
+// Descarga bajo demanda del `data` completo únicamente para la sucursal que el usuario abre
+router.get('/bank-branches/:id', async (req, res) => {
+    const id = String(req.params.id || '').trim();
+    if (!id) return res.status(400).json({ error: 'Invalid id' });
+    const { data, error } = await supabase
+        .from('bank_pipc_branches')
+        .select('id, commercial_name, bank_id, municipality_id, sirh, ejercicio, progress_percent, archived, data, updated_at')
+        .eq('id', id)
+        .maybeSingle();
+    if (error) {
+        if (error.message?.includes('bank_pipc_branches') || error.code === '42P01') {
+            return res.json({ branch: null, missingTable: true });
+        }
+        return res.status(500).json({ error: error.message });
+    }
+    if (!data) return res.status(404).json({ error: 'Branch not found' });
+    return res.json({ branch: data });
 });
 
 router.put('/bank-branches/:id', async (req, res) => {

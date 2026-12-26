@@ -38,6 +38,7 @@ import {
   deleteBranchFromServer,
   deleteBranchLocal,
   duplicateBranchRecord,
+  fetchBranchByIdFromServer,
   fetchBranchesFromServer,
   hydrateBranchMediaFromIDB,
   hydrateSessionDocBinaries,
@@ -236,7 +237,12 @@ export default function BankPIPCModal({
         for (const l of localList) mergedMap.set(l.id, l);
         for (const c of cloudList) {
           const existing = mergedMap.get(c.id);
-          if (!existing || new Date(c.updatedAt).getTime() >= new Date(existing.updatedAt).getTime()) {
+          if (!existing) {
+            mergedMap.set(c.id, c);
+          } else if (new Date(c.updatedAt).getTime() > new Date(existing.updatedAt).getTime()) {
+            // La versión en la nube es más reciente: conservar marca summaryOnly para descargar su `data` al abrirla
+            mergedMap.set(c.id, c);
+          } else if (existing.summaryOnly && !c.summaryOnly) {
             mergedMap.set(c.id, c);
           }
         }
@@ -268,7 +274,24 @@ export default function BankPIPCModal({
 
   if (!isOpen) return null;
 
-  const openBranchEditor = (branch: BankBranchRecord) => {
+  const ensureFullBranch = async (branch: BankBranchRecord): Promise<BankBranchRecord> => {
+    if (!branch.summaryOnly) return branch;
+    setLoadingCloud(true);
+    try {
+      const full = await fetchBranchByIdFromServer(branch.id);
+      if (full) {
+        const nextList = saveBranchLocal(full);
+        setBranches(nextList);
+        return full;
+      }
+    } finally {
+      setLoadingCloud(false);
+    }
+    return branch;
+  };
+
+  const openBranchEditor = async (rawBranch: BankBranchRecord) => {
+    const branch = await ensureFullBranch(rawBranch);
     // Reconciliar automáticamente extintores y detectores colocados en distintas capas del croquis
     // (también repara IDs/códigos duplicados si alguna sucursal quedó desincronizada por v5.74/v5.75)
     let initialData = branch.data;
@@ -330,29 +353,33 @@ export default function BankPIPCModal({
     openBranchEditor(rec);
   };
 
-  const handleDuplicateBranch = (branch: BankBranchRecord, nextEjercicio: string) => {
+  const handleDuplicateBranch = async (rawBranch: BankBranchRecord, nextEjercicio: string) => {
+    const branch = await ensureFullBranch(rawBranch);
     const dup = duplicateBranchRecord(branch, nextEjercicio);
     const nextList = saveBranchLocal(dup);
     setBranches(nextList);
     syncBranchToServer(dup);
   };
 
-  const handleToggleArchiveBranch = (branch: BankBranchRecord) => {
-    const updated: BankBranchRecord = { ...branch, archived: !branch.archived };
+  const handleToggleArchiveBranch = async (rawBranch: BankBranchRecord) => {
+    const branch = await ensureFullBranch(rawBranch);
+    const updated: BankBranchRecord = { ...branch, archived: !branch.archived, summaryOnly: false };
     const nextList = saveBranchLocal(updated);
     setBranches(nextList);
     syncBranchToServer(updated);
   };
 
-  const handleDeleteBranch = (branch: BankBranchRecord) => {
-    const trashed = moveBranchToTrash(branch);
+  const handleDeleteBranch = async (rawBranch: BankBranchRecord) => {
+    const branch = await ensureFullBranch(rawBranch);
+    const trashed = moveBranchToTrash({ ...branch, summaryOnly: false });
     const nextList = saveBranchLocal(trashed);
     setBranches(nextList);
     syncBranchToServer(trashed);
   };
 
-  const handleRestoreBranch = (branch: BankBranchRecord) => {
-    const restored = restoreBranchFromTrash(branch);
+  const handleRestoreBranch = async (rawBranch: BankBranchRecord) => {
+    const branch = await ensureFullBranch(rawBranch);
+    const restored = restoreBranchFromTrash({ ...branch, summaryOnly: false });
     const nextList = saveBranchLocal(restored);
     setBranches(nextList);
     syncBranchToServer(restored);
