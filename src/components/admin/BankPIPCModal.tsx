@@ -154,9 +154,11 @@ export default function BankPIPCModal({
   employees,
   onPreview
 }: BankPIPCModalProps) {
-  const [branches, setBranches] = useState<BankBranchRecord[]>([]);
+  const [branches, setBranches] = useState<BankBranchRecord[]>(() =>
+    loadBranchesLocal().filter((b) => !isBranchExpiredInTrash(b))
+  );
   const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
-  const [loadingCloud, setLoadingCloud] = useState<boolean>(false);
+  const [loadingCloud, setLoadingCloud] = useState<boolean>(true);
   const [bankData, setBankData] = useState<BankPIPCData | null>(null);
   const [mapsApiKey, setMapsApiKey] = useState<string>('');
   const [generating, setGenerating] = useState<boolean>(false);
