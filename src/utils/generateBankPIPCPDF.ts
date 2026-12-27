@@ -70,6 +70,7 @@ import {
   renderDesignacionResponsablesPages,
   renderDiagnosticoInmueble,
   renderDirectorioP36,
+  renderEjerciciosSimulacrosPages,
   renderEntornoSalidasP16,
   renderEquipoIdentificacionP83,
   renderEvidenciaGeneral,
@@ -1216,6 +1217,11 @@ export async function generateBankPIPCPDF(
     // Solo BBVA y HSBC: insertar Listado de Riesgos Internos (estructural, escaleras, instalaciones, acabados y equipos) antes de P51 (Banamex intacto)
     if (pNum === 51 && (data.bankId === 'bbva' || data.bankId === 'hsbc')) {
       pushDynamicPages(5101, renderListadoRiesgosInternosPages(ctx));
+    }
+
+    // Solo BBVA y HSBC: insertar páginas descriptivas de Ejercicios y Simulacros (10.1 y 10.2) antes de P93 (Banamex intacto)
+    if (pNum === 93 && (data.bankId === 'bbva' || data.bankId === 'hsbc')) {
+      pushDynamicPages(9201, renderEjerciciosSimulacrosPages(ctx));
     }
 
     // Solo BBVA y HSBC: insertar página de Subprograma de Auxilio + Fase de Alerta antes de P99 (Banamex intacto)

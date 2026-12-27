@@ -26,7 +26,7 @@ export const BANK_SPLIT_SECTIONS: BankSplitSectionDef[] = [
   { id: 'cronograma_capacitacion', label: 'Cronograma de capacitación', filePrefix: 'CRONOGRAMA CAPACITACION', v15Pages: [86, 87], category: 'Cronogramas' },
   { id: 'cronograma_difusion', label: 'Cronograma y medios de difusión', filePrefix: 'CRONOGRAMA DIFUSION', v15Pages: [9101, 9102], category: 'Cronogramas' },
   { id: 'difusion_programa', label: 'Difusión del programa interno', filePrefix: 'DIFUSION PROGRAMA INTERNO', v15Pages: [91, 9101, 9102], category: 'Cronogramas' },
-  { id: 'cronograma_simulacros', label: 'Cronograma de simulacros', filePrefix: 'CRONOGRAMA SIMULACROS', v15Pages: [93], category: 'Cronogramas' },
+  { id: 'cronograma_simulacros', label: 'Cronograma de simulacros', filePrefix: 'CRONOGRAMA SIMULACROS', v15Pages: [9201, 93], category: 'Cronogramas' },
 
   // Croquis
   { id: 'croquis_riesgos_circundantes', label: 'Croquis de riesgos circundantes', filePrefix: 'CROQUIS RIESGOS CIRCUNDANTES', v15Pages: [56], category: 'Croquis' },

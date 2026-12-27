@@ -7324,6 +7324,209 @@ export function renderCronogramaCapacitacionP86(ctx: DynamicRenderCtx): PDFPage[
   return ref.pages;
 }
 
+/**
+ * Páginas descriptivas de Ejercicios y Simulacros (10.1 Simulacros + 10.2 UIPC y elaboración del escenario).
+ * Se insertan inmediatamente antes de P93 (Calendario de simulacros) para BBVA y HSBC (Banamex intacto).
+ */
+export function renderEjerciciosSimulacrosPages(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const primary = getThemePrimary();
+  const accent = getThemeAccent();
+  const cardBg = getThemeCardBg();
+  const borderCol = getThemeBorder();
+  const textDark = BANAMEX_DARK_TEXT;
+
+  const drawSubHeading = (pg: PDFPage, y: number, title: string): number => {
+    pg.drawRectangle({ x: 44, y: y - 2, width: 3.5, height: 13, color: accent });
+    pg.drawText(cleanPdfText(title), { x: 53, y: y + 1, size: 9.6, font: fonts.bold, color: primary });
+    return y - 16;
+  };
+
+  const drawBullets = (pg: PDFPage, y: number, items: string[], size = 8.4, lead = 11.8): number => {
+    let cy = y;
+    for (const it of items) {
+      pg.drawCircle({ x: 52, y: cy + 2.4, size: 1.7, color: accent });
+      const lines = wrapTextLines(cleanPdfText(it), fonts.regular, size, 504);
+      for (const ln of lines) {
+        pg.drawText(ln, { x: 60, y: cy, size, font: fonts.regular, color: textDark });
+        cy -= lead;
+      }
+      cy -= 2.5;
+    }
+    return cy;
+  };
+
+  // ==================== PÁGINA 1: 10.1. Simulacros ====================
+  const ref1 = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Ejercicios y simulacros',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const p1 = ref1.page;
+  let y1 = drawSectionHeading(
+    p1,
+    fonts,
+    'EJERCICIOS Y SIMULACROS',
+    ref1.y,
+    `${cleanPdfText(commercialName)} · Modalidades, objetivos y planeación del escenario · Ejercicio ${ejercicioClean}.`
+  );
+  y1 -= 2;
+
+  y1 = drawSubHeading(p1, y1, '10.1. SIMULACROS');
+  y1 = drawJustifiedBlock(
+    p1,
+    'El simulacro es una representación ficticia de preparación para saber cómo actuar en caso de una emergencia, siguiendo un plan previamente establecido basado en procedimientos de seguridad y protección. Estos ejercicios de simulación podrán implementarse en cualquiera de las siguientes modalidades:',
+    44,
+    y1,
+    524,
+    fonts.regular,
+    8.7,
+    12.5,
+    textDark
+  );
+  y1 -= 8;
+
+  p1.drawRectangle({ x: 44, y: y1 - 44, width: 524, height: 44, color: cardBg, borderColor: borderCol, borderWidth: 0.55 });
+  p1.drawRectangle({ x: 44, y: y1 - 44, width: 3.5, height: 44, color: primary });
+  p1.drawText('•  Por su función: de gabinete y de campo.', { x: 56, y: y1 - 14, size: 8.4, font: fonts.bold, color: primary });
+  p1.drawText('•  Por su programación: con previo aviso y sin previo aviso.', { x: 56, y: y1 - 26.5, size: 8.4, font: fonts.bold, color: primary });
+  p1.drawText('•  Por su alcance: parciales o totales.', { x: 56, y: y1 - 39, size: 8.4, font: fonts.bold, color: primary });
+  y1 -= 56;
+
+  const tipos = [
+    'Simulacro de gabinete: permite planear detalladamente todas las actividades a realizar durante el desalojo o repliegue del inmueble conforme a diferentes hipótesis. Participan únicamente los integrantes del Comité Interno de Protección Civil y los brigadistas.',
+    'Simulacro con previo aviso (especificando fecha y hora): participa todo el personal del establecimiento si es un ejercicio total, o únicamente las áreas involucradas si es parcial.',
+    'Simulacro con previo aviso (especificando fecha únicamente): se aplica cuando el personal ya cuenta con preparación derivada de ejercicios anteriores.',
+    'Simulacro sin previo aviso: se realiza únicamente cuando el personal cuenta con preparación suficiente derivada de ejercicios previos y ya ha practicado los planes y programas del establecimiento.'
+  ];
+  y1 = drawBullets(p1, y1, tipos, 8.3, 11.7);
+  y1 -= 8;
+
+  y1 = drawJustifiedBlock(
+    p1,
+    'En todos los ejercicios de respuesta se requerirá una hipótesis de trabajo y se avisará previamente a vecinos y autoridades a efecto de evitar pánico y falsas alarmas. Asimismo, permiten probar la funcionalidad de los equipos de emergencia:',
+    44,
+    y1,
+    524,
+    fonts.regular,
+    8.5,
+    12.2,
+    textDark
+  );
+  y1 -= 6;
+  y1 = drawBullets(p1, y1, ['Alarmas', 'Extintores', 'Equipo de protección personal (máscaras, chalecos)', 'Herramientas de emergencia', 'Señalización y avisos de Protección Civil instalados'], 8.3, 11.4);
+  y1 -= 8;
+
+  y1 = drawJustifiedBlock(
+    p1,
+    'Para el desarrollo del simulacro de evacuación es imprescindible diseñar o planear un escenario (conjunto de hipótesis sobre las posibles consecuencias o daños en el inmueble) considerando:',
+    44,
+    y1,
+    524,
+    fonts.regular,
+    8.5,
+    12.2,
+    textDark
+  );
+  y1 -= 6;
+  drawBullets(p1, y1, ['Ubicación del inmueble', 'Hora del evento', 'Magnitud del fenómeno', 'Tipo de fenómeno', 'Condiciones del inmueble', 'Características o problemática de operación en el inmueble'], 8.3, 11.4);
+
+  // ==================== PÁGINA 2: 10.2. UIPC y Elaboración del Escenario ====================
+  const ref2 = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Coordinación de simulacros',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const p2 = ref2.page;
+  let y2 = drawSectionHeading(
+    p2,
+    fonts,
+    'COORDINACIÓN UIPC Y ELABORACIÓN DEL ESCENARIO',
+    ref2.y,
+    'Funciones de la Unidad Interna de Protección Civil antes, durante y después de cada simulacro.'
+  );
+  y2 -= 2;
+
+  y2 = drawSubHeading(p2, y2, '10.2. UNIDAD INTERNA DE PROTECCIÓN CIVIL (UIPC)');
+  y2 = drawJustifiedBlock(
+    p2,
+    'La coordinación de ejercicios y simulacros estará a cargo de la Unidad Interna de Protección Civil, la cual efectuará sesiones de gabinete previas al simulacro donde se analizarán los lineamientos a seguir, tipo de desastre hipotético, medios de acondicionamiento, personal encargado de activar la alarma, capacitación de personal de nuevo ingreso, bitácora del evento, distribución de material informativo, ejecución con las brigadas, listas de asistencia y revisión de todo lo necesario.',
+    44,
+    y2,
+    524,
+    fonts.regular,
+    8.7,
+    12.5,
+    textDark
+  );
+  y2 -= 8;
+  y2 = drawJustifiedBlock(
+    p2,
+    'Al final de cada ejercicio programado se efectuará su evaluación para detectar áreas de oportunidad y corregirlas en simulacros posteriores, llevando una bitácora de control por parte del Comité Operativo del Programa Interno de Protección Civil. Actividades previas y de seguimiento:',
+    44,
+    y2,
+    524,
+    fonts.regular,
+    8.7,
+    12.5,
+    textDark
+  );
+  y2 -= 6;
+  y2 = drawBullets(p2, y2, [
+    'Avisar a los vecinos y autoridades a efecto de evitar pánico y falsas alarmas.',
+    'Invitación para la participación de visitantes y proveedores.',
+    'Coordinación de los ejercicios a cargo de la Unidad Interna de Protección Civil.',
+    'Registro, comentario y evaluación en bitácora, incluyendo material de apoyo como fotografías y evidencia documental.'
+  ], 8.4, 12.0);
+  y2 -= 12;
+
+  y2 = drawSubHeading(p2, y2, 'ELABORACIÓN DEL ESCENARIO');
+  y2 = drawJustifiedBlock(
+    p2,
+    'El escenario de un simulacro deberá apegarse a condiciones reales de una emergencia que pudiera ocurrir. En su planeación deben realizarse recorridos de reconocimiento de las áreas para identificar zonas inseguras, rutas de evacuación y posibilidades de rescate.',
+    44,
+    y2,
+    524,
+    fonts.regular,
+    8.7,
+    12.5,
+    textDark
+  );
+  y2 -= 8;
+  y2 = drawJustifiedBlock(
+    p2,
+    'En la elaboración del escenario se deberá indicar dónde se inicia el simulacro, hacia dónde se trasladará al lesionado (en su caso), qué rutas y salidas se utilizarán para desalojar el inmueble y los puntos de reunión internos y externos claramente identificados. Asimismo, se reforzará la conducta esperada (esperar órdenes, ubicarse en zonas seguras y desalojar en orden) y las responsabilidades de cada brigada.',
+    44,
+    y2,
+    524,
+    fonts.regular,
+    8.7,
+    12.5,
+    textDark
+  );
+  y2 -= 18;
+
+  p2.drawRectangle({ x: 44, y: y2 - 42, width: 524, height: 42, color: cardBg, borderColor: borderCol, borderWidth: 0.6 });
+  p2.drawRectangle({ x: 44, y: y2 - 42, width: 3.5, height: 42, color: accent });
+  p2.drawText(
+    'Se recomienda llevar a cabo un simulacro al menos dos veces al año, integrando primeros auxilios,',
+    { x: 56, y: y2 - 16, size: 8.6, font: fonts.bold, color: primary }
+  );
+  p2.drawText(
+    'uso y manejo de extintores y evacuación. Las fechas podrán ajustarse a las convocatorias de la CNPC.',
+    { x: 56, y: y2 - 29, size: 8.6, font: fonts.bold, color: primary }
+  );
+
+  return [p1, p2];
+}
+
+
 
 
 
