@@ -95,6 +95,8 @@ export interface BankPDFResult {
   v15PageGroups?: Record<number, number[]>;
 }
 
+const bankTemplateBytesCache = new Map<string, ArrayBuffer>();
+
 interface DocImageCacheEntry {
   promise: Promise<import('pdf-lib').PDFImage | null>;
   byteLength: number;
@@ -300,13 +302,18 @@ export async function generateBankPIPCPDF(
   report('Descargando machote institucional Banamex V15...', 5);
 
   const templateUrl = getBankTemplateAssetUrl(data.bankId);
-  const res = await fetch(templateUrl);
-  if (!res.ok) {
-    throw new Error(`No se pudo cargar el machote bancario (${templateUrl}, HTTP ${res.status})`);
+  let srcBytes = bankTemplateBytesCache.get(templateUrl);
+  if (!srcBytes) {
+    const res = await fetch(templateUrl);
+    if (!res.ok) {
+      throw new Error(`No se pudo cargar el machote bancario (${templateUrl}, HTTP ${res.status})`);
+    }
+    srcBytes = await res.arrayBuffer();
+    bankTemplateBytesCache.set(templateUrl, srcBytes);
   }
-  const srcBytes = await res.arrayBuffer();
-  if (activeDiagnostics) activeDiagnostics.v15SizeBytes = srcBytes.byteLength;
-  const srcDoc = await PDFDocument.load(srcBytes);
+  const srcBytesCopy = srcBytes.slice(0);
+  if (activeDiagnostics) activeDiagnostics.v15SizeBytes = srcBytesCopy.byteLength;
+  const srcDoc = await PDFDocument.load(srcBytesCopy);
   // Limpiar marcadores de plantilla y "Word original" UNA SOLA VEZ en srcDoc ANTES de embedPage() y copyPages(),
   // porque pdf-lib materializa v15HeaderEmbed de forma perezosa (lazy) durante outDoc.save().
   await sanitizeV15ResidualText(

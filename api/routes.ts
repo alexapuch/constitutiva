@@ -182,7 +182,7 @@ router.get('/protected-assets/*', (req: Request, res: Response) => {
     if (ext === '.pdf') res.setHeader('Content-Type', 'application/pdf');
     else if (ext === '.png') res.setHeader('Content-Type', 'image/png');
     else if (ext === '.jpg' || ext === '.jpeg') res.setHeader('Content-Type', 'image/jpeg');
-    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
     return res.sendFile(resolved);
 });
 
@@ -549,6 +549,7 @@ router.get('/bank-branches/:id/media/:file', async (req, res) => {
     const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
     const dataUrl = `data:${mime};base64,${Buffer.from(ab).toString('base64')}`;
     const key = decodeMediaKey(safeFile);
+    res.setHeader('Cache-Control', 'private, max-age=604800');
     return res.json({ key, dataUrl });
 });
 
