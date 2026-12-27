@@ -62,6 +62,7 @@ import {
   renderCartografiaRegionalP47,
   renderContinuidadP126,
   renderCronogramaDifusionPages,
+  renderCronogramaMantenimientoPages,
   renderCronogramaP34,
   renderCroquisLayerPage,
   renderDatosGeneralesYAreas,
@@ -1109,6 +1110,12 @@ export async function generateBankPIPCPDF(
       continue;
     }
     if (pNum === 126 || pNum === 127 || pNum === 128) {
+      continue;
+    }
+
+    // Reemplazar P68 estático por el nuevo Cronograma de Mantenimiento Preventivo y Correctivo (2 páginas) para Banamex, BBVA y HSBC
+    if (pNum === 68) {
+      pushDynamicPages(68, renderCronogramaMantenimientoPages(ctx));
       continue;
     }
 

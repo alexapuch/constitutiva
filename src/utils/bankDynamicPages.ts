@@ -6842,6 +6842,350 @@ export function renderListadoRiesgosInternosPages(ctx: DynamicRenderCtx): PDFPag
   return [p1, p2];
 }
 
+/**
+ * Cronograma de Mantenimiento Preventivo y Correctivo (2 páginas, aplica a Banamex, BBVA y HSBC).
+ * Reemplaza la tabla simple estática de P68 por un calendario anual con código de colores por periodicidad.
+ */
+export function renderCronogramaMantenimientoPages(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const primary = getThemePrimary();
+  const accent = getThemeAccent();
+  const cardBg = getThemeCardBg();
+  const rowAlt = rgb(0.95, 0.96, 0.98);
+  const borderCol = rgb(0.62, 0.66, 0.71);
+  const textDark = BANAMEX_DARK_TEXT;
+  const greenFill = rgb(0.06, 0.67, 0.34);
+
+  const tx = 44;
+  const tw = 524;
+
+  const drawCentered = (pg: PDFPage, txt: string, x: number, w: number, cy: number, size: number, bold: boolean, color = rgb(1, 1, 1)) => {
+    const f = bold ? fonts.bold : fonts.regular;
+    const twTxt = f.widthOfTextAtSize(txt, size);
+    pg.drawText(txt, { x: x + (w - twTxt) / 2, y: cy, size, font: f, color });
+  };
+
+  // ==================== PÁGINA 1: Calendario de Mantenimiento y Servicios Externos ====================
+  const ref1 = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Cronograma de mantenimiento',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const p1 = ref1.page;
+  let y1 = drawSectionHeading(
+    p1,
+    fonts,
+    'MANTENIMIENTO PREVENTIVO Y CORRECTIVO DE LAS INSTALACIONES',
+    ref1.y,
+    `${cleanPdfText(commercialName)} · Calendario anual de conservación y servicios externos · Ejercicio ${ejercicioClean}.`
+  );
+  y1 -= 4;
+
+  p1.drawRectangle({ x: 44, y: y1 - 2, width: 3.5, height: 13, color: accent });
+  p1.drawText('Tipos de mantenimiento', { x: 53, y: y1 + 1, size: 9.4, font: fonts.bold, color: primary });
+  y1 -= 16;
+  y1 = drawJustifiedBlock(
+    p1,
+    'En el inmueble se realizan dos tipos de mantenimiento: preventivo y correctivo.',
+    44,
+    y1,
+    524,
+    fonts.regular,
+    8.9,
+    12.8,
+    textDark
+  );
+  y1 -= 10;
+
+  p1.drawRectangle({ x: 44, y: y1 - 2, width: 3.5, height: 13, color: accent });
+  p1.drawText('Programa preventivo y correctivo de mantenimiento', { x: 53, y: y1 + 1, size: 9.4, font: fonts.bold, color: primary });
+  y1 -= 16;
+  y1 = drawJustifiedBlock(
+    p1,
+    'A esta función le corresponde la determinación, estructuración y aplicación de normas y procedimientos internos de conservación, debiendo ser de carácter preventivo y correctivo, tendientes a disminuir la vulnerabilidad del inmueble mediante el óptimo estado de los sistemas eléctrico, hidrosanitario, de comunicación, gas y equipo de seguridad, evitando posibles fuentes de riesgo y/o encadenamientos de agentes perturbadores.',
+    44,
+    y1,
+    524,
+    fonts.regular,
+    8.8,
+    12.8,
+    textDark
+  );
+  y1 -= 22;
+
+  // Título calendario + recuadro VÁLIDO POR 12 MESES
+  p1.drawText('CALENDARIO DE MANTENIMIENTO Y SERVICIOS EXTERNOS', {
+    x: 44,
+    y: y1 - 6,
+    size: 9.2,
+    font: fonts.bold,
+    color: primary
+  });
+  p1.drawRectangle({
+    x: 422,
+    y: y1 - 20,
+    width: 146,
+    height: 30,
+    color: cardBg,
+    borderColor: accent,
+    borderWidth: 1.0
+  });
+  drawCentered(p1, `VÁLIDO POR 12 MESES`, 422, 146, y1 - 3, 7.6, true, primary);
+  drawCentered(p1, `(${ejercicioClean})`, 422, 146, y1 - 14, 7.6, true, accent);
+  y1 -= 32;
+
+  // Tabla ENE..DIC
+  const months = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+  const lblW = 164;
+  const mW = (tw - lblW) / 12; // 30 pt
+  const hdrH = 20;
+
+  p1.drawRectangle({ x: tx, y: y1 - hdrH, width: tw, height: hdrH, color: primary, borderColor: borderCol, borderWidth: 0.6 });
+  p1.drawText('EQUIPOS / INMUEBLE / SERVICIOS', { x: tx + 7, y: y1 - hdrH + 6.8, size: 7.0, font: fonts.bold, color: rgb(1, 1, 1) });
+  months.forEach((m, i) => {
+    const mx = tx + lblW + i * mW;
+    p1.drawLine({ start: { x: mx, y: y1 }, end: { x: mx, y: y1 - hdrH }, thickness: 0.5, color: borderCol });
+    drawCentered(p1, m, mx, mW, y1 - hdrH + 6.8, 6.8, true);
+  });
+  y1 -= hdrH;
+
+  const calSections: Array<{ title: string; rows: Array<{ name: string; active: number[] }> }> = [
+    {
+      title: 'EQUIPOS EN GENERAL',
+      rows: [
+        { name: 'Aires acondicionados', active: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+        { name: 'Equipos de cómputo en general', active: [9] }
+      ]
+    },
+    {
+      title: 'INMUEBLE',
+      rows: [
+        { name: 'Puertas en general', active: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+        { name: 'Impermeabilización', active: [3] },
+        { name: 'Pintura en general', active: [0, 6, 8, 9] }
+      ]
+    },
+    {
+      title: 'SERVICIOS',
+      rows: [
+        { name: 'Recarga a extintores', active: [2] },
+        { name: 'Recolección de basura', active: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
+      ]
+    }
+  ];
+
+  calSections.forEach((sec) => {
+    const sh = 17;
+    p1.drawRectangle({ x: tx, y: y1 - sh, width: tw, height: sh, color: cardBg, borderColor: borderCol, borderWidth: 0.55 });
+    p1.drawText(sec.title, { x: tx + 7, y: y1 - sh + 5.2, size: 7.4, font: fonts.bold, color: primary });
+    y1 -= sh;
+
+    sec.rows.forEach((row, ri) => {
+      const rh = 22;
+      p1.drawRectangle({ x: tx, y: y1 - rh, width: tw, height: rh, color: ri % 2 === 1 ? rowAlt : rgb(1, 1, 1), borderColor: borderCol, borderWidth: 0.5 });
+      p1.drawText(cleanPdfText(row.name), { x: tx + 8, y: y1 - rh / 2 - 2.4, size: 7.6, font: fonts.regular, color: textDark });
+      for (let i = 0; i < 12; i++) {
+        const mx = tx + lblW + i * mW;
+        if (row.active.includes(i)) {
+          p1.drawRectangle({ x: mx + 0.5, y: y1 - rh + 0.5, width: mW - 1, height: rh - 1, color: greenFill });
+        }
+        p1.drawLine({ start: { x: mx, y: y1 }, end: { x: mx, y: y1 - rh }, thickness: 0.45, color: borderCol });
+      }
+      y1 -= rh;
+    });
+  });
+
+  // Nota y firmas
+  y1 -= 16;
+  p1.drawText(
+    'Nota: Las actividades relativas a instalaciones o equipos inexistentes se consideran no aplicables. Los trabajos correctivos se atienden de inmediato al detectar fallas.',
+    { x: 44, y: y1, size: 7.0, font: fonts.regular, color: BANAMEX_MUTED }
+  );
+  y1 -= 52;
+  p1.drawLine({ start: { x: 64, y: y1 }, end: { x: 254, y: y1 }, thickness: 0.7, color: textDark });
+  p1.drawLine({ start: { x: 358, y: y1 }, end: { x: 548, y: y1 }, thickness: 0.7, color: textDark });
+  drawCentered(p1, 'Elaboró', 64, 190, y1 - 11, 7.6, true, primary);
+  drawCentered(p1, 'Autorizó', 358, 190, y1 - 11, 7.6, true, primary);
+
+  // ==================== PÁGINA 2: Programa Anual con Colores por Periodicidad ====================
+  const ref2 = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Periodicidad de mantenimiento',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const p2 = ref2.page;
+  let y2 = drawSectionHeading(
+    p2,
+    fonts,
+    `PROGRAMA DE MANTENIMIENTO PREVENTIVO Y CORRECTIVO ${ejercicioClean}`,
+    ref2.y,
+    'Colores descriptivos de periodicidad de ejecución y calendarización anual (meses 1 al 12).'
+  );
+  y2 -= 2;
+
+  // Leyenda de colores (7 periodicidades)
+  const C_DIARIO = rgb(0.92, 0.08, 0.08);
+  const C_3DIAS = rgb(0.20, 0.88, 0.14);
+  const C_8DIAS = rgb(0.98, 0.90, 0.08);
+  const C_15DIAS = rgb(0.90, 0.08, 0.88);
+  const C_MES = rgb(0.05, 0.05, 0.90);
+  const C_3MES = rgb(0.26, 0.62, 0.94);
+  const C_6MES = rgb(0.18, 0.18, 0.18);
+
+  const legItems: Array<[ReturnType<typeof rgb>, string]> = [
+    [C_DIARIO, 'DIARIO'],
+    [C_3DIAS, 'CADA TERCER DÍA'],
+    [C_8DIAS, 'CADA OCHO DÍAS'],
+    [C_15DIAS, 'CADA 15 DÍAS'],
+    [C_MES, 'CADA MES'],
+    [C_3MES, 'CADA 3 MESES'],
+    [C_6MES, 'CADA 6 MESES']
+  ];
+  const legH = 38;
+  p2.drawRectangle({ x: tx, y: y2 - legH, width: tw, height: legH, color: cardBg, borderColor: borderCol, borderWidth: 0.6 });
+  p2.drawText('Aplicaciones y ejecuciones de mantenimiento', { x: tx + 8, y: y2 - 11, size: 7.2, font: fonts.bold, color: primary });
+  p2.drawText(`VÁLIDO POR 12 MESES (${ejercicioClean})`, { x: tx + 390, y: y2 - 11, size: 6.9, font: fonts.bold, color: accent });
+  legItems.forEach(([col, lbl], idx) => {
+    const row = idx < 4 ? 0 : 1;
+    const colIdx = idx < 4 ? idx : idx - 4;
+    const lx = tx + 10 + colIdx * 126;
+    const ly = y2 - 23 - row * 12;
+    p2.drawRectangle({ x: lx, y: ly - 1.5, width: 16, height: 8.5, color: col, borderColor: rgb(0.35, 0.35, 0.35), borderWidth: 0.35 });
+    p2.drawText(lbl, { x: lx + 20, y: ly, size: 6.6, font: fonts.bold, color: textDark });
+  });
+  y2 -= legH + 8;
+
+  // Tabla anual calendarizada (Partida | Descripción | 1..12)
+  const descW = 248;
+  const numW = (tw - descW) / 12; // 23 pt
+  const mHdrH = 18;
+  p2.drawRectangle({ x: tx, y: y2 - mHdrH, width: tw, height: mHdrH, color: primary, borderColor: borderCol, borderWidth: 0.5 });
+  p2.drawText('DESCRIPCIÓN', { x: tx + 8, y: y2 - mHdrH + 5.8, size: 7.0, font: fonts.bold, color: rgb(1, 1, 1) });
+  for (let i = 1; i <= 12; i++) {
+    const mx = tx + descW + (i - 1) * numW;
+    p2.drawLine({ start: { x: mx, y: y2 }, end: { x: mx, y: y2 - mHdrH }, thickness: 0.4, color: borderCol });
+    drawCentered(p2, String(i), mx, numW, y2 - mHdrH + 5.8, 6.8, true);
+  }
+  y2 -= mHdrH;
+
+  type ColorCell = { m: number[]; col: ReturnType<typeof rgb> };
+  const all12 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const groups: Array<{
+    title: string;
+    barColor: ReturnType<typeof rgb>;
+    barText: ReturnType<typeof rgb>;
+    rows: Array<{ label: string; cells: ColorCell[] }>;
+  }> = [
+    {
+      title: 'TRABAJOS DE PINTURA',
+      barColor: rgb(0.08, 0.16, 0.72),
+      barText: rgb(1, 1, 1),
+      rows: [
+        { label: 'Pintura de muros y paredes', cells: [{ m: [1, 4, 10], col: C_3DIAS }] },
+        { label: 'Pintura de puertas y salidas de emergencia', cells: [{ m: [1], col: C_15DIAS }] },
+        { label: 'Pintura de barandales de metal', cells: [{ m: [1, 9], col: C_8DIAS }] },
+        { label: 'Pintura de cadenas y tubos (puerta principal)', cells: [{ m: [1], col: C_MES }] },
+        { label: 'Pintura de mamparas de baños', cells: [{ m: [1], col: C_MES }] },
+        { label: 'Pintura de plafones y baño', cells: [{ m: [1], col: C_8DIAS }] },
+        { label: 'Barniz de madera', cells: [{ m: [1], col: C_6MES }] },
+        { label: 'Pintura de marcos de espejos de servicio sanitario', cells: [{ m: [1], col: C_MES }] }
+      ]
+    },
+    {
+      title: 'TRABAJOS DE PLOMERÍA',
+      barColor: rgb(0.05, 0.56, 0.16),
+      barText: rgb(1, 1, 1),
+      rows: [
+        { label: 'Revisión de conexiones de mingitorios y WC', cells: [{ m: all12, col: C_DIARIO }] },
+        { label: 'Desazolve de tuberías sanitarias', cells: [{ m: [1, 9], col: C_8DIAS }] },
+        { label: 'Limpieza profunda de pisos de baños', cells: [{ m: all12, col: C_DIARIO }] },
+        { label: 'Limpieza profunda de lavabos de baños', cells: [{ m: all12, col: C_DIARIO }] },
+        { label: 'Revisión de tuberías hidráulicas y desagües', cells: [{ m: [4, 7, 10], col: C_3DIAS }] }
+      ]
+    },
+    {
+      title: 'TRABAJOS DE ELECTRICIDAD',
+      barColor: rgb(0.76, 0.08, 0.08),
+      barText: rgb(1, 1, 1),
+      rows: [
+        { label: 'Revisión de lámparas de emergencia', cells: [{ m: all12, col: C_DIARIO }] },
+        { label: 'Revisión de lámparas, baños y plafones', cells: [{ m: all12, col: C_DIARIO }] },
+        { label: 'Revisión de plafones', cells: [{ m: all12, col: C_DIARIO }] },
+        { label: 'Revisión de señalamientos de seguridad', cells: [{ m: all12, col: C_DIARIO }] },
+        { label: 'Reparación de herrería en general', cells: [{ m: [1, 4, 7, 10], col: C_3DIAS }] },
+        { label: 'Limpieza general de oficinas y áreas comunes', cells: [{ m: [1], col: C_15DIAS }] }
+      ]
+    },
+    {
+      title: 'ESCALERAS',
+      barColor: C_8DIAS,
+      barText: textDark,
+      rows: [
+        { label: 'Pintura antiderrapante y mantenimiento antioxidante', cells: [{ m: [1], col: C_MES }] }
+      ]
+    },
+    {
+      title: 'AIRES ACONDICIONADOS',
+      barColor: rgb(0.95, 0.56, 0.72),
+      barText: textDark,
+      rows: [
+        { label: 'Mantenimiento preventivo y correctivo en equipos (quincenal)', cells: [{ m: [1], col: C_15DIAS }] },
+        { label: 'Limpieza de filtros y trampas de retorno (semanal)', cells: [{ m: [1, 9], col: C_8DIAS }] },
+        { label: 'Lavado general de equipos (mensual)', cells: [{ m: [1], col: C_MES }] },
+        { label: 'Revisión y cambio de insumos según desgaste (semestral)', cells: [{ m: [1], col: C_MES }] }
+      ]
+    },
+    {
+      title: 'EXTINTORES',
+      barColor: rgb(0.92, 0.36, 0.05),
+      barText: rgb(1, 1, 1),
+      rows: [
+        { label: 'Revisión mensual de caducidad y presión', cells: [{ m: [3], col: C_DIARIO }] },
+        { label: 'Rotación mensual de equipo y extintores', cells: [{ m: [1], col: C_MES }] }
+      ]
+    },
+    {
+      title: 'FUMIGACIÓN',
+      barColor: rgb(0.68, 0.68, 0.68),
+      barText: textDark,
+      rows: [
+        { label: 'Servicio de fumigación con control periódico en todas las áreas', cells: [{ m: [1], col: C_15DIAS }] }
+      ]
+    }
+  ];
+
+  groups.forEach((grp) => {
+    const bh = 13.5;
+    p2.drawRectangle({ x: tx, y: y2 - bh, width: tw, height: bh, color: grp.barColor, borderColor: borderCol, borderWidth: 0.4 });
+    drawCentered(p2, grp.title, tx, tw, y2 - bh + 4, 6.9, true, grp.barText);
+    y2 -= bh;
+
+    grp.rows.forEach((r, ri) => {
+      const rh = 13.2;
+      p2.drawRectangle({ x: tx, y: y2 - rh, width: tw, height: rh, color: ri % 2 === 1 ? rowAlt : rgb(1, 1, 1), borderColor: borderCol, borderWidth: 0.35 });
+      p2.drawText(cleanPdfText(r.label), { x: tx + 6, y: y2 - rh + 4, size: 6.4, font: fonts.regular, color: textDark });
+      for (let i = 1; i <= 12; i++) {
+        const mx = tx + descW + (i - 1) * numW;
+        const match = r.cells.find((c) => c.m.includes(i));
+        if (match) {
+          p2.drawRectangle({ x: mx + 0.3, y: y2 - rh + 0.3, width: numW - 0.6, height: rh - 0.6, color: match.col });
+        }
+        p2.drawLine({ start: { x: mx, y: y2 }, end: { x: mx, y: y2 - rh }, thickness: 0.35, color: borderCol });
+      }
+      y2 -= rh;
+    });
+  });
+
+  return [p1, p2];
+}
+
+
 
 
 
