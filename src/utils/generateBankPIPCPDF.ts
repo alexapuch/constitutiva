@@ -1288,8 +1288,8 @@ export async function generateBankPIPCPDF(
       pushDynamicPages(9102, mediosPages);
     }
 
-    // Hoja única de Verificación de Equipos y Daños en el Inmueble (formato lista de inspección)
-    if (pNum === 118) {
+    // Hoja única de Verificación de Equipos y Daños en el Inmueble (solo BBVA y HSBC; Banamex intacto)
+    if (pNum === 118 && (data.bankId === 'bbva' || data.bankId === 'hsbc')) {
       pushDynamicPages(11801, renderVerificacionEquiposDanosPage(ctx));
     }
 
