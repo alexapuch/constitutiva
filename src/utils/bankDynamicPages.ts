@@ -5738,5 +5738,224 @@ export function renderSubprogramaAuxilioAlertamientoPage(ctx: DynamicRenderCtx):
   return ref.pages;
 }
 
+/**
+ * Hoja única imprimible de Verificación de Equipos y Daños en el Inmueble
+ * (formato lista de inspección con cantidad 1–6, severidad Leve/Medio/Grave y observaciones).
+ */
+export function renderVerificacionEquiposDanosPage(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const primary = getThemePrimary();
+  const accent = getThemeAccent();
+  const cardBg = getThemeCardBg();
+  const rowAlt = rgb(0.96, 0.97, 0.98);
+  const borderCol = rgb(0.55, 0.60, 0.65);
+  const textDark = BANAMEX_DARK_TEXT;
+
+  const ref = makeRef(
+    outDoc,
+    fonts,
+    'RECUPERACIÓN | Verificación de equipos y daños',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const pg = ref.page;
+  let y = drawSectionHeading(
+    pg,
+    fonts,
+    'VERIFICACIÓN DE EQUIPOS Y DAÑOS EN EL INMUEBLE',
+    ref.y,
+    `${cleanPdfText(commercialName)} · Formato de inspección visual de instalaciones y equipos · Ejercicio ${ejercicioClean}.`
+  );
+  y -= 2;
+
+  // Texto descriptivo introductorio
+  y = drawJustifiedBlock(
+    pg,
+    'El presente formato se utiliza durante las revisiones preventivas o inmediatamente después de una emergencia para verificar las condiciones físicas del inmueble, identificar posibles daños en elementos estructurales, no estructurales, instalaciones o equipos, y determinar si es seguro continuar o reanudar operaciones.',
+    44,
+    y,
+    524,
+    fonts.regular,
+    8.5,
+    12.0,
+    textDark
+  );
+  y -= 10;
+
+  // Bloque de datos de llenado (Fecha, Hora inicio/fin, Comité de crisis, Revisó el inmueble)
+  const metaH = 74;
+  pg.drawRectangle({
+    x: 44,
+    y: y - metaH,
+    width: 524,
+    height: metaH,
+    color: cardBg,
+    borderColor: borderCol,
+    borderWidth: 0.6
+  });
+  pg.drawRectangle({ x: 44, y: y - metaH, width: 3.5, height: metaH, color: accent });
+
+  const drawFillLine = (label: string, x: number, ly: number, lineEndX: number) => {
+    pg.drawText(label, { x, y: ly, size: 8.6, font: fonts.bold, color: primary });
+    const lw = fonts.bold.widthOfTextAtSize(label, 8.6);
+    pg.drawLine({
+      start: { x: x + lw + 4, y: ly - 2 },
+      end: { x: lineEndX, y: ly - 2 },
+      thickness: 0.7,
+      color: textDark
+    });
+  };
+
+  drawFillLine('FECHA:', 56, y - 18, 225);
+  drawFillLine('HORA INICIO:', 56, y - 36, 195);
+  drawFillLine('HORA QUE FINALIZÓ:', 215, y - 36, 405);
+  drawFillLine('COMITÉ DE CRISIS:', 56, y - 54, 290);
+  drawFillLine('REVISÓ EL INMUEBLE:', 304, y - 54, 556);
+  y -= metaH + 14;
+
+  // --- Tabla principal: DAÑOS | CANTIDAD (1..6) | DAÑOS (LEVE / MEDIO / GRAVE) | OBSERVACIONES ---
+  const tableX = 44;
+  const colDanosW = 148;
+  const qtyColW = 18; // 6 cols = 108 pt
+  const qtyTotalW = qtyColW * 6;
+  const sevColW = 42; // 3 cols = 126 pt
+  const sevTotalW = sevColW * 3;
+  const obsColW = 524 - colDanosW - qtyTotalW - sevTotalW; // 142 pt
+  const tableW = 524;
+
+  const topHdrH = 19;
+  const subHdrH = 17;
+  const hdrTotalH = topHdrH + subHdrH;
+
+  // Fondo encabezado principal
+  pg.drawRectangle({
+    x: tableX,
+    y: y - hdrTotalH,
+    width: tableW,
+    height: hdrTotalH,
+    color: primary,
+    borderColor: borderCol,
+    borderWidth: 0.7
+  });
+  // Sub-encabezado para 1..6 y LEVE/MEDIO/GRAVE
+  pg.drawRectangle({
+    x: tableX + colDanosW,
+    y: y - hdrTotalH,
+    width: qtyTotalW + sevTotalW,
+    height: subHdrH,
+    color: cardBg,
+    borderColor: borderCol,
+    borderWidth: 0.6
+  });
+
+  // Títulos centrados
+  const drawCentered = (txt: string, x: number, w: number, cy: number, size: number, bold: boolean, color = rgb(1, 1, 1)) => {
+    const f = bold ? fonts.bold : fonts.regular;
+    const tw = f.widthOfTextAtSize(txt, size);
+    pg.drawText(txt, { x: x + (w - tw) / 2, y: cy, size, font: f, color });
+  };
+
+  drawCentered('DAÑOS', tableX, colDanosW, y - hdrTotalH / 2 - 3, 8.6, true);
+  drawCentered('CANTIDAD', tableX + colDanosW, qtyTotalW, y - topHdrH + 5.5, 8.0, true);
+  drawCentered('DAÑOS', tableX + colDanosW + qtyTotalW, sevTotalW, y - topHdrH + 5.5, 8.0, true);
+  drawCentered('OBSERVACIONES', tableX + colDanosW + qtyTotalW + sevTotalW, obsColW, y - hdrTotalH / 2 - 3, 8.4, true);
+
+  for (let i = 0; i < 6; i++) {
+    const qx = tableX + colDanosW + i * qtyColW;
+    pg.drawLine({ start: { x: qx, y: y - topHdrH }, end: { x: qx, y: y - hdrTotalH }, thickness: 0.5, color: borderCol });
+    drawCentered(String(i + 1), qx, qtyColW, y - hdrTotalH + 5, 7.6, true, primary);
+  }
+  const sevLabels = ['LEVE', 'MEDIO', 'GRAVE'];
+  sevLabels.forEach((lbl, i) => {
+    const sx = tableX + colDanosW + qtyTotalW + i * sevColW;
+    pg.drawLine({ start: { x: sx, y: y - topHdrH }, end: { x: sx, y: y - hdrTotalH }, thickness: 0.5, color: borderCol });
+    drawCentered(lbl, sx, sevColW, y - hdrTotalH + 5, 6.9, true, primary);
+  });
+
+  // Separadores verticales principales del encabezado
+  pg.drawLine({ start: { x: tableX + colDanosW, y }, end: { x: tableX + colDanosW, y: y - hdrTotalH }, thickness: 0.7, color: borderCol });
+  pg.drawLine({
+    start: { x: tableX + colDanosW + qtyTotalW, y },
+    end: { x: tableX + colDanosW + qtyTotalW, y: y - hdrTotalH },
+    thickness: 0.7,
+    color: borderCol
+  });
+  pg.drawLine({
+    start: { x: tableX + colDanosW + qtyTotalW + sevTotalW, y },
+    end: { x: tableX + colDanosW + qtyTotalW + sevTotalW, y: y - hdrTotalH },
+    thickness: 0.7,
+    color: borderCol
+  });
+  y -= hdrTotalH;
+
+  const damageRows = [
+    'MUROS CUARTEADOS',
+    'VIDRIOS ROTOS',
+    'PLAFONES CAÍDOS',
+    'LÁMPARAS CAÍDAS',
+    'MUEBLES CAÍDOS',
+    'FUGAS DE AGUA',
+    'CORTOS CIRCUITOS',
+    'CUARTEADURAS EN PISOS',
+    'HUNDIMIENTOS EN PISOS',
+    'PUERTAS DESNIVELADAS',
+    'VENTANAS DESNIVELADAS'
+  ];
+
+  // Altura generosa para que ocupe la hoja entera y se pueda llenar a mano
+  const rowH = 36;
+  damageRows.forEach((label, idx) => {
+    const bg = idx % 2 === 1 ? rowAlt : rgb(1, 1, 1);
+    pg.drawRectangle({
+      x: tableX,
+      y: y - rowH,
+      width: tableW,
+      height: rowH,
+      color: bg,
+      borderColor: borderCol,
+      borderWidth: 0.6
+    });
+    // Etiqueta del daño
+    pg.drawText(cleanPdfText(label), {
+      x: tableX + 8,
+      y: y - rowH / 2 - 2.5,
+      size: 8.1,
+      font: fonts.bold,
+      color: textDark
+    });
+    // Divisiones verticales de Cantidad (1..6)
+    for (let i = 0; i < 6; i++) {
+      const vx = tableX + colDanosW + i * qtyColW;
+      pg.drawLine({ start: { x: vx, y }, end: { x: vx, y: y - rowH }, thickness: 0.5, color: borderCol });
+    }
+    // Divisiones verticales de Severidad (LEVE/MEDIO/GRAVE)
+    for (let i = 0; i < 3; i++) {
+      const vx = tableX + colDanosW + qtyTotalW + i * sevColW;
+      pg.drawLine({ start: { x: vx, y }, end: { x: vx, y: y - rowH }, thickness: 0.5, color: borderCol });
+    }
+    // División Observaciones
+    const obsX = tableX + colDanosW + qtyTotalW + sevTotalW;
+    pg.drawLine({ start: { x: obsX, y }, end: { x: obsX, y: y - rowH }, thickness: 0.6, color: borderCol });
+    y -= rowH;
+  });
+
+  // Nota al pie y líneas de firma
+  y -= 10;
+  pg.drawText(
+    'Nota: Marque con una "X" la cantidad aproximada y el nivel de severidad identificado en cada concepto. En caso de daño grave, reporte de inmediato a la Coordinación General y no autorice el reingreso.',
+    { x: 44, y, size: 6.7, font: fonts.regular, color: BANAMEX_MUTED }
+  );
+  y -= 32;
+
+  pg.drawLine({ start: { x: 64, y }, end: { x: 264, y }, thickness: 0.7, color: textDark });
+  pg.drawLine({ start: { x: 348, y }, end: { x: 548, y }, thickness: 0.7, color: textDark });
+  drawCentered('Nombre y firma de quien verificó', 64, 200, y - 11, 7.6, true, primary);
+  drawCentered('Vo. Bo. Coordinador General de la UIPC', 348, 200, y - 11, 7.6, true, primary);
+
+  return ref.pages;
+}
+
+
 
 

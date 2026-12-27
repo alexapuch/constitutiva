@@ -82,6 +82,7 @@ import {
   renderSalidasEvacuacionP74,
   renderSenalizacionP65,
   renderSubprogramaAuxilioAlertamientoPage,
+  renderVerificacionEquiposDanosPage,
   renderVistaSatelital,
   renderZonasPrincipalesP17
 } from './bankDynamicPages';
@@ -1285,6 +1286,11 @@ export async function generateBankPIPCPDF(
       pushDynamicPages(9101, difusionPages);
       const mediosPages = await renderMediosDifusionPages(ctx);
       pushDynamicPages(9102, mediosPages);
+    }
+
+    // Hoja única de Verificación de Equipos y Daños en el Inmueble (formato lista de inspección)
+    if (pNum === 118) {
+      pushDynamicPages(11801, renderVerificacionEquiposDanosPage(ctx));
     }
 
     // Insertar las 5 páginas de Evacuación Inclusiva inmediatamente después del cierre del procedimiento general de evacuación
