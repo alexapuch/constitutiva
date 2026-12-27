@@ -5956,6 +5956,147 @@ export function renderVerificacionEquiposDanosPage(ctx: DynamicRenderCtx): PDFPa
   return ref.pages;
 }
 
+/**
+ * Página de Clasificación Global, Recomendaciones, Reinicio de Actividades
+ * y Procedimiento de Investigación del Accidente e Incidente (solo BBVA y HSBC).
+ */
+export function renderClasificacionGlobalReinicioPage(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const primary = getThemePrimary();
+  const accent = getThemeAccent();
+  const cardBg = getThemeCardBg();
+  const borderCol = rgb(0.55, 0.60, 0.65);
+  const textDark = BANAMEX_DARK_TEXT;
+
+  const ref = makeRef(
+    outDoc,
+    fonts,
+    'RECUPERACIÓN | Clasificación global y reinicio',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const pg = ref.page;
+  let y = drawSectionHeading(
+    pg,
+    fonts,
+    'CLASIFICACIÓN GLOBAL Y REINICIO DE ACTIVIDADES',
+    ref.y,
+    `${cleanPdfText(commercialName)} · Dictamen preliminar post-emergencia e investigación de incidentes · Ejercicio ${ejercicioClean}.`
+  );
+  y -= 4;
+
+  const drawCentered = (txt: string, x: number, w: number, cy: number, size: number, bold: boolean, color = rgb(1, 1, 1)) => {
+    const f = bold ? fonts.bold : fonts.regular;
+    const tw = f.widthOfTextAtSize(txt, size);
+    pg.drawText(txt, { x: x + (w - tw) / 2, y: cy, size, font: f, color });
+  };
+
+  // --- Bloque Clasificación Global ---
+  const boxX = 44;
+  const boxW = 524;
+  const hdrH = 22;
+
+  pg.drawRectangle({ x: boxX, y: y - hdrH, width: boxW, height: hdrH, color: primary });
+  drawCentered('Clasificación Global', boxX, boxW, y - hdrH + 7, 9.6, true);
+  y -= hdrH;
+
+  // Fila 1: Inspección exterior únicamente / Inspección Interior y Exterior
+  const r1H = 24;
+  pg.drawRectangle({ x: boxX, y: y - r1H, width: boxW, height: r1H, color: rgb(1, 1, 1), borderColor: borderCol, borderWidth: 0.6 });
+  pg.drawText('Inspección exterior únicamente', { x: boxX + 26, y: y - 15, size: 8.5, font: fonts.regular, color: textDark });
+  pg.drawCircle({ x: boxX + 185, y: y - 12, size: 4.5, borderColor: primary, borderWidth: 0.9 });
+  pg.drawText('Inspección interior y exterior', { x: boxX + 310, y: y - 15, size: 8.5, font: fonts.regular, color: textDark });
+  pg.drawCircle({ x: boxX + 462, y: y - 12, size: 4.5, borderColor: primary, borderWidth: 0.9 });
+  y -= r1H;
+
+  // Fila 2: Habitable / Seguridad en Duda / Insegura
+  const r2H = 24;
+  pg.drawRectangle({ x: boxX, y: y - r2H, width: boxW, height: r2H, color: cardBg, borderColor: borderCol, borderWidth: 0.6 });
+  const estados: Array<[string, number]> = [
+    ['Habitable', boxX + 55],
+    ['Seguridad en duda', boxX + 230],
+    ['Insegura', boxX + 415]
+  ];
+  estados.forEach(([lbl, ex]) => {
+    pg.drawText(lbl, { x: ex, y: y - 15, size: 8.6, font: fonts.bold, color: primary });
+    const lw = fonts.bold.widthOfTextAtSize(lbl, 8.6);
+    pg.drawCircle({ x: ex + lw + 12, y: y - 12, size: 4.5, borderColor: primary, borderWidth: 0.9 });
+  });
+  y -= r2H;
+
+  // Fila 3: Inspectores (Indicar profesión) + líneas 1, 2, 3 + Fecha y hora
+  const r3H = 98;
+  pg.drawRectangle({ x: boxX, y: y - r3H, width: boxW, height: r3H, color: rgb(1, 1, 1), borderColor: borderCol, borderWidth: 0.6 });
+  pg.drawText('Inspectores (indicar profesión):', { x: boxX + 12, y: y - 16, size: 8.4, font: fonts.bold, color: primary });
+  pg.drawLine({ start: { x: boxX + 162, y: y - 18 }, end: { x: boxX + boxW - 14, y: y - 18 }, thickness: 0.6, color: textDark });
+  for (let i = 1; i <= 3; i++) {
+    const ly = y - 18 - i * 18;
+    pg.drawText(`${i}.`, { x: boxX + 12, y: ly + 2, size: 8.4, font: fonts.bold, color: primary });
+    pg.drawLine({ start: { x: boxX + 26, y: ly }, end: { x: boxX + boxW - 14, y: ly }, thickness: 0.6, color: textDark });
+  }
+  pg.drawText('Fecha y hora de inspección:', { x: boxX + 12, y: y - 89, size: 8.4, font: fonts.bold, color: primary });
+  pg.drawLine({ start: { x: boxX + 140, y: y - 91 }, end: { x: boxX + boxW - 14, y: y - 91 }, thickness: 0.6, color: textDark });
+  y -= r3H;
+
+  // Sub-encabezado RECOMENDACIONES
+  pg.drawRectangle({ x: boxX, y: y - hdrH, width: boxW, height: hdrH, color: primary });
+  drawCentered('RECOMENDACIONES', boxX, boxW, y - hdrH + 7, 9.2, true);
+  y -= hdrH;
+
+  const recH = 104;
+  pg.drawRectangle({ x: boxX, y: y - recH, width: boxW, height: recH, color: rgb(1, 1, 1), borderColor: borderCol, borderWidth: 0.6 });
+  const drawOpt = (cy: number, txt: string, lineStart?: number) => {
+    pg.drawCircle({ x: boxX + 18, y: cy + 2.5, size: 4.2, borderColor: accent, borderWidth: 0.9 });
+    pg.drawText(txt, { x: boxX + 30, y: cy, size: 8.4, font: fonts.regular, color: textDark });
+    if (typeof lineStart === 'number') {
+      pg.drawLine({ start: { x: lineStart, y: cy - 2 }, end: { x: boxX + boxW - 14, y: cy - 2 }, thickness: 0.6, color: textDark });
+    }
+  };
+  drawOpt(y - 18, 'No requiere revisión futura.');
+  drawOpt(y - 38, 'Es necesaria evaluación detallada (llamar al Director Responsable de Obra).');
+  drawOpt(y - 58, 'Área(s) insegura(s). Colocar barreras en:', boxX + 206);
+  pg.drawLine({ start: { x: boxX + 30, y: y - 72 }, end: { x: boxX + boxW - 14, y: y - 72 }, thickness: 0.6, color: textDark });
+  drawOpt(y - 88, 'Otros (remover elementos en peligro de caer, apuntalar, limpiar, etc.):', boxX + 312);
+  y -= recH + 22;
+
+  // --- Reinicio de actividades ---
+  const drawSubHeading = (title: string) => {
+    pg.drawRectangle({ x: 44, y: y - 2, width: 3.5, height: 13, color: accent });
+    pg.drawText(cleanPdfText(title), { x: 53, y: y + 1, size: 9.8, font: fonts.bold, color: primary });
+    y -= 16;
+  };
+
+  drawSubHeading('REINICIO DE ACTIVIDADES');
+  y = drawJustifiedBlock(
+    pg,
+    'Del resultado de la inspección se determinará la forma, tiempo y lugar en que se reiniciarán las actividades. Para ello, dentro del Programa Interno de Protección Civil se prevé el manejo y custodia de la información vital y estratégica del establecimiento, a efecto de poder reiniciar operaciones a la brevedad y dentro de los rangos de seguridad para la vida de las personas, sus bienes y el entorno.',
+    44,
+    y,
+    524,
+    fonts.regular,
+    8.9,
+    13.0,
+    textDark
+  );
+  y -= 18;
+
+  // --- Procedimiento de investigación del accidente e incidente ---
+  drawSubHeading('PROCEDIMIENTO DE INVESTIGACIÓN DEL ACCIDENTE E INCIDENTE');
+  const invParas = [
+    'El Coordinador de la UIPC, conjuntamente con el Responsable del inmueble y el Jefe de brigadas, procederá a aislar la zona del accidente y convocar a la brevedad posible al equipo de investigación (equipo multidisciplinario formado en el proceso de investigación de accidentes). El nivel ejecutivo o máxima autoridad en el inmueble analizará y autorizará las medidas correctivas adecuadas para evitar la repetición de los accidentes y programará las acciones de restablecimiento de la operación.',
+    'El Responsable del inmueble elaborará el boletín informativo para hacer del conocimiento de todos los colaboradores los hechos del accidente, cuáles fueron sus causas y cuáles serán las medidas correctivas implantadas para evitar la repetición de este tipo de eventos.',
+    'Tan pronto la UIPC cuente con el informe técnico que asegure que no existen riesgos para la vida, los bienes materiales y el entorno ecológico, determinará formalmente el reinicio de las actividades.'
+  ];
+  for (const para of invParas) {
+    y = drawJustifiedBlock(pg, cleanPdfText(para), 44, y, 524, fonts.regular, 8.9, 13.0, textDark);
+    y -= 8;
+  }
+
+  return ref.pages;
+}
+
+
 
 
 

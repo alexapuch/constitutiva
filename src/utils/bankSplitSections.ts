@@ -49,7 +49,7 @@ export const BANK_SPLIT_SECTIONS: BankSplitSectionDef[] = [
   // Emergencia y recuperación
   { id: 'descripcion_alertamiento', label: 'Descripción de alertamiento', filePrefix: 'DESCRIPCION ALERTAMIENTO', v15Pages: [9901, 99], category: 'Emergencia y recuperación' },
   { id: 'plan_emergencia', label: 'Plan de emergencia y evacuación', filePrefix: 'PLAN EMERGENCIA', v15Pages: [100, 1005], category: 'Emergencia y recuperación' },
-  { id: 'reestablecimiento_servicios', label: 'Reestablecimiento de servicios', filePrefix: 'REESTABLECIMIENTO SERVICIOS', v15Pages: [117], category: 'Emergencia y recuperación' },
+  { id: 'reestablecimiento_servicios', label: 'Reestablecimiento de servicios y continuidad', filePrefix: 'REESTABLECIMIENTO SERVICIOS', v15Pages: [117, 11701, 119, 125], category: 'Emergencia y recuperación' },
   { id: 'retorno_instalaciones', label: 'Retorno a las instalaciones', filePrefix: 'RETORNO A LAS INSTALACIONES', v15Pages: [119], category: 'Emergencia y recuperación' }
 ];
 

@@ -55,6 +55,7 @@ import {
   renderAplicacionIncendioP55,
   renderBotiquinesP76,
   renderCartaResponsabilidadP18,
+  renderClasificacionGlobalReinicioPage,
   renderCartografiaP41,
   renderCartografiaRegionalP47,
   renderContinuidadP126,
@@ -1286,6 +1287,11 @@ export async function generateBankPIPCPDF(
       pushDynamicPages(9101, difusionPages);
       const mediosPages = await renderMediosDifusionPages(ctx);
       pushDynamicPages(9102, mediosPages);
+    }
+
+    // Solo BBVA y HSBC: insertar Clasificación Global, Recomendaciones, Reinicio e Investigación después de P117 (Banamex intacto)
+    if (pNum === 117 && (data.bankId === 'bbva' || data.bankId === 'hsbc')) {
+      pushDynamicPages(11701, renderClasificacionGlobalReinicioPage(ctx));
     }
 
     // Hoja única de Verificación de Equipos y Daños en el Inmueble (solo BBVA y HSBC; Banamex intacto)
