@@ -40,7 +40,7 @@ export const BANK_SPLIT_SECTIONS: BankSplitSectionDef[] = [
   { id: 'verificacion_equipos', label: 'Verificación de equipos y daños', filePrefix: 'VERIFICACION EQUIPOS', v15Pages: [11801], category: 'Inventarios y riesgos' },
   { id: 'riesgos_externos', label: 'Riesgos externos (análisis completo)', filePrefix: 'RIESGOS EXTERNOS', v15Pages: [40, 41, 4801, 42, 43, 44, 45, 47, 48, 49, 50], category: 'Inventarios y riesgos' },
   { id: 'listado_riesgos_externos', label: 'Listado de riesgos externos (perturbadores y matrices)', filePrefix: 'LISTADO RIESGOS EXTERNOS', v15Pages: [40, 41, 4801, 47, 48, 49, 50], category: 'Inventarios y riesgos' },
-  { id: 'listado_riesgos_internos', label: 'Listado de riesgos internos', filePrefix: 'LISTADO RIESGOS INTERNOS', v15Pages: [60], category: 'Inventarios y riesgos' },
+  { id: 'listado_riesgos_internos', label: 'Listado de riesgos internos', filePrefix: 'LISTADO RIESGOS INTERNOS', v15Pages: [5101, 51, 52, 53, 60], category: 'Inventarios y riesgos' },
 
   // Simulacros
   { id: 'cedula_simulacro', label: 'Cédula de simulacro', filePrefix: 'CEDULA SIMULACRO', v15Pages: [94, 95], category: 'Simulacros' },

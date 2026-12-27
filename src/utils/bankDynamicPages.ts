@@ -6604,6 +6604,245 @@ export function renderAgentesPerturbadoresMoslerPages(ctx: DynamicRenderCtx): PD
   return [p1, p2, p3, p4];
 }
 
+/**
+ * Listado de Riesgos Internos (Daños estructurales, escaleras, instalaciones hidrosanitarias,
+ * eléctricas, aire acondicionado, elementos no estructurales, acabados y equipos de emergencia).
+ * 2 páginas, solo BBVA y HSBC (Banamex intacto).
+ */
+export function renderListadoRiesgosInternosPages(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const primary = getThemePrimary();
+  const accent = getThemeAccent();
+  const cardBg = getThemeCardBg();
+  const rowAlt = rgb(0.95, 0.96, 0.98);
+  const borderCol = rgb(0.65, 0.69, 0.74);
+  const textDark = BANAMEX_DARK_TEXT;
+  const markBg = rgb(0.84, 0.91, 0.96);
+
+  const tx = 44;
+  const tw = 524;
+  const siW = 32;
+  const noW = 32;
+  const lblW = tw - siW - noW;
+
+  const drawCentered = (pg: PDFPage, txt: string, x: number, w: number, cy: number, size: number, bold: boolean, color = rgb(1, 1, 1)) => {
+    const f = bold ? fonts.bold : fonts.regular;
+    const twTxt = f.widthOfTextAtSize(txt, size);
+    pg.drawText(txt, { x: x + (w - twTxt) / 2, y: cy, size, font: f, color });
+  };
+
+  const drawSectionBar = (pg: PDFPage, y: number, label: string, showCols = true): number => {
+    const h = 15.5;
+    pg.drawRectangle({ x: tx, y: y - h, width: tw, height: h, color: primary, borderColor: borderCol, borderWidth: 0.45 });
+    pg.drawText(cleanPdfText(label), { x: tx + 6, y: y - h + 4.8, size: 7.4, font: fonts.bold, color: rgb(1, 1, 1) });
+    if (showCols) {
+      drawCentered(pg, 'SÍ', tx + lblW, siW, y - h + 4.8, 7.2, true);
+      drawCentered(pg, 'NO', tx + lblW + siW, noW, y - h + 4.8, 7.2, true);
+    }
+    return y - h;
+  };
+
+  const drawYesNoRow = (pg: PDFPage, y: number, label: string, ans: 'SI' | 'NO', idx: number, rH = 13.0): number => {
+    const bg = idx % 2 === 1 ? rowAlt : rgb(1, 1, 1);
+    pg.drawRectangle({ x: tx, y: y - rH, width: tw, height: rH, color: bg, borderColor: borderCol, borderWidth: 0.4 });
+    pg.drawRectangle({
+      x: ans === 'SI' ? tx + lblW + 0.3 : tx + lblW + siW + 0.3,
+      y: y - rH + 0.3,
+      width: siW - 0.6,
+      height: rH - 0.6,
+      color: markBg
+    });
+    pg.drawText(cleanPdfText(label), { x: tx + 6, y: y - rH + 3.9, size: 7.0, font: fonts.regular, color: textDark });
+    pg.drawLine({ start: { x: tx + lblW, y }, end: { x: tx + lblW, y: y - rH }, thickness: 0.4, color: borderCol });
+    pg.drawLine({ start: { x: tx + lblW + siW, y }, end: { x: tx + lblW + siW, y: y - rH }, thickness: 0.4, color: borderCol });
+    drawCentered(pg, 'SÍ', tx + lblW, siW, y - rH + 3.9, 6.8, ans === 'SI', ans === 'SI' ? primary : BANAMEX_MUTED);
+    drawCentered(pg, 'NO', tx + lblW + siW, noW, y - rH + 3.9, 6.8, ans === 'NO', ans === 'NO' ? primary : BANAMEX_MUTED);
+    return y - rH;
+  };
+
+  const drawNoteRow = (pg: PDFPage, y: number, note: string): number => {
+    const lines = wrapTextLines(cleanPdfText(note), fonts.regular, 6.4, tw - 12);
+    const h = lines.length * 8.4 + 5;
+    pg.drawRectangle({ x: tx, y: y - h, width: tw, height: h, color: cardBg, borderColor: borderCol, borderWidth: 0.4 });
+    pg.drawRectangle({ x: tx, y: y - h, width: 2.5, height: h, color: accent });
+    lines.forEach((ln, i) => pg.drawText(ln, { x: tx + 7, y: y - 9 - i * 8.4, size: 6.4, font: fonts.regular, color: textDark }));
+    return y - h;
+  };
+
+  // ==================== PÁGINA 1: Daños Estructurales, Escaleras e Instalaciones ====================
+  const ref1 = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Listado de riesgos internos',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const p1 = ref1.page;
+  let y1 = drawSectionHeading(
+    p1,
+    fonts,
+    'LISTADO DE RIESGOS INTERNOS',
+    ref1.y,
+    `${cleanPdfText(commercialName)} · Inspección visual estructural, escaleras e instalaciones · Ejercicio ${ejercicioClean}.`
+  );
+  y1 -= 1;
+
+  // 1. Daños estructurales
+  y1 = drawSectionBar(p1, y1, 'RIESGOS POR DAÑOS ESTRUCTURALES (evaluación por apreciación visual)');
+  const structItems: Array<[string, 'SI' | 'NO']> = [
+    ['1. Presenta inclinación', 'NO'],
+    ['2. Separación de elementos estructurales', 'NO'],
+    ['3. Deformación de muros, columnas, losas o trabes', 'NO'],
+    ['4. Los muros presentan grietas', 'NO'],
+    ['5. Hundimiento del inmueble', 'NO'],
+    ['6. Grietas en el piso', 'NO']
+  ];
+  structItems.forEach(([lbl, ans], i) => { y1 = drawYesNoRow(p1, y1, lbl, ans, i); });
+  y1 = drawNoteRow(p1, y1, 'Nota: Si respondió afirmativo en alguna de las cuestiones 1 a la 6, se requiere una evaluación detallada realizada por un experto en estructuras, quien emitirá el dictamen técnico conforme a la normativa vigente.');
+  y1 = drawYesNoRow(p1, y1, '7. Existe filtración de agua', 'NO', 0);
+  y1 = drawYesNoRow(p1, y1, '8. Presenta daños en escaleras y rampas', 'NO', 1);
+  y1 = drawYesNoRow(p1, y1, 'Cuenta con dictamen técnico estructural', 'NO', 0);
+  y1 -= 6;
+
+  // Escaleras de servicio y de emergencia (compacto: SÍ/NO + Bueno/Regular/Malo)
+  const drawStairBlock = (title: string) => {
+    const descW = 290;
+    const sW = 28;
+    const nW = 28;
+    const eW = (tw - descW - sW - nW) / 3; // 59.33
+    const hH = 15;
+    p1.drawRectangle({ x: tx, y: y1 - hH, width: tw, height: hH, color: primary, borderColor: borderCol, borderWidth: 0.4 });
+    p1.drawText(title, { x: tx + 6, y: y1 - hH + 4.5, size: 7.2, font: fonts.bold, color: rgb(1, 1, 1) });
+    drawCentered(p1, 'SÍ', tx + descW, sW, y1 - hH + 4.5, 6.8, true);
+    drawCentered(p1, 'NO', tx + descW + sW, nW, y1 - hH + 4.5, 6.8, true);
+    drawCentered(p1, 'Bueno', tx + descW + sW + nW, eW, y1 - hH + 4.5, 6.6, true);
+    drawCentered(p1, 'Regular', tx + descW + sW + nW + eW, eW, y1 - hH + 4.5, 6.6, true);
+    drawCentered(p1, 'Malo', tx + descW + sW + nW + eW * 2, eW, y1 - hH + 4.5, 6.6, true);
+    y1 -= hH;
+    const stairRows = ['Escaleras homogéneas', 'Cuenta con barandal', 'Cuenta con pasamanos', 'Cuenta con cinta antiderrapante', 'Iluminación artificial'];
+    stairRows.forEach((sr, i) => {
+      const rH = 12.2;
+      p1.drawRectangle({ x: tx, y: y1 - rH, width: tw, height: rH, color: i % 2 === 1 ? rowAlt : rgb(1, 1, 1), borderColor: borderCol, borderWidth: 0.35 });
+      p1.drawRectangle({ x: tx + descW + sW + 0.3, y: y1 - rH + 0.3, width: nW - 0.6, height: rH - 0.6, color: markBg });
+      p1.drawText(sr, { x: tx + 6, y: y1 - rH + 3.5, size: 6.8, font: fonts.regular, color: textDark });
+      [descW, descW + sW, descW + sW + nW, descW + sW + nW + eW, descW + sW + nW + eW * 2].forEach((ox) => {
+        p1.drawLine({ start: { x: tx + ox, y: y1 }, end: { x: tx + ox, y: y1 - rH }, thickness: 0.35, color: borderCol });
+      });
+      drawCentered(p1, 'SÍ', tx + descW, sW, y1 - rH + 3.5, 6.4, false, BANAMEX_MUTED);
+      drawCentered(p1, 'NO', tx + descW + sW, nW, y1 - rH + 3.5, 6.4, true, primary);
+      y1 -= rH;
+    });
+    y1 -= 6;
+  };
+  drawStairBlock('Descripción de las escaleras de servicio');
+  drawStairBlock('Descripción de las escaleras de emergencia');
+
+  // Instalaciones de servicio
+  y1 = drawSectionBar(p1, y1, 'RIESGOS POR DEFICIENCIA EN LAS INSTALACIONES DE SERVICIO DEL INMUEBLE');
+  const hidroItems: Array<[string, 'SI' | 'NO']> = [
+    ['1.1 Presenta fugas (instalación hidrosanitaria)', 'NO'],
+    ['1.2 Daños en cisterna', 'NO'],
+    ['1.3 Daños en tuberías', 'NO'],
+    ['1.4 Fuga de agua en sanitarios y baños', 'NO'],
+    ['1.5 Fuga de agua en cocina / comedor', 'NO']
+  ];
+  hidroItems.forEach(([lbl, ans], i) => { y1 = drawYesNoRow(p1, y1, lbl, ans, i, 12.6); });
+
+  const elecItems: Array<[string, 'SI' | 'NO']> = [
+    ['2.1 Subestación (protegida y señalada)', 'NO'],
+    ['2.2 Tablero eléctrico (con tapa y señalado)', 'SI'],
+    ['2.3 Cableado (entubado o empotrado)', 'SI'],
+    ['2.4 Contactos (protegidos)', 'SI'],
+    ['2.5 Interruptores (con tapa protectora)', 'SI'],
+    ['2.6 Lámparas (funcionando)', 'SI'],
+    ['2.7 Lámparas de emergencia (funcionando)', 'SI'],
+    ['2.8 Planta de emergencia', 'NO'],
+    ['2.9 Cajas de distribución', 'SI'],
+    ['Cuenta con dictamen técnico de instalación eléctrica', 'NO']
+  ];
+  elecItems.forEach(([lbl, ans], i) => { y1 = drawYesNoRow(p1, y1, lbl, ans, i, 12.6); });
+
+  // ==================== PÁGINA 2: Aire Acondicionado, No Estructurales, Acabados y Equipos ====================
+  const ref2 = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Listado de riesgos internos (cont.)',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const p2 = ref2.page;
+  let y2 = drawSectionHeading(
+    p2,
+    fonts,
+    'LISTADO DE RIESGOS INTERNOS (CONTINUACIÓN)',
+    ref2.y,
+    'Aire acondicionado, elementos no estructurales, acabados y deficiencias en equipos de emergencia.'
+  );
+  y2 -= 1;
+
+  y2 = drawSectionBar(p2, y2, '3. INSTALACIÓN DE AIRE ACONDICIONADO');
+  const acItems: Array<[string, 'SI' | 'NO']> = [
+    ['La instalación eléctrica se encuentra protegida', 'SI'],
+    ['Cuenta con tierra física', 'SI'],
+    ['Instalaciones especiales', 'NO']
+  ];
+  acItems.forEach(([lbl, ans], i) => { y2 = drawYesNoRow(p2, y2, lbl, ans, i, 12.8); });
+  y2 = drawNoteRow(p2, y2, 'Nota: Si se identifican deficiencias en instalaciones de servicio o eléctricas, se implementarán medidas preventivas o correctivas y, cuando aplique, dictámenes técnicos por Unidad de Verificación o Perito Autorizado.');
+  y2 -= 6;
+
+  y2 = drawSectionBar(p2, y2, 'RIESGOS POR ELEMENTOS NO ESTRUCTURALES (condiciones de inseguridad)');
+  const neItems: Array<[string, 'SI' | 'NO']> = [
+    ['1. Anaqueles y/o estantería', 'NO'],
+    ['2. Vidrios', 'NO'],
+    ['3. Antenas', 'NO'],
+    ['4. Plafones', 'NO'],
+    ['5. Lámparas', 'NO'],
+    ['6. Elevadores', 'NO'],
+    ['7. Cancelería', 'NO'],
+    ['8. Puertas y ventanas', 'NO'],
+    ['9. Elementos suspendidos', 'NO'],
+    ['10. Muros falsos', 'NO']
+  ];
+  neItems.forEach(([lbl, ans], i) => { y2 = drawYesNoRow(p2, y2, lbl, ans, i, 12.6); });
+  y2 = drawNoteRow(p2, y2, 'Nota: Cuestiones 1–6 requieren medidas correctivas; cuestiones 7–10 requieren medidas preventivas.');
+  y2 -= 6;
+
+  y2 = drawSectionBar(p2, y2, 'RIESGOS POR ACABADOS DEL INMUEBLE');
+  const acabItems: Array<[string, 'SI' | 'NO']> = [
+    ['1. Lambrines', 'NO'],
+    ['2. Recubrimiento de material incombustible', 'NO'],
+    ['3. Recubrimiento de material combustible', 'NO'],
+    ['4. Pisos y desniveles', 'NO'],
+    ['5. Pisos falsos', 'NO'],
+    ['6. Losetas y azulejos', 'NO']
+  ];
+  acabItems.forEach(([lbl, ans], i) => { y2 = drawYesNoRow(p2, y2, lbl, ans, i, 12.6); });
+  y2 -= 6;
+
+  y2 = drawSectionBar(p2, y2, 'RIESGO POR DEFICIENCIAS EN LOS EQUIPOS Y SERVICIOS DE EMERGENCIA');
+  const eqItems: Array<[string, 'SI' | 'NO']> = [
+    ['1. Sistema de alertamiento', 'NO'],
+    ['2. Sistema contra incendio', 'NO'],
+    ['3. Extintores', 'NO'],
+    ['4. Equipo de protección personal para atención de emergencia', 'NO'],
+    ['5. Material y equipo para atención de emergencia', 'NO'],
+    ['6. Rutas de evacuación', 'NO'],
+    ['7. Salidas de emergencia', 'NO'],
+    ['8. Señalización', 'NO'],
+    ['9. Brigadas de emergencia', 'NO'],
+    ['10. Sistemas de comunicación de emergencia', 'NO'],
+    ['11. Zonas de seguridad y de conteo', 'NO'],
+    ['12. Servicios médicos o de primeros auxilios', 'NO']
+  ];
+  eqItems.forEach(([lbl, ans], i) => { y2 = drawYesNoRow(p2, y2, lbl, ans, i, 12.5); });
+  drawNoteRow(p2, y2, 'Nota: Si respondió afirmativo en alguna de las cuestiones 1 a la 12 (carencia, insuficiencia o inoperancia), se requiere implementar medidas correctivas inmediatas.');
+
+  return [p1, p2];
+}
+
+
 
 
 
