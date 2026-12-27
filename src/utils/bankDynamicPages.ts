@@ -6096,6 +6096,515 @@ export function renderClasificacionGlobalReinicioPage(ctx: DynamicRenderCtx): PD
   return ref.pages;
 }
 
+/**
+ * Clasificación de Agentes Perturbadores (5 grupos), resumen de vulnerabilidad regional
+ * y evaluación mediante Método Mosler (4 páginas, solo BBVA y HSBC; Banamex intacto).
+ */
+export function renderAgentesPerturbadoresMoslerPages(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const primary = getThemePrimary();
+  const accent = getThemeAccent();
+  const cardBg = getThemeCardBg();
+  const rowAlt = rgb(0.95, 0.96, 0.98);
+  const borderCol = rgb(0.65, 0.69, 0.74);
+  const textDark = BANAMEX_DARK_TEXT;
+  const bankName = (BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex).name;
+  const munLabel = (data.municipio || 'Benito Juárez (Cancún)').trim();
+
+  const drawCentered = (pg: PDFPage, txt: string, x: number, w: number, cy: number, size: number, bold: boolean, color = rgb(1, 1, 1)) => {
+    const f = bold ? fonts.bold : fonts.regular;
+    const tw = f.widthOfTextAtSize(txt, size);
+    pg.drawText(txt, { x: x + (w - tw) / 2, y: cy, size, font: f, color });
+  };
+
+  // ==================== PÁGINA 1: Clasificación de los 5 Grupos ====================
+  const ref1 = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Agentes perturbadores',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const p1 = ref1.page;
+  let y1 = drawSectionHeading(
+    p1,
+    fonts,
+    'RIESGOS — AGENTES PERTURBADORES',
+    ref1.y,
+    `${cleanPdfText(commercialName)} · Clasificación por origen (Método Mosler) · ${munLabel}`
+  );
+  y1 -= 2;
+
+  y1 = drawJustifiedBlock(
+    p1,
+    'Son el conjunto de acciones que pueden alterar el funcionamiento normal de los sistemas afectables y producir en ellos un estado de alto riesgo, siniestro o desastre; son de origen natural o antrópico. Evaluados con la metodología del Método Mosler, se clasifican en cinco grupos por su origen y cada uno se divide en fenómenos perturbadores:',
+    44,
+    y1,
+    524,
+    fonts.regular,
+    8.5,
+    12.0,
+    textDark
+  );
+  y1 -= 10;
+
+  const groups: Array<{ group: string; items: string[] }> = [
+    {
+      group: 'Geológicos',
+      items: [
+        'Sismos',
+        'Erupciones y emisiones volcánicas',
+        'Tsunamis (maremotos)',
+        'Inestabilidad de laderas',
+        'Flujos',
+        'Derrumbes',
+        'Hundimientos regionales y locales',
+        'Subsidencia (hundimiento vertical)',
+        'Agrietamientos'
+      ]
+    },
+    {
+      group: 'Hidrometeorológicos',
+      items: [
+        'Ciclones tropicales (huracanes)',
+        'Lluvias extremas',
+        'Inundaciones pluviales, fluviales, costeras y lacustres',
+        'Tormentas de nieve, granizo, polvo y eléctricas',
+        'Heladas y nevadas',
+        'Sequías',
+        'Ondas cálidas y gélidas',
+        'Tornados'
+      ]
+    },
+    {
+      group: 'Químico-Tecnológicos',
+      items: ['Incendios', 'Explosiones', 'Fugas tóxicas', 'Radiaciones', 'Derrames']
+    },
+    {
+      group: 'Sanitario-Ecológicos',
+      items: [
+        'Epidemias o plagas',
+        'Contaminación del aire',
+        'Contaminación del agua',
+        'Contaminación del suelo',
+        'Contaminación de alimentos'
+      ]
+    },
+    {
+      group: 'Socio-organizativos',
+      items: [
+        'Demostraciones de inconformidad social',
+        'Concentración masiva de población',
+        'Terrorismo, sabotaje y vandalismo',
+        'Accidentes aéreos, marítimos o terrestres',
+        'Interrupción o afectación de servicios básicos o infraestructura estratégica'
+      ]
+    }
+  ];
+
+  const tx = 44;
+  const gw = 132;
+  const fw = 392;
+  const hdrH = 19;
+  p1.drawRectangle({ x: tx, y: y1 - hdrH, width: 524, height: hdrH, color: primary });
+  drawCentered(p1, 'GRUPO', tx, gw, y1 - hdrH + 6, 8.2, true);
+  drawCentered(p1, 'FENÓMENO PERTURBADOR', tx + gw, fw, y1 - hdrH + 6, 8.2, true);
+  y1 -= hdrH;
+
+  const itemH = 15.2;
+  groups.forEach((g, gi) => {
+    const gh = g.items.length * itemH;
+    p1.drawRectangle({
+      x: tx,
+      y: y1 - gh,
+      width: gw,
+      height: gh,
+      color: gi % 2 === 0 ? cardBg : rowAlt,
+      borderColor: borderCol,
+      borderWidth: 0.55
+    });
+    drawCentered(p1, cleanPdfText(g.group), tx, gw, y1 - gh / 2 - 2.5, 8.3, true, primary);
+    g.items.forEach((it, ii) => {
+      const iy = y1 - ii * itemH;
+      p1.drawRectangle({
+        x: tx + gw,
+        y: iy - itemH,
+        width: fw,
+        height: itemH,
+        color: ii % 2 === 1 ? rowAlt : rgb(1, 1, 1),
+        borderColor: borderCol,
+        borderWidth: 0.45
+      });
+      p1.drawText(cleanPdfText(it), {
+        x: tx + gw + 8,
+        y: iy - itemH + 4.8,
+        size: 7.7,
+        font: fonts.regular,
+        color: textDark
+      });
+    });
+    y1 -= gh;
+  });
+
+  // ==================== PÁGINA 2: Vulnerabilidad por Fenómeno (Resumen Regional) ====================
+  const ref2 = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Vulnerabilidad por fenómeno',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const p2 = ref2.page;
+  let y2 = drawSectionHeading(
+    p2,
+    fonts,
+    'ANÁLISIS DE VULNERABILIDAD POR FENÓMENO',
+    ref2.y,
+    `Extracto regional basado en el Atlas Nacional de Riesgos (CENAPRED) · ${munLabel} · ${bankName}`
+  );
+  y2 -= 2;
+
+  const vulnRows: Array<[string, string, string, string]> = [
+    ['Geológicos', 'Sismos', 'Bajo', 'Baja sismicidad histórica en la península; aceleraciones menores al 10% de la gravedad.'],
+    ['Geológicos', 'Tsunamis (maremotos)', 'Bajo', 'Probabilidad baja en la costa de Quintana Roo; se mantiene monitoreo oficial preventivo.'],
+    ['Geológicos', 'Derrumbes / Hundimientos / Agrietamientos', 'Bajo', 'Suelo kárstico con oquedades puntuales; sin antecedentes directos graves en la sucursal.'],
+    ['Hidrometeorológicos', 'Ciclones tropicales (huracanes)', 'Alto', 'Fenómeno de mayor severidad en la zona (temporada junio–noviembre). Aplicar SIAT-CT.'],
+    ['Hidrometeorológicos', 'Lluvias extremas e inundaciones', 'Alto', 'Precipitaciones intensas generan encharcamientos pluviales y afectación de vialidades.'],
+    ['Hidrometeorológicos', 'Tormentas eléctricas', 'Medio', 'Descargas eléctricas frecuentes asociadas a canales de baja presión y temporada de lluvias.'],
+    ['Hidrometeorológicos', 'Granizo / Ondas cálidas', 'Bajo', 'Eventos poco frecuentes de granizo; operación en interiores climatizados reduce exposición al calor.'],
+    ['Químico-Tecnológicos', 'Incendios y explosiones', 'Medio', 'Riesgo operativo y de entorno comercial; contar con extintores vigentes y brigada capacitada.'],
+    ['Químico-Tecnológicos', 'Fugas o derrames', 'Medio', 'Presencia urbana y de locales cercanos con Gas LP o sustancias de limpieza/mantenimiento.'],
+    ['Sanitario-Ecológicos', 'Epidemias', 'Alto', 'Atención directa al público con alta rotación de visitantes; aplicar protocolos sanitarios.'],
+    ['Sanitario-Ecológicos', 'Plagas / Contaminación (agua, aire, suelo)', 'Bajo', 'Controlado mediante fumigación periódica y manejo adecuado de residuos urbanos.'],
+    ['Socio-organizativos', 'Concentraciones masivas', 'Bajo', 'Operación interior controlada; seguimiento a cierres viales o eventos en la zona.'],
+    ['Socio-organizativos', 'Interrupción de servicios básicos', 'Medio', 'Posible suspensión de energía, agua o conectividad ante tormentas o mantenimiento mayor.'],
+    ['Socio-organizativos', 'Accidentes terrestres', 'Bajo', 'Tránsito vehicular en vialidades cercanas; sin riesgo marítimo directo para el inmueble.'],
+    ['Socio-organizativos', 'Terrorismo, sabotaje y vandalismo', 'Medio', 'Por giro bancario y entorno urbano, se aplican protocolos corporativos de seguridad.']
+  ];
+
+  const vcW = [96, 128, 52, 248];
+  const vHdrH = 19;
+  p2.drawRectangle({ x: tx, y: y2 - vHdrH, width: 524, height: vHdrH, color: primary });
+  let vx = tx;
+  ['GRUPO', 'FENÓMENO', 'NIVEL', 'SÍNTESIS Y VULNERABILIDAD DEL INMUEBLE'].forEach((h, i) => {
+    drawCentered(p2, h, vx, vcW[i], y2 - vHdrH + 6, 7.1, true);
+    vx += vcW[i];
+  });
+  y2 -= vHdrH;
+
+  vulnRows.forEach(([grp, fen, niv, syn], idx) => {
+    const synLines = wrapTextLines(cleanPdfText(syn), fonts.regular, 7.1, vcW[3] - 10);
+    const fenLines = wrapTextLines(cleanPdfText(fen), fonts.bold, 7.1, vcW[1] - 8);
+    const rH = Math.max(synLines.length, fenLines.length, 1) * 9.8 + 8;
+    const levelColor =
+      niv === 'Alto' ? rgb(0.99, 0.89, 0.89) : niv === 'Medio' ? rgb(1.0, 0.96, 0.82) : rgb(0.89, 0.96, 0.90);
+    const levelTxtColor =
+      niv === 'Alto' ? rgb(0.65, 0.11, 0.11) : niv === 'Medio' ? rgb(0.55, 0.36, 0.0) : rgb(0.11, 0.45, 0.18);
+
+    p2.drawRectangle({
+      x: tx,
+      y: y2 - rH,
+      width: 524,
+      height: rH,
+      color: idx % 2 === 1 ? rowAlt : rgb(1, 1, 1),
+      borderColor: borderCol,
+      borderWidth: 0.45
+    });
+    p2.drawRectangle({
+      x: tx + vcW[0] + vcW[1],
+      y: y2 - rH + 0.5,
+      width: vcW[2],
+      height: rH - 1,
+      color: levelColor
+    });
+    let cx = tx;
+    p2.drawText(cleanPdfText(grp), { x: cx + 5, y: y2 - rH / 2 - 2.3, size: 6.9, font: fonts.bold, color: primary });
+    cx += vcW[0];
+    p2.drawLine({ start: { x: cx, y: y2 }, end: { x: cx, y: y2 - rH }, thickness: 0.45, color: borderCol });
+    fenLines.forEach((ln, li) => {
+      p2.drawText(ln, { x: cx + 4, y: y2 - 10 - li * 9.5, size: 7.0, font: fonts.bold, color: textDark });
+    });
+    cx += vcW[1];
+    p2.drawLine({ start: { x: cx, y: y2 }, end: { x: cx, y: y2 - rH }, thickness: 0.45, color: borderCol });
+    drawCentered(p2, niv, cx, vcW[2], y2 - rH / 2 - 2.3, 7.1, true, levelTxtColor);
+    cx += vcW[2];
+    p2.drawLine({ start: { x: cx, y: y2 }, end: { x: cx, y: y2 - rH }, thickness: 0.45, color: borderCol });
+    synLines.forEach((ln, li) => {
+      p2.drawText(ln, { x: cx + 5, y: y2 - 10 - li * 9.5, size: 7.0, font: fonts.regular, color: textDark });
+    });
+    y2 -= rH;
+  });
+
+  y2 -= 10;
+  p2.drawText(
+    'Fuente de referencia: Atlas Nacional de Riesgos (http://www.atlasnacionalderiesgos.gob.mx/) — CENAPRED.',
+    { x: 44, y: y2, size: 6.8, font: fonts.regular, color: BANAMEX_MUTED }
+  );
+
+  // ==================== PÁGINA 3: Metodología Método Mosler ====================
+  const ref3 = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Metodología Método Mosler',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const p3 = ref3.page;
+  let y3 = drawSectionHeading(
+    p3,
+    fonts,
+    'EVALUACIÓN GENERAL Y DIAGNÓSTICO (MÉTODO MOSLER)',
+    ref3.y,
+    'Fases, criterios de valoración (1 a 5), fórmulas de cálculo y escala de clasificación de riesgo.'
+  );
+  y3 -= 2;
+
+  y3 = drawJustifiedBlock(
+    p3,
+    'El Método Mosler permite identificar, analizar y evaluar los factores que influyen en la manifestación de un riesgo, cuantificando su magnitud en cuatro fases: Fase 1 (Definición del peligro), Fase 2 (Análisis de riesgo y asignación de criterios), Fase 3 (Evaluación mediante fórmulas) y Fase 4 (Cálculo y clasificación de riesgo).',
+    44,
+    y3,
+    524,
+    fonts.regular,
+    8.3,
+    11.8,
+    textDark
+  );
+  y3 -= 10;
+
+  const drawCriteriaBox = (bx: number, by: number, title: string, rows: [string, string][]) => {
+    const bw = 254;
+    const bhH = 16;
+    const rH = 13.5;
+    p3.drawRectangle({ x: bx, y: by - bhH, width: bw, height: bhH, color: primary });
+    drawCentered(p3, title, bx, bw, by - bhH + 5, 7.5, true);
+    let cy = by - bhH;
+    rows.forEach(([num, lbl], i) => {
+      p3.drawRectangle({
+        x: bx,
+        y: cy - rH,
+        width: bw,
+        height: rH,
+        color: i % 2 === 1 ? rowAlt : rgb(1, 1, 1),
+        borderColor: borderCol,
+        borderWidth: 0.45
+      });
+      p3.drawLine({ start: { x: bx + 26, y: cy }, end: { x: bx + 26, y: cy - rH }, thickness: 0.45, color: borderCol });
+      drawCentered(p3, num, bx, 26, cy - rH + 4, 7.3, true, primary);
+      p3.drawText(cleanPdfText(lbl), { x: bx + 33, y: cy - rH + 4, size: 7.3, font: fonts.regular, color: textDark });
+      cy -= rH;
+    });
+    return cy;
+  };
+
+  const cPairs: Array<[string, [string, string][], string, [string, string][]]> = [
+    [
+      'Criterio de Función (F)',
+      [['1', 'Muy levemente'], ['2', 'Levemente'], ['3', 'Medianamente'], ['4', 'Gravemente'], ['5', 'Muy gravemente']],
+      'Criterio de Sustitución (S)',
+      [['1', 'Muy fácilmente'], ['2', 'Fácilmente'], ['3', 'Sin muchas dificultades'], ['4', 'Difícilmente'], ['5', 'Muy difícilmente']]
+    ],
+    [
+      'Criterio de Profundidad (P)',
+      [['1', 'Perturbaciones muy leves'], ['2', 'Perturbaciones leves'], ['3', 'Perturbaciones limitadas'], ['4', 'Perturbaciones graves'], ['5', 'Perturbaciones muy graves']],
+      'Criterio de Extensión (E)',
+      [['1', 'Individual'], ['2', 'Local'], ['3', 'Regional'], ['4', 'Nacional'], ['5', 'Internacional']]
+    ],
+    [
+      'Criterio de Agresión (A)',
+      [['1', 'Muy reducida'], ['2', 'Reducida'], ['3', 'Normal'], ['4', 'Elevada'], ['5', 'Muy elevada']],
+      'Criterio de Vulnerabilidad (V)',
+      [['1', 'Muy reducida'], ['2', 'Reducida'], ['3', 'Normal'], ['4', 'Elevada'], ['5', 'Muy elevada']]
+    ]
+  ];
+
+  for (const [tL, rL, tR, rR] of cPairs) {
+    drawCriteriaBox(44, y3, tL, rL);
+    y3 = drawCriteriaBox(314, y3, tR, rR) - 12;
+  }
+
+  // Fórmulas Fase 3
+  p3.drawRectangle({ x: 44, y: y3 - 78, width: 524, height: 78, color: cardBg, borderColor: borderCol, borderWidth: 0.6 });
+  p3.drawRectangle({ x: 44, y: y3 - 78, width: 3.5, height: 78, color: accent });
+  p3.drawText('FASE 3 — FÓRMULAS DE EVALUACIÓN DEL RIESGO', { x: 56, y: y3 - 15, size: 8.4, font: fonts.bold, color: primary });
+  p3.drawText('•  Importancia del suceso:   I = F × S        |        Daños ocasionados:   D = P × E', { x: 56, y: y3 - 31, size: 8.0, font: fonts.regular, color: textDark });
+  p3.drawText('•  Carácter del riesgo:         C = I + D = (F × S) + (P × E)', { x: 56, y: y3 - 45, size: 8.0, font: fonts.bold, color: textDark });
+  p3.drawText('•  Probabilidad:                  P = A × V', { x: 56, y: y3 - 59, size: 8.0, font: fonts.bold, color: textDark });
+  p3.drawText('•  Cuantificación del riesgo:  ER = C × P', { x: 56, y: y3 - 72, size: 8.1, font: fonts.bold, color: accent });
+  y3 -= 94;
+
+  // Escala Fase 4
+  p3.drawRectangle({ x: 130, y: y3 - 18, width: 352, height: 18, color: primary });
+  drawCentered(p3, 'FASE 4 — VALOR (ER)', 130, 176, y3 - 12.5, 7.8, true);
+  drawCentered(p3, 'CLASE DE RIESGO', 306, 176, y3 - 12.5, 7.8, true);
+  y3 -= 18;
+  const scaleRows: Array<[string, string, [number, number, number]]> = [
+    ['Entre 2 y 250', 'Muy reducido', [0.85, 0.96, 0.87]],
+    ['Entre 251 y 500', 'Reducido', [0.90, 0.97, 0.88]],
+    ['Entre 501 y 750', 'Normal', [1.0, 0.96, 0.78]],
+    ['Entre 751 y 1,000', 'Elevado', [1.0, 0.89, 0.82]],
+    ['Entre 1,001 y 1,250', 'Muy elevado', [0.99, 0.84, 0.84]]
+  ];
+  scaleRows.forEach(([range, cls, rgbArr]) => {
+    p3.drawRectangle({
+      x: 130,
+      y: y3 - 16,
+      width: 176,
+      height: 16,
+      color: rgb(1, 1, 1),
+      borderColor: borderCol,
+      borderWidth: 0.45
+    });
+    p3.drawRectangle({
+      x: 306,
+      y: y3 - 16,
+      width: 176,
+      height: 16,
+      color: rgb(rgbArr[0], rgbArr[1], rgbArr[2]),
+      borderColor: borderCol,
+      borderWidth: 0.45
+    });
+    drawCentered(p3, range, 130, 176, y3 - 11.2, 7.8, false, textDark);
+    drawCentered(p3, cls, 306, 176, y3 - 11.2, 7.8, true, textDark);
+    y3 -= 16;
+  });
+
+  // ==================== PÁGINA 4: Resultado Mosler y Prioridades ====================
+  const ref4 = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Resultado evaluación Mosler',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const p4 = ref4.page;
+  let y4 = drawSectionHeading(
+    p4,
+    fonts,
+    'RESULTADO DE LA EVALUACIÓN — MÉTODO MOSLER',
+    ref4.y,
+    `${cleanPdfText(commercialName)} · Matriz consolidada de riesgos externos y prioridades de atención.`
+  );
+  y4 -= 2;
+
+  const resRows: Array<[string, string, 'SI' | 'NO', string, string]> = [
+    ['Geológicos', 'Sismos', 'SI', '32', 'Muy Reducido'],
+    ['Geológicos', 'Erupciones y emisiones volcánicas', 'NO', '', ''],
+    ['Geológicos', 'Tsunamis (maremotos)', 'NO', '', ''],
+    ['Geológicos', 'Inestabilidad de laderas', 'NO', '', ''],
+    ['Geológicos', 'Flujos (lodo)', 'NO', '', ''],
+    ['Geológicos', 'Derrumbes', 'NO', '', ''],
+    ['Geológicos', 'Hundimientos regionales y locales', 'SI', '108', 'Muy Reducido'],
+    ['Geológicos', 'Subsidencia (hundimiento vertical)', 'NO', '', ''],
+    ['Geológicos', 'Agrietamientos', 'SI', '84', 'Muy Reducido'],
+    ['Hidrometeorológicos', 'Ciclones tropicales (huracanes)', 'SI', '650', 'Normal'],
+    ['Hidrometeorológicos', 'Lluvias extremas', 'SI', '400', 'Reducido'],
+    ['Hidrometeorológicos', 'Inundaciones pluviales, fluviales, costeras y lacustres', 'SI', '280', 'Reducido'],
+    ['Hidrometeorológicos', 'Tormentas de nieve, granizo, polvo, eléctricas', 'SI', '48', 'Muy Reducido'],
+    ['Hidrometeorológicos', 'Heladas y nevadas', 'NO', '', ''],
+    ['Hidrometeorológicos', 'Sequías', 'NO', '', ''],
+    ['Hidrometeorológicos', 'Ondas cálidas y gélidas', 'NO', '', ''],
+    ['Hidrometeorológicos', 'Tornados', 'NO', '', ''],
+    ['Químico-Tecnológicos', 'Incendios', 'SI', '600', 'Normal'],
+    ['Químico-Tecnológicos', 'Explosiones', 'SI', '425', 'Reducido'],
+    ['Químico-Tecnológicos', 'Fugas tóxicas', 'NO', '', ''],
+    ['Químico-Tecnológicos', 'Radiaciones', 'NO', '', ''],
+    ['Químico-Tecnológicos', 'Derrames', 'NO', '', ''],
+    ['Sanitario-Ecológicos', 'Epidemias y plagas', 'SI', '640', 'Normal'],
+    ['Sanitario-Ecológicos', 'Contaminación del aire', 'NO', '', ''],
+    ['Sanitario-Ecológicos', 'Contaminación del agua', 'NO', '', ''],
+    ['Sanitario-Ecológicos', 'Contaminación del suelo', 'NO', '', ''],
+    ['Sanitario-Ecológicos', 'Contaminación de alimentos', 'NO', '', ''],
+    ['Socio-organizativos', 'Demostraciones de inconformidad social', 'NO', '', ''],
+    ['Socio-organizativos', 'Concentraciones masivas de población', 'NO', '', ''],
+    ['Socio-organizativos', 'Terrorismo, sabotaje, vandalismo', 'SI', '256', 'Reducido'],
+    ['Socio-organizativos', 'Accidentes aéreos, marítimos o terrestres', 'SI', '375', 'Reducido'],
+    ['Socio-organizativos', 'Interrupción de servicios básicos / infraestructura', 'SI', '200', 'Muy Reducido']
+  ];
+
+  const rcW = [98, 250, 44, 42, 90];
+  p4.drawRectangle({ x: tx, y: y4 - 17, width: 524, height: 17, color: primary });
+  let rx = tx;
+  ['GRUPO', 'FENÓMENO', 'EXISTE', 'ER', 'PRIORIDAD'].forEach((h, i) => {
+    drawCentered(p4, h, rx, rcW[i], y4 - 11.5, 7.2, true);
+    rx += rcW[i];
+  });
+  y4 -= 17;
+
+  const rRowH = 13.4;
+  resRows.forEach(([grp, fen, ex, er, prio], idx) => {
+    const bg = idx % 2 === 1 ? rowAlt : rgb(1, 1, 1);
+    const prioBg =
+      prio === 'Normal'
+        ? rgb(1.0, 0.95, 0.72)
+        : prio === 'Reducido'
+          ? rgb(0.84, 0.95, 0.85)
+          : prio === 'Muy Reducido'
+            ? rgb(0.75, 0.92, 0.78)
+            : bg;
+
+    p4.drawRectangle({ x: tx, y: y4 - rRowH, width: 524, height: rRowH, color: bg, borderColor: borderCol, borderWidth: 0.4 });
+    if (prio) {
+      p4.drawRectangle({
+        x: tx + rcW[0] + rcW[1] + rcW[2] + 0.3,
+        y: y4 - rRowH + 0.3,
+        width: rcW[3] + rcW[4] - 0.6,
+        height: rRowH - 0.6,
+        color: prioBg
+      });
+    }
+    let cx = tx;
+    p4.drawText(grp, { x: cx + 4, y: y4 - rRowH + 4, size: 6.4, font: fonts.bold, color: primary });
+    cx += rcW[0];
+    p4.drawLine({ start: { x: cx, y: y4 }, end: { x: cx, y: y4 - rRowH }, thickness: 0.4, color: borderCol });
+    p4.drawText(cleanPdfText(fen), { x: cx + 5, y: y4 - rRowH + 4, size: 6.6, font: fonts.regular, color: textDark });
+    cx += rcW[1];
+    p4.drawLine({ start: { x: cx, y: y4 }, end: { x: cx, y: y4 - rRowH }, thickness: 0.4, color: borderCol });
+    drawCentered(p4, ex, cx, rcW[2], y4 - rRowH + 4, 6.6, ex === 'SI', ex === 'SI' ? primary : BANAMEX_MUTED);
+    cx += rcW[2];
+    p4.drawLine({ start: { x: cx, y: y4 }, end: { x: cx, y: y4 - rRowH }, thickness: 0.4, color: borderCol });
+    if (er) drawCentered(p4, er, cx, rcW[3], y4 - rRowH + 4, 6.6, true, textDark);
+    cx += rcW[3];
+    p4.drawLine({ start: { x: cx, y: y4 }, end: { x: cx, y: y4 - rRowH }, thickness: 0.4, color: borderCol });
+    if (prio) drawCentered(p4, prio, cx, rcW[4], y4 - rRowH + 4, 6.5, true, textDark);
+    y4 -= rRowH;
+  });
+
+  // Prioridades de atención (1–9)
+  y4 -= 12;
+  p4.drawRectangle({ x: 44, y: y4 - 72, width: 524, height: 72, color: cardBg, borderColor: borderCol, borderWidth: 0.55 });
+  p4.drawRectangle({ x: 44, y: y4 - 72, width: 3.5, height: 72, color: accent });
+  p4.drawText('Con base en el análisis anterior, las prioridades de atención por mayor nivel de riesgo son:', {
+    x: 55,
+    y: y4 - 13,
+    size: 7.6,
+    font: fonts.bold,
+    color: primary
+  });
+  const prioLeft = [
+    '1. Ciclones tropicales (Huracanes)',
+    '2. Epidemias y plagas',
+    '3. Incendios',
+    '4. Explosiones',
+    '5. Lluvias extremas'
+  ];
+  const prioRight = [
+    '6. Accidentes aéreos, marítimos o terrestres',
+    '7. Inundaciones',
+    '8. Terrorismo, sabotaje, vandalismo',
+    '9. Interrupción o afectación de servicios básicos'
+  ];
+  prioLeft.forEach((t, i) => p4.drawText(t, { x: 58, y: y4 - 27 - i * 10, size: 7.2, font: fonts.bold, color: textDark }));
+  prioRight.forEach((t, i) => p4.drawText(t, { x: 295, y: y4 - 27 - i * 10, size: 7.2, font: fonts.regular, color: textDark }));
+
+  return [p1, p2, p3, p4];
+}
+
+
 
 
 
