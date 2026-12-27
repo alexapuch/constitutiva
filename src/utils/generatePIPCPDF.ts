@@ -191,19 +191,11 @@ async function renderPdfPageToCanvas(
   return canvas;
 }
 
-const basePdfBytesCache = new Map<string, ArrayBuffer>();
+import { fetchCachedPdfTemplateBytes } from './pdfTemplateCache';
 
 async function loadPdfDocument(url: string): Promise<any> {
-  let arrayBuffer = basePdfBytesCache.get(url);
-  if (!arrayBuffer) {
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error(`No se pudo cargar el archivo PDF base (${res.status}): ${url}`);
-    }
-    arrayBuffer = await res.arrayBuffer();
-    basePdfBytesCache.set(url, arrayBuffer);
-  }
-  return await pdfjs.getDocument({ data: new Uint8Array(arrayBuffer.slice(0)) }).promise;
+  const arrayBuffer = await fetchCachedPdfTemplateBytes(url);
+  return await pdfjs.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
 }
 
 /**

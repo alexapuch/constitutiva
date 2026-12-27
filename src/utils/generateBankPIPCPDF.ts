@@ -10,6 +10,7 @@ import {
   translatePlaceToSpanishCategory
 } from './pipcBankTypes';
 import { savePdf } from './savePdf';
+import { fetchCachedPdfTemplateBytes } from './pdfTemplateCache';
 import {
   BANAMEX_DARK_TEXT,
   BANAMEX_MUTED,
@@ -94,8 +95,6 @@ export interface BankPDFResult {
   rawBytes?: Uint8Array;
   v15PageGroups?: Record<number, number[]>;
 }
-
-const bankTemplateBytesCache = new Map<string, ArrayBuffer>();
 
 interface DocImageCacheEntry {
   promise: Promise<import('pdf-lib').PDFImage | null>;
@@ -302,16 +301,7 @@ export async function generateBankPIPCPDF(
   report('Descargando machote institucional Banamex V15...', 5);
 
   const templateUrl = getBankTemplateAssetUrl(data.bankId);
-  let srcBytes = bankTemplateBytesCache.get(templateUrl);
-  if (!srcBytes) {
-    const res = await fetch(templateUrl);
-    if (!res.ok) {
-      throw new Error(`No se pudo cargar el machote bancario (${templateUrl}, HTTP ${res.status})`);
-    }
-    srcBytes = await res.arrayBuffer();
-    bankTemplateBytesCache.set(templateUrl, srcBytes);
-  }
-  const srcBytesCopy = srcBytes.slice(0);
+  const srcBytesCopy = await fetchCachedPdfTemplateBytes(templateUrl);
   if (activeDiagnostics) activeDiagnostics.v15SizeBytes = srcBytesCopy.byteLength;
   const srcDoc = await PDFDocument.load(srcBytesCopy);
   // Limpiar marcadores de plantilla y "Word original" UNA SOLA VEZ en srcDoc ANTES de embedPage() y copyPages(),
@@ -376,7 +366,7 @@ export async function generateBankPIPCPDF(
   const disclaimerMaskTargets = new Map<number, { minY: number; maxY: number }>();
   try {
     const pdfjsLib = await import('pdfjs-dist');
-    const scanDoc = await pdfjsLib.getDocument({ data: new Uint8Array(srcBytes.slice(0)) }).promise;
+    const scanDoc = await pdfjsLib.getDocument({ data: new Uint8Array(srcBytesCopy.slice(0)) }).promise;
     const scanEnd = Math.min(scanDoc.numPages, 115);
     let foundPage = -1;
     let foundEvacPage = -1;
