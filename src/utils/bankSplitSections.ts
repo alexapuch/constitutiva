@@ -38,8 +38,8 @@ export const BANK_SPLIT_SECTIONS: BankSplitSectionDef[] = [
   { id: 'inventario_recursos', label: 'Inventario de recursos totales', filePrefix: 'INVENTARIO RECURSOS TOTALES', v15Pages: [37, 38], category: 'Inventarios y riesgos' },
   { id: 'inventario_equipos', label: 'Inventario de señalización y equipos', filePrefix: 'INVENTARIO EQUIPOS Y SENALIZACION', v15Pages: [65, 72, 76, 79, 7901], category: 'Inventarios y riesgos' },
   { id: 'verificacion_equipos', label: 'Verificación de equipos y daños', filePrefix: 'VERIFICACION EQUIPOS', v15Pages: [11801], category: 'Inventarios y riesgos' },
-  { id: 'riesgos_externos', label: 'Riesgos externos (análisis completo)', filePrefix: 'RIESGOS EXTERNOS', v15Pages: [41, 42, 43, 44, 45, 47, 4801, 48, 49, 50], category: 'Inventarios y riesgos' },
-  { id: 'listado_riesgos_externos', label: 'Listado de riesgos externos (perturbadores y matrices)', filePrefix: 'LISTADO RIESGOS EXTERNOS', v15Pages: [4801, 47, 48, 49, 50], category: 'Inventarios y riesgos' },
+  { id: 'riesgos_externos', label: 'Riesgos externos (análisis completo)', filePrefix: 'RIESGOS EXTERNOS', v15Pages: [40, 41, 4801, 42, 43, 44, 45, 47, 48, 49, 50], category: 'Inventarios y riesgos' },
+  { id: 'listado_riesgos_externos', label: 'Listado de riesgos externos (perturbadores y matrices)', filePrefix: 'LISTADO RIESGOS EXTERNOS', v15Pages: [40, 41, 4801, 47, 48, 49, 50], category: 'Inventarios y riesgos' },
   { id: 'listado_riesgos_internos', label: 'Listado de riesgos internos', filePrefix: 'LISTADO RIESGOS INTERNOS', v15Pages: [60], category: 'Inventarios y riesgos' },
 
   // Simulacros

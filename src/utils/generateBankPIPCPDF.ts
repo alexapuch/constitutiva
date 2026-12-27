@@ -883,6 +883,10 @@ export async function generateBankPIPCPDF(
     }
     if (pNum === 41) {
       pushDynamicPages(41, await renderCartografiaP41(ctx));
+      // Solo BBVA y HSBC: insertar Agentes Perturbadores y Método Mosler inmediatamente después de P41 (Banamex intacto)
+      if (data.bankId === 'bbva' || data.bankId === 'hsbc') {
+        pushDynamicPages(4801, renderAgentesPerturbadoresMoslerPages(ctx));
+      }
       continue;
     }
     if (pNum === 45) {
@@ -1194,11 +1198,6 @@ export async function generateBankPIPCPDF(
     // Categoría A — Página original del V15 (copiada selectivamente) + inserción de datos en coordenadas exactas
     const page = copiedPageByV15Num.get(pNum);
     if (!page) continue;
-    // Solo BBVA y HSBC: insertar Agentes Perturbadores y Método Mosler antes de P48 (Banamex intacto)
-    if (pNum === 48 && (data.bankId === 'bbva' || data.bankId === 'hsbc')) {
-      pushDynamicPages(4801, renderAgentesPerturbadoresMoslerPages(ctx));
-    }
-
     // Solo BBVA y HSBC: insertar página de Subprograma de Auxilio + Fase de Alerta antes de P99 (Banamex intacto)
     if (pNum === 99 && (data.bankId === 'bbva' || data.bankId === 'hsbc')) {
       pushDynamicPages(9901, renderSubprogramaAuxilioAlertamientoPage(ctx));
