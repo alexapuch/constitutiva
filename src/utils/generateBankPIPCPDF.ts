@@ -361,7 +361,7 @@ export async function generateBankPIPCPDF(
 
   // Detectar dinámicamente:
   //  1) la página exacta de "Amenaza de bomba u objeto sospechoso" dentro de Auxilio (págs. 98–115)
-  //  2) la nota "Valoración inicial de referencia..." en páginas estáticas de riesgos circundantes (solo se oculta al descargar, no en vista previa)
+  //  2) la nota "Valoración inicial de referencia..." en páginas estáticas de riesgos (se oculta siempre)
   let bombThreatAfterPage = 109;
   let evacuationAfterPage = 101;
   const disclaimerMaskTargets = new Map<number, { minY: number; maxY: number }>();
@@ -412,7 +412,7 @@ export async function generateBankPIPCPDF(
       }
     }
 
-    if (!options.preview) {
+    {
       const rEnd = Math.min(scanDoc.numPages, 62);
       for (let pn = 40; pn <= rEnd; pn++) {
         const sp = await scanDoc.getPage(pn);
@@ -1264,7 +1264,7 @@ export async function generateBankPIPCPDF(
         ny -= 11.4;
       }
     } else {
-      // Ocultar la nota "Valoración inicial de referencia..." únicamente al descargar el PDF final
+      // Ocultar siempre la nota "Valoración inicial de referencia..." en las páginas de listado de riesgos
       const discMask = disclaimerMaskTargets.get(pNum);
       if (discMask) {
         page.drawRectangle({
