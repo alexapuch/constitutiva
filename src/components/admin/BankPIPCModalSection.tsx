@@ -196,7 +196,7 @@ export default function BankPIPCModalSection({
     if (
       !data.alternateBranchIsManual &&
       data.alternateBranchName &&
-      isAtmOnlyOrInvalidAlternateBranch(data.alternateBranchName, data.sucursal)
+      isAtmOnlyOrInvalidAlternateBranch(data.alternateBranchName, data.sucursal, data.bankId)
     ) {
       patch({
         alternateBranchName: '',
@@ -205,7 +205,7 @@ export default function BankPIPCModalSection({
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.alternateBranchName, data.alternateBranchIsManual]);
+  }, [data.alternateBranchName, data.alternateBranchIsManual, data.bankId]);
 
   // Mantener población fija siempre sincronizada con el personal registrado en el acta / brigadas
   useEffect(() => {
