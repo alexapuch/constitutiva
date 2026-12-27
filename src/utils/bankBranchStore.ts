@@ -358,25 +358,49 @@ export async function hydrateBranchMediaFromIDB(
     const listRes = await fetch(`/api/bank-branches/${encodeURIComponent(branchId)}/media`);
     if (listRes.ok) {
       const listJson = await listRes.json().catch(() => null);
-      const remoteItems: { key: string; file: string }[] = Array.isArray(listJson?.keys)
+      const remoteItems: { key: string; file: string; signedUrl?: string }[] = Array.isArray(listJson?.keys)
         ? listJson.keys
         : [];
       const remoteKeySet = new Set(remoteItems.map((it) => it.key));
 
+      const blobToDataUrl = (blob: Blob): Promise<string> =>
+        new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(reader.error || new Error('FileReader failed'));
+          reader.readAsDataURL(blob);
+        });
+
       // 1) Descargar fotos que están en la nube y faltan en este dispositivo
+      // Preferir signedUrl directo desde Supabase Storage (0 bytes en Vercel Fast Origin Transfer).
       const missingLocally = remoteItems.filter((it) => !branchFiles.has(it.key));
       const downloadedForIdb: [string, string][] = [];
       for (const item of missingLocally) {
         try {
-          const dlRes = await fetch(
-            `/api/bank-branches/${encodeURIComponent(branchId)}/media/${encodeURIComponent(item.file)}`
-          );
-          if (!dlRes.ok) continue;
-          const dlJson = await dlRes.json().catch(() => null);
-          if (dlJson?.dataUrl && typeof dlJson.dataUrl === 'string' && dlJson.dataUrl.startsWith('data:image/')) {
-            branchFiles.set(item.key, dlJson.dataUrl);
-            uploadedCloudMediaSig.set(`${branchId}::${item.key}`, mediaSignature(dlJson.dataUrl));
-            downloadedForIdb.push([item.key, dlJson.dataUrl]);
+          let dataUrl = '';
+          if (item.signedUrl) {
+            const directRes = await fetch(item.signedUrl);
+            if (directRes.ok) {
+              const blob = await directRes.blob();
+              if (blob.type.startsWith('image/') || blob.size > 0) {
+                dataUrl = await blobToDataUrl(blob);
+              }
+            }
+          }
+          if (!dataUrl || !dataUrl.startsWith('data:image/')) {
+            const dlRes = await fetch(
+              `/api/bank-branches/${encodeURIComponent(branchId)}/media/${encodeURIComponent(item.file)}`
+            );
+            if (!dlRes.ok) continue;
+            const dlJson = await dlRes.json().catch(() => null);
+            if (dlJson?.dataUrl && typeof dlJson.dataUrl === 'string') {
+              dataUrl = dlJson.dataUrl;
+            }
+          }
+          if (dataUrl && dataUrl.startsWith('data:image/')) {
+            branchFiles.set(item.key, dataUrl);
+            uploadedCloudMediaSig.set(`${branchId}::${item.key}`, mediaSignature(dataUrl));
+            downloadedForIdb.push([item.key, dataUrl]);
           }
         } catch {
           // continue downloading remaining photos

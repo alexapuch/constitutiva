@@ -490,11 +490,33 @@ router.get('/bank-branches/:id/media', async (req, res) => {
             .from(BANK_MEDIA_BUCKET)
             .list(id, { limit: 1000 });
         if (error) return res.json({ keys: [], unavailable: true });
-        const keys: { key: string; file: string }[] = [];
+        const keys: { key: string; file: string; signedUrl?: string }[] = [];
+        const paths: string[] = [];
         for (const f of files || []) {
             if (!f?.name) continue;
             const decoded = decodeMediaKey(f.name);
-            if (decoded) keys.push({ key: decoded, file: f.name });
+            if (decoded) {
+                keys.push({ key: decoded, file: f.name });
+                paths.push(`${id}/${f.name}`);
+            }
+        }
+        // Adjuntar URLs firmadas temporales para descargar directo de Supabase Storage
+        // (evita que las imágenes pasen por Vercel Fast Origin Transfer y sin +33% base64).
+        if (paths.length > 0) {
+            try {
+                const { data: signed } = await supabase.storage
+                    .from(BANK_MEDIA_BUCKET)
+                    .createSignedUrls(paths, 3600);
+                if (Array.isArray(signed)) {
+                    signed.forEach((s, idx) => {
+                        if (s?.signedUrl && keys[idx]) {
+                            keys[idx].signedUrl = s.signedUrl;
+                        }
+                    });
+                }
+            } catch {
+                // fallback al proxy /media/:file si no se pudieron generar signed URLs
+            }
         }
         return res.json({ keys });
     } catch {
