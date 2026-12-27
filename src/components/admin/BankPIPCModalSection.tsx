@@ -2211,6 +2211,26 @@ export default function BankPIPCModalSection({
         <SecHeader num={5} title="Personal y brigadas" icon={Users} badge={`${data.personnel.length} personas`} />
         {activeSec === 5 && (
           <div className="p-4 space-y-3 border-t border-slate-200 dark:border-gray-700">
+            {/* Mes programado de capacitación (sincroniza Pág. 34 y Cronograma de Capacitación Pág. 86) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-gray-800/60 border border-slate-200 dark:border-gray-700">
+              <div>
+                <div className="text-[11px] font-bold text-slate-800 dark:text-gray-100">
+                  Mes programado de capacitación
+                </div>
+                <div className="text-[10px] text-slate-500 dark:text-gray-400">
+                  Actualiza automáticamente el Cronograma de Capacitación (Pág. 86) y el Cronograma General (Pág. 34).
+                </div>
+              </div>
+              <select
+                value={typeof data.capacitacionMonth === 'number' ? data.capacitacionMonth : 4}
+                onChange={(e) => patch({ capacitacionMonth: Number(e.target.value) })}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs font-bold"
+              >
+                {['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'].map((mName, idx) => (
+                  <option key={mName} value={idx}>{mName}</option>
+                ))}
+              </select>
+            </div>
             {/* Jefe de Inmueble / Titular UIPC y Suplente */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/20 border border-teal-200 dark:border-teal-800">
               <div>

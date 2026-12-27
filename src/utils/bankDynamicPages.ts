@@ -1188,12 +1188,16 @@ export function renderCronogramaP34(ctx: DynamicRenderCtx): PDFPage[] {
   // Sincronización unidireccional desde los cronogramas específicos intactos del machote V15:
   //   V15 P86 (Cronograma de capacitación) -> filas de capacitación en Cronograma general (P34)
   //   V15 P93 (Calendario de simulacros, fila "Simulacro general**") -> fila de simulacro en Cronograma general (P34)
+  const capMonth =
+    typeof data.capacitacionMonth === 'number' && data.capacitacionMonth >= 0 && data.capacitacionMonth <= 11
+      ? data.capacitacionMonth
+      : 4; // Mayo por defecto
   const CAPACITACION_P86_MONTHS = {
-    capacitacionGeneral: [4],       // Mayo (V15 P86 fila 1)
-    prevencionIncendio: [4],        // Mayo (V15 P86 fila 2)
-    primerosAuxilios: [4],          // Mayo (V15 P86 fila 3)
-    evacuacionBusquedaRescate: [4], // Mayo (V15 P86 fila 4)
-    platicasSeguridadPC: [4]        // Mayo (V15 P86 fila 5)
+    capacitacionGeneral: [capMonth],
+    prevencionIncendio: [capMonth],
+    primerosAuxilios: [capMonth],
+    evacuacionBusquedaRescate: [capMonth],
+    platicasSeguridadPC: [capMonth]
   };
   const SIMULACRO_GENERAL_P93_MONTHS = [2, 4, 5, 8]; // Marzo, Mayo, Junio, Septiembre (V15 P93)
 
@@ -7184,6 +7188,142 @@ export function renderCronogramaMantenimientoPages(ctx: DynamicRenderCtx): PDFPa
 
   return [p1, p2];
 }
+
+/**
+ * Cronograma de capacitación dinámico (reemplaza P86 estática).
+ * Refleja el mes seleccionado en `data.capacitacionMonth` (default: Mayo = 4),
+ * manteniendo sincronía exacta con el Cronograma General (P34).
+ */
+export function renderCronogramaCapacitacionP86(ctx: DynamicRenderCtx): PDFPage[] {
+  const { outDoc, fonts, data, commercialName, sucursalClean, ejercicioClean, v15HeaderEmbed } = ctx;
+  const primary = getThemePrimary();
+  const accent = getThemeAccent();
+  const cardBg = getThemeCardBg();
+  const rowAlt = rgb(0.95, 0.96, 0.98);
+  const borderCol = rgb(0.65, 0.69, 0.74);
+  const textDark = BANAMEX_DARK_TEXT;
+
+  const capMonth =
+    typeof data.capacitacionMonth === 'number' && data.capacitacionMonth >= 0 && data.capacitacionMonth <= 11
+      ? data.capacitacionMonth
+      : 4;
+  const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const shortMonths = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+  const ref = makeRef(
+    outDoc,
+    fonts,
+    'PREVENCIÓN | Cronograma de capacitación',
+    sucursalClean,
+    ejercicioClean,
+    v15HeaderEmbed
+  );
+  const pg = ref.page;
+  let y = drawSectionHeading(
+    pg,
+    fonts,
+    'CRONOGRAMA DE CAPACITACIÓN',
+    ref.y,
+    `${cleanPdfText(commercialName)} · Programación anual de actividades formativas · Ejercicio ${ejercicioClean}.`
+  );
+  y -= 4;
+
+  y = drawJustifiedBlock(
+    pg,
+    'La capacitación en protección civil fortalece las capacidades de prevención, auxilio y recuperación del personal de la sucursal. El presente calendario establece la programación anual de las actividades formativas.',
+    44,
+    y,
+    524,
+    fonts.regular,
+    9.0,
+    13.0,
+    textDark
+  );
+  y -= 14;
+
+  const tx = 44;
+  const noW = 24;
+  const actW = 196;
+  const mW = 19; // 12 * 19 = 228
+  const evW = 524 - noW - actW - mW * 12; // 76
+  const hdrH = 22;
+
+  const drawCentered = (txt: string, x: number, w: number, cy: number, size: number, bold: boolean, color = rgb(1, 1, 1)) => {
+    const f = bold ? fonts.bold : fonts.regular;
+    const twTxt = f.widthOfTextAtSize(txt, size);
+    pg.drawText(txt, { x: x + (w - twTxt) / 2, y: cy, size, font: f, color });
+  };
+
+  pg.drawRectangle({ x: tx, y: y - hdrH, width: 524, height: hdrH, color: primary, borderColor: borderCol, borderWidth: 0.6 });
+  drawCentered('No.', tx, noW, y - hdrH + 7.5, 7.0, true);
+  pg.drawText('Actividad', { x: tx + noW + 6, y: y - hdrH + 7.5, size: 7.4, font: fonts.bold, color: rgb(1, 1, 1) });
+  shortMonths.forEach((m, i) => {
+    const mx = tx + noW + actW + i * mW;
+    pg.drawLine({ start: { x: mx, y }, end: { x: mx, y: y - hdrH }, thickness: 0.4, color: borderCol });
+    drawCentered(m, mx, mW, y - hdrH + 7.5, 6.2, true);
+  });
+  const evX = tx + noW + actW + mW * 12;
+  pg.drawLine({ start: { x: evX, y }, end: { x: evX, y: y - hdrH }, thickness: 0.4, color: borderCol });
+  drawCentered('Evidencia', evX, evW, y - hdrH + 7.5, 6.8, true);
+  y -= hdrH;
+
+  const capRows: Array<{ label: string; evidence: string }> = [
+    { label: 'Capacitación en materia de protección civil a todo el personal', evidence: 'Reporte / Lista' },
+    { label: 'Curso de prevención y protección contra incendio', evidence: 'Constancias' },
+    { label: 'Curso de primeros auxilios', evidence: 'Constancias' },
+    { label: 'Curso de evacuación, búsqueda y rescate', evidence: 'Constancias' },
+    { label: 'Pláticas de seguridad y protección civil', evidence: 'Reporte / Lista' }
+  ];
+
+  capRows.forEach((row, idx) => {
+    const lines = wrapTextLines(cleanPdfText(row.label), fonts.regular, 7.4, actW - 10);
+    const rH = Math.max(26, lines.length * 10.2 + 12);
+    const bg = idx % 2 === 1 ? rowAlt : rgb(1, 1, 1);
+
+    pg.drawRectangle({ x: tx, y: y - rH, width: 524, height: rH, color: bg, borderColor: borderCol, borderWidth: 0.5 });
+    drawCentered(String(idx + 1), tx, noW, y - rH / 2 - 2.3, 7.4, true, primary);
+    pg.drawLine({ start: { x: tx + noW, y }, end: { x: tx + noW, y: y - rH }, thickness: 0.45, color: borderCol });
+    const startTextY = y - (rH - lines.length * 10) / 2 - 6.5;
+    lines.forEach((ln, li) => {
+      pg.drawText(ln, { x: tx + noW + 5, y: startTextY - li * 10, size: 7.4, font: fonts.regular, color: textDark });
+    });
+
+    for (let i = 0; i < 12; i++) {
+      const mx = tx + noW + actW + i * mW;
+      if (i === capMonth) {
+        pg.drawRectangle({ x: mx + 0.5, y: y - rH + 0.5, width: mW - 1, height: rH - 1, color: cardBg });
+      }
+      pg.drawLine({ start: { x: mx, y }, end: { x: mx, y: y - rH }, thickness: 0.4, color: borderCol });
+      if (i === capMonth) {
+        drawCentered('X', mx, mW, y - rH / 2 - 2.8, 8.6, true, accent);
+      }
+    }
+    pg.drawLine({ start: { x: evX, y }, end: { x: evX, y: y - rH }, thickness: 0.45, color: borderCol });
+    drawCentered(row.evidence, evX, evW, y - rH / 2 - 2.3, 6.8, true, primary);
+    y -= rH;
+  });
+
+  y -= 16;
+  pg.drawRectangle({ x: 44, y: y - 34, width: 524, height: 34, color: cardBg, borderColor: borderCol, borderWidth: 0.55 });
+  pg.drawRectangle({ x: 44, y: y - 34, width: 3.5, height: 34, color: accent });
+  pg.drawText(
+    cleanPdfText(`Mes programado para la capacitación anual: ${monthNames[capMonth]} ${ejercicioClean}.`),
+    { x: 56, y: y - 14.5, size: 8.6, font: fonts.bold, color: primary }
+  );
+  pg.drawText(
+    'Nota: Sincronizado automáticamente con el Cronograma General de Actividades. Las constancias DC-3 y listas de asistencia se anexan al expediente.',
+    { x: 56, y: y - 26.5, size: 7.0, font: fonts.regular, color: BANAMEX_MUTED }
+  );
+
+  y -= 70;
+  pg.drawLine({ start: { x: 64, y }, end: { x: 254, y }, thickness: 0.7, color: textDark });
+  pg.drawLine({ start: { x: 358, y }, end: { x: 548, y }, thickness: 0.7, color: textDark });
+  drawCentered('Elaboró', 64, 190, y - 11, 7.6, true, primary);
+  drawCentered('Autorizó', 358, 190, y - 11, 7.6, true, primary);
+
+  return ref.pages;
+}
+
 
 
 

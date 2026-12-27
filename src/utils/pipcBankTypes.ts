@@ -523,6 +523,8 @@ export interface BankPIPCData {
   descripcionActividades: string;
   telefonoInstitucional: string;
   horario: string;
+  /** Mes programado para capacitación (0 = Enero .. 11 = Diciembre; por defecto 4 = Mayo). */
+  capacitacionMonth?: number;
 
   // Areas P9
   areas: { id: string; name: string; description: string; active: boolean }[];

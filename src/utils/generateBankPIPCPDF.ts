@@ -61,6 +61,7 @@ import {
   renderCartografiaP41,
   renderCartografiaRegionalP47,
   renderContinuidadP126,
+  renderCronogramaCapacitacionP86,
   renderCronogramaDifusionPages,
   renderCronogramaMantenimientoPages,
   renderCronogramaP34,
@@ -1110,6 +1111,12 @@ export async function generateBankPIPCPDF(
       continue;
     }
     if (pNum === 126 || pNum === 127 || pNum === 128) {
+      continue;
+    }
+
+    // Reemplazar P86 estática por Cronograma de Capacitación dinámico sincronizado con data.capacitacionMonth
+    if (pNum === 86) {
+      pushDynamicPages(86, renderCronogramaCapacitacionP86(ctx));
       continue;
     }
 
