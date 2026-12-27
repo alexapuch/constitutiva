@@ -1891,7 +1891,7 @@ export default function BankPIPCModalSection({
                             mapsApiKey,
                             BANK_PROFILES[data.bankId]?.name || 'Banamex'
                           );
-                          if (found && !isAtmOnlyOrInvalidAlternateBranch(found.name, data.sucursal)) {
+                          if (found && !isAtmOnlyOrInvalidAlternateBranch(found.name, data.sucursal, data.bankId)) {
                             patch({
                               alternateBranchName: found.name,
                               alternateBranchDistance: found.distanceKm,

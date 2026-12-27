@@ -1428,7 +1428,7 @@ export async function renderContinuityPlanPages(ctx: NewSectionCtx): Promise<PDF
   // 4. Sede alterna (con invalidación automática de cajeros/ATM)
   const altValid =
     data.alternateBranchName?.trim() &&
-    !isAtmOnlyOrInvalidAlternateBranch(data.alternateBranchName, data.sucursal);
+    !isAtmOnlyOrInvalidAlternateBranch(data.alternateBranchName, data.sucursal, data.bankId);
 
   drawSub(
     '4. Sedes alternas',

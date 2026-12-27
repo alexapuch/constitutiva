@@ -359,7 +359,11 @@ export function getMeetingPointCharacteristicsText(data: BankPIPCData): string {
 }
 
 /** Detecta si el nombre de sede alterna corresponde únicamente a un cajero automático / ATM / otra institución. */
-export function isAtmOnlyOrInvalidAlternateBranch(name?: string, originName?: string): boolean {
+export function isAtmOnlyOrInvalidAlternateBranch(
+  name?: string,
+  originName?: string,
+  bankId?: string
+): boolean {
   const n = String(name || '').trim();
   if (!n) return true;
   // Si es ATM / cajero / practicaja sin indicar sucursal presencial
@@ -367,8 +371,15 @@ export function isAtmOnlyOrInvalidAlternateBranch(name?: string, originName?: st
     /\b(cajero|atm|practicaja|corresponsal|kiosko|m[oó]dulo)\b/i.test(n) &&
     !/\b(sucursal|suc\.)\b/i.test(n);
   if (isAtmOnly) return true;
-  // Si corresponde a otro banco
-  if (/\b(bbva|bancomer|santander|hsbc|scotiabank|banorte|inbursa|azteca|bancoppel|afirme|banbajio|banregio)\b/i.test(n)) {
+  // Si corresponde a otro banco distinto al banco activo
+  const active = String(bankId || 'banamex').toLowerCase();
+  const otherBanks: string[] = [];
+  if (active !== 'banamex') otherBanks.push('banamex', 'citibanamex');
+  if (active !== 'bbva') otherBanks.push('bbva', 'bancomer');
+  if (active !== 'hsbc') otherBanks.push('hsbc');
+  otherBanks.push('santander', 'scotiabank', 'banorte', 'inbursa', 'azteca', 'bancoppel', 'afirme', 'banbajio', 'banregio');
+  const otherBanksRegex = new RegExp(`\\b(${otherBanks.join('|')})\\b`, 'i');
+  if (otherBanksRegex.test(n)) {
     return true;
   }
   // Si es la misma sucursal de origen
