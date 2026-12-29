@@ -1062,8 +1062,10 @@ export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Prom
   const rep = cleanPdfText(data.representanteLegal || 'DAVID ALONSO FLORES MARES').toUpperCase();
   const subRep = 'REPRESENTANTE LEGAL';
 
-  const davidSigUrl = await tryFetchImageAsDataUrl('/firmas/firma_david.png');
-  const davidSigIm = await embedImage(davidSigUrl || undefined);
+  const isRaul = /\bRA[UÚ]L\b/i.test(rep);
+  const repSigPath = isRaul ? '/firmas/firma_raul.png' : '/firmas/firma_david.png';
+  const repSigUrl = await tryFetchImageAsDataUrl(repSigPath);
+  const davidSigIm = await embedImage(repSigUrl || undefined);
 
   const drawTransparentSig = (img: PDFImage, x: number, y: number, maxW: number, maxH: number) => {
     const scale = Math.min(maxW / img.width, maxH / img.height);
