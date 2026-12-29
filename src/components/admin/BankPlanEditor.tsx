@@ -719,7 +719,9 @@ export default function BankPlanEditor({
       {/* Lienzo interactivo (fijo arriba de los controles para que seleccionar una señalética nunca mueva ni suba la página) */}
       <div
         style={{ overflowAnchor: 'none' }}
-        className="overflow-auto border border-slate-300 dark:border-gray-700 rounded-xl bg-slate-100 dark:bg-gray-950 p-2 max-h-[520px]"
+        className={`border border-slate-300 dark:border-gray-700 rounded-xl bg-slate-100 dark:bg-gray-950 p-2 ${
+          zoom > 1 ? 'overflow-auto max-h-[75vh]' : 'overflow-visible'
+        }`}
       >
         {!currentLevel ? (
           <div className="py-16 text-center text-xs text-slate-500">
@@ -729,15 +731,21 @@ export default function BankPlanEditor({
           <div
             ref={canvasBoxRef}
             onDragStart={(e) => e.preventDefault()}
-            style={{ width: `${Math.round(100 * zoom)}%` }}
-            className="relative mx-auto bg-white shadow select-none touch-none"
+            style={zoom > 1 ? { width: `${Math.round(100 * zoom)}%` } : undefined}
+            className={`relative mx-auto bg-white shadow select-none touch-none ${
+              zoom > 1 ? '' : 'w-fit max-w-full'
+            }`}
           >
             {currentLevel.imageDataUrl ? (
               <img
                 src={currentLevel.imageDataUrl}
                 alt={currentLevel.name}
                 draggable={false}
-                className="w-full h-auto block pointer-events-none select-none"
+                className={
+                  zoom > 1
+                    ? 'w-full h-auto block pointer-events-none select-none'
+                    : 'w-auto max-w-full max-h-[72vh] h-auto block pointer-events-none select-none'
+                }
               />
             ) : (
               <div className="min-h-[260px] flex flex-col items-center justify-center gap-3 p-6 text-center bg-slate-50 border-2 border-dashed border-amber-300">
