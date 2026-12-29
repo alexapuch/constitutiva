@@ -1438,6 +1438,45 @@ export default function BankPIPCModalSection({
                     >
                       {loadingPool ? 'Cargando opciones...' : `Cargar más opciones (${Math.max(nearbyPool.length, data.surroundingRisks.length)})`}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const pool = nearbyPool.length > 0 ? nearbyPool : data.surroundingRisks;
+                        const existingByName = new Map(
+                          (data.surroundingRisks || []).map((r) => [(r.name || '').trim().toLowerCase(), r])
+                        );
+                        const poolByName = new Map(
+                          pool.map((r) => [(r.name || '').trim().toLowerCase(), r])
+                        );
+                        const synced = data.nearbySixPlaces
+                          .filter((pl) => pl.name?.trim())
+                          .map((pl) => {
+                            const key = pl.name.trim().toLowerCase();
+                            const existing = existingByName.get(key);
+                            if (existing) return existing;
+                            const fromPool = poolByName.get(key);
+                            if (fromPool) return fromPool;
+                            return {
+                              name: pl.name.trim(),
+                              distance: '—',
+                              riskLevel: 'Bajo' as const,
+                              riskDescription: pl.category || '',
+                              types: []
+                            };
+                          });
+                        patch({ surroundingRisks: synced });
+                        Swal.fire({
+                          icon: 'success',
+                          title: 'Fotos sincronizadas',
+                          text: `La evidencia fotográfica ahora coincide con los ${synced.length} establecimientos de la lista.`,
+                          timer: 1600,
+                          showConfirmButton: false
+                        });
+                      }}
+                      className="px-2 py-0.5 rounded bg-[#004650] text-white text-[10px] font-bold hover:bg-[#00353d] touch-manipulation"
+                    >
+                      Sincronizar con fotos
+                    </button>
                     {data.nearbySixPlaces.length < 6 && (nearbyPool.length > 0 || data.surroundingRisks.length > 0) && (
                       <button
                         type="button"
@@ -1447,14 +1486,22 @@ export default function BankPIPCModalSection({
                           const nextCandidate =
                             pool.find((r) => !used.has((r.name || '').toLowerCase())) || pool[0];
                           if (!nextCandidate) return;
+                          const nextSix = [
+                            ...data.nearbySixPlaces,
+                            {
+                              name: nextCandidate.name,
+                              category: translatePlaceToSpanishCategory(nextCandidate.types, undefined, nextCandidate.name)
+                            }
+                          ];
+                          const alreadyInRisks = (data.surroundingRisks || []).some(
+                            (r) => (r.name || '').toLowerCase() === (nextCandidate.name || '').toLowerCase()
+                          );
+                          const nextRisks = alreadyInRisks
+                            ? data.surroundingRisks
+                            : [...(data.surroundingRisks || []), nextCandidate];
                           patch({
-                            nearbySixPlaces: [
-                              ...data.nearbySixPlaces,
-                              {
-                                name: nextCandidate.name,
-                                category: translatePlaceToSpanishCategory(nextCandidate.types, undefined, nextCandidate.name)
-                              }
-                            ]
+                            nearbySixPlaces: nextSix,
+                            surroundingRisks: nextRisks
                           });
                         }}
                         className="px-2 py-0.5 rounded bg-white dark:bg-gray-900 border border-slate-300 dark:border-gray-600 text-[10px] font-bold text-[#004650] dark:text-teal-300 hover:bg-teal-50"
@@ -1513,13 +1560,26 @@ export default function BankPIPCModalSection({
                       <input
                         type="text"
                         value={pl.name}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const newName = e.target.value;
+                          const prevName = (pl.name || '').trim().toLowerCase();
+                          const nextSix = data.nearbySixPlaces.map((x, i) =>
+                            i === idx ? { ...x, name: newName } : x
+                          );
+                          const nextRisks = (data.surroundingRisks || []).map((r, i) => {
+                            if (prevName && (r.name || '').trim().toLowerCase() === prevName) {
+                              return { ...r, name: newName };
+                            }
+                            if (!prevName && i === idx) {
+                              return { ...r, name: newName };
+                            }
+                            return r;
+                          });
                           patch({
-                            nearbySixPlaces: data.nearbySixPlaces.map((x, i) =>
-                              i === idx ? { ...x, name: e.target.value } : x
-                            )
-                          })
-                        }
+                            nearbySixPlaces: nextSix,
+                            surroundingRisks: nextRisks
+                          });
+                        }}
                         placeholder="Nombre del establecimiento"
                         className="px-2 py-1 rounded border border-slate-200 bg-white dark:bg-gray-900 text-[11px]"
                       />
@@ -1719,11 +1779,16 @@ export default function BankPIPCModalSection({
                             type="button"
                             disabled={already}
                             onClick={() => {
-                              patch({ surroundingRisks: [cand, ...data.surroundingRisks] });
+                              const nextRisks = [cand, ...data.surroundingRisks];
+                              const nextSix = nextRisks.slice(0, 6).map((r) => ({
+                                name: r.name,
+                                category: translatePlaceToSpanishCategory(r.types, undefined, r.name)
+                              }));
+                              patch({ surroundingRisks: nextRisks, nearbySixPlaces: nextSix });
                               Swal.fire({
                                 icon: 'success',
                                 title: 'Agregado',
-                                text: `${cand.name} se añadió a riesgos circundantes.`,
+                                text: `${cand.name} se añadió y sincronizó en ambas listas.`,
                                 timer: 1400,
                                 showConfirmButton: false
                               });
@@ -1765,11 +1830,19 @@ export default function BankPIPCModalSection({
                     >
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          const removedName = (rk.name || '').trim().toLowerCase();
+                          const nextRisks = data.surroundingRisks.filter((_, i) => i !== idx);
+                          const nextSix = removedName
+                            ? data.nearbySixPlaces.filter(
+                                (p) => (p.name || '').trim().toLowerCase() !== removedName
+                              )
+                            : data.nearbySixPlaces.filter((_, i) => i !== idx);
                           patch({
-                            surroundingRisks: data.surroundingRisks.filter((_, i) => i !== idx)
-                          })
-                        }
+                            surroundingRisks: nextRisks,
+                            nearbySixPlaces: nextSix
+                          });
+                        }}
                         title="Quitar este establecimiento"
                         className="absolute top-1.5 right-1.5 z-10 w-5 h-5 rounded-full bg-red-600/90 hover:bg-red-700 text-white flex items-center justify-center shadow"
                       >
