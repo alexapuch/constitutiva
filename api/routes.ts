@@ -368,6 +368,7 @@ router.get('/bank-branches', async (_req, res) => {
         }
         return res.status(500).json({ error: error.message });
     }
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     return res.json({ branches: data || [] });
 });
 

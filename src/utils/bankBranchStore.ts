@@ -645,10 +645,19 @@ export async function fetchBranchesFromServer(): Promise<{
   branches: BankBranchRecord[];
   missingTable?: boolean;
 }> {
+  const attempt = async () => {
+    const res = await fetch('/api/bank-branches', { cache: 'no-store' });
+    if (!res.ok) return null;
+    return res.json();
+  };
   try {
-    const res = await fetch('/api/bank-branches');
-    if (!res.ok) return { branches: [] };
-    const json = await res.json();
+    let json = await attempt().catch(() => null);
+    if (!json) {
+      // Reintento corto para iPhone/móvil al despertar del fondo o cambiar de red
+      await new Promise((r) => setTimeout(r, 350));
+      json = await attempt().catch(() => null);
+    }
+    if (!json) return { branches: [] };
     if (json?.missingTable) return { branches: [], missingTable: true };
     const rows = Array.isArray(json?.branches) ? json.branches : [];
     const mapped: BankBranchRecord[] = rows

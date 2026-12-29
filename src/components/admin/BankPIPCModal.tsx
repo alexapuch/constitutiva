@@ -217,17 +217,67 @@ export default function BankPIPCModal({
     }
   };
 
+  const purgeExpired = (list: BankBranchRecord[]): BankBranchRecord[] => {
+    const kept: BankBranchRecord[] = [];
+    for (const b of list) {
+      if (isBranchExpiredInTrash(b)) {
+        deleteBranchLocal(b.id);
+        deleteBranchFromServer(b.id);
+      } else {
+        kept.push(b);
+      }
+    }
+    return kept;
+  };
+
+  const refreshCloudBranches = (baseLocal?: BankBranchRecord[]) => {
+    setLoadingCloud(true);
+    fetchBranchesFromServer()
+      .then(({ branches: cloudList }) => {
+        if (cloudList.length === 0) return;
+        setBranches((prev) => {
+          const seed = baseLocal ?? prev;
+          const mergedMap = new Map<string, BankBranchRecord>();
+          for (const l of seed) mergedMap.set(l.id, l);
+          for (const c of cloudList) {
+            const existing = mergedMap.get(c.id);
+            if (!existing) {
+              mergedMap.set(c.id, c);
+            } else if (new Date(c.updatedAt).getTime() > new Date(existing.updatedAt).getTime()) {
+              mergedMap.set(c.id, c);
+            } else if (existing.summaryOnly && !c.summaryOnly) {
+              mergedMap.set(c.id, c);
+            }
+          }
+          return purgeExpired(
+            Array.from(mergedMap.values()).sort(
+              (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+            )
+          );
+        });
+      })
+      .finally(() => setLoadingCloud(false));
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     const onHide = () => {
       if (document.visibilityState === 'hidden') flushPendingSync();
     };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && !activeBranchIdRef.current) {
+        refreshCloudBranches();
+      }
+    };
     window.addEventListener('pagehide', flushPendingSync);
     document.addEventListener('visibilitychange', onHide);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.removeEventListener('pagehide', flushPendingSync);
       document.removeEventListener('visibilitychange', onHide);
+      document.removeEventListener('visibilitychange', onVisible);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   useEffect(() => {
@@ -240,46 +290,10 @@ export default function BankPIPCModal({
     // Siempre iniciar en la pantalla principal "Mis sucursales"
     setActiveBranchId(null);
     setBankData(null);
-    const purgeExpired = (list: BankBranchRecord[]): BankBranchRecord[] => {
-      const kept: BankBranchRecord[] = [];
-      for (const b of list) {
-        if (isBranchExpiredInTrash(b)) {
-          deleteBranchLocal(b.id);
-          deleteBranchFromServer(b.id);
-        } else {
-          kept.push(b);
-        }
-      }
-      return kept;
-    };
     const localList = purgeExpired(buildMergedInitialBranches());
     setBranches(localList);
-
-    setLoadingCloud(true);
-    fetchBranchesFromServer()
-      .then(({ branches: cloudList }) => {
-        if (cloudList.length === 0) return;
-        const mergedMap = new Map<string, BankBranchRecord>();
-        for (const l of localList) mergedMap.set(l.id, l);
-        for (const c of cloudList) {
-          const existing = mergedMap.get(c.id);
-          if (!existing) {
-            mergedMap.set(c.id, c);
-          } else if (new Date(c.updatedAt).getTime() > new Date(existing.updatedAt).getTime()) {
-            // La versión en la nube es más reciente: conservar marca summaryOnly para descargar su `data` al abrirla
-            mergedMap.set(c.id, c);
-          } else if (existing.summaryOnly && !c.summaryOnly) {
-            mergedMap.set(c.id, c);
-          }
-        }
-        const merged = purgeExpired(
-          Array.from(mergedMap.values()).sort(
-            (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-          )
-        );
-        setBranches(merged);
-      })
-      .finally(() => setLoadingCloud(false));
+    refreshCloudBranches(localList);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   useEffect(() => {
@@ -715,6 +729,7 @@ export default function BankPIPCModal({
             <BankBranchesDashboard
               branches={branches}
               loadingCloud={loadingCloud}
+              onRefresh={() => refreshCloudBranches()}
               onOpenBranch={openBranchEditor}
               onCreateBranch={handleCreateBranch}
               onDuplicateBranch={handleDuplicateBranch}

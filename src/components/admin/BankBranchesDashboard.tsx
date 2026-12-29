@@ -10,6 +10,7 @@ import {
   ArchiveRestore,
   Trash2,
   RotateCcw,
+  RefreshCw,
   X
 } from 'lucide-react';
 import Swal from 'sweetalert2';
@@ -29,6 +30,7 @@ import {
 interface BankBranchesDashboardProps {
   branches: BankBranchRecord[];
   loadingCloud?: boolean;
+  onRefresh?: () => void;
   onOpenBranch: (branch: BankBranchRecord) => void;
   onCreateBranch: (params: {
     bankId: BankInstitutionId;
@@ -47,6 +49,7 @@ interface BankBranchesDashboardProps {
 export default function BankBranchesDashboard({
   branches,
   loadingCloud,
+  onRefresh,
   onOpenBranch,
   onCreateBranch,
   onDuplicateBranch,
@@ -142,14 +145,28 @@ export default function BankBranchesDashboard({
             Administra tus programas internos de forma independiente
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreateForm(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#004650] hover:bg-[#005a67] text-white text-xs font-bold shadow-xs transition-colors touch-manipulation"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Nueva sucursal</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={loadingCloud}
+              title="Actualizar lista desde la nube"
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:bg-slate-50 dark:hover:bg-gray-800 text-slate-700 dark:text-gray-200 text-xs font-bold transition-colors touch-manipulation disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingCloud ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Actualizar</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowCreateForm(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#004650] hover:bg-[#005a67] text-white text-xs font-bold shadow-xs transition-colors touch-manipulation"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Nueva sucursal</span>
+          </button>
+        </div>
       </div>
 
       {/* Buscador + filtro Activas / Archivadas */}
