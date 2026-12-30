@@ -716,33 +716,7 @@ export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PD
     );
   }
 
-  // Fase 5 — Colindancias inmediatas del inmueble
-  if (ref.y < 230) {
-    const pCol = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Entorno inmediato', sucursalClean, ejercicioClean, v15HeaderEmbed);
-    ref.pages.push(pCol);
-    ref.page = pCol;
-    ref.y = 706;
-  } else {
-    ref.y -= 8;
-  }
-  ref.y = drawSectionHeading(
-    ref.page,
-    fonts,
-    'COLINDANCIAS INMEDIATAS DEL INMUEBLE',
-    ref.y,
-    'Identificación de predios, construcciones, vialidades y actividades inmediatas.'
-  );
-  ref.y = drawJustifiedBlock(
-    ref.page,
-    'La identificación de las colindancias permite reconocer las características de los predios, construcciones, vialidades y actividades que se desarrollan de manera inmediata alrededor del establecimiento, con la finalidad de identificar posibles condiciones de exposición y factores que puedan influir en la atención de una emergencia.',
-    44,
-    ref.y,
-    524,
-    fonts.regular,
-    8.2,
-    11.4
-  );
-  ref.y -= 6;
+  // Fase 5 — Colindancias inmediatas del inmueble (mantener título, intro y las 4 filas SIEMPRE juntas en una misma hoja)
   const colData = data.colindancias;
   const colRow = (label: string, item?: { predio: string; giro: string; descripcion: string; riesgo: string }) => {
     const predio = item?.predio?.trim() || 'Por verificar en sitio';
@@ -779,18 +753,59 @@ export async function renderEntornoSalidasP16(ctx: DynamicRenderCtx): Promise<PD
 
     return [label, predio, giro, desc, riesgo];
   };
+
+  const colWidths = [62, 132, 92, 152, 86];
+  const colRowsData = [
+    colRow('Norte', colData?.norte),
+    colRow('Sur', colData?.sur),
+    colRow('Este', colData?.este),
+    colRow('Oeste', colData?.oeste)
+  ];
+  const colIntroText =
+    'La identificación de las colindancias permite reconocer las características de los predios, construcciones, vialidades y actividades que se desarrollan de manera inmediata alrededor del establecimiento, con la finalidad de identificar posibles condiciones de exposición y factores que puedan influir en la atención de una emergencia.';
+  const introLinesEst = wrapTextLines(colIntroText, fonts.regular, 8.2, 524).length;
+  const rowsHeightEst = colRowsData.reduce((sum, r) => {
+    const maxLines = Math.max(
+      ...r.map((cell, ci) => wrapTextLines(cleanPdfText(cell), ci === 0 ? fonts.bold : fonts.regular, 7.5, colWidths[ci] - 12).length),
+      1
+    );
+    return sum + Math.max(22, maxLines * (7.5 * 1.32) + 12);
+  }, 0);
+  // heading (~40) + intro + gap (6) + table header (~28) + todas las filas + margen de seguridad (14)
+  const totalColNeeded = 40 + introLinesEst * 11.4 + 6 + 28 + rowsHeightEst + 14;
+  if (ref.y - totalColNeeded < 56) {
+    const pCol = createBanamexPage(outDoc, fonts, 'PREVENCIÓN | Entorno inmediato', sucursalClean, ejercicioClean, v15HeaderEmbed);
+    ref.pages.push(pCol);
+    ref.page = pCol;
+    ref.y = 706;
+  } else {
+    ref.y -= 8;
+  }
+  ref.y = drawSectionHeading(
+    ref.page,
+    fonts,
+    'COLINDANCIAS INMEDIATAS DEL INMUEBLE',
+    ref.y,
+    'Identificación de predios, construcciones, vialidades y actividades inmediatas.'
+  );
+  ref.y = drawJustifiedBlock(
+    ref.page,
+    colIntroText,
+    44,
+    ref.y,
+    524,
+    fonts.regular,
+    8.2,
+    11.4
+  );
+  ref.y -= 6;
   drawCorporateTable(
     outDoc,
     ref,
     fonts,
     ['Orientación', 'Predio, establecimiento o vialidad', 'Giro / actividad', 'Descripción de la colindancia', 'Condición de riesgo'],
-    [
-      colRow('Norte', colData?.norte),
-      colRow('Sur', colData?.sur),
-      colRow('Este', colData?.este),
-      colRow('Oeste', colData?.oeste)
-    ],
-    [62, 132, 92, 152, 86],
+    colRowsData,
+    colWidths,
     { boldCol0: true, fontSize: 7.5 }
   );
   return ref.pages;
