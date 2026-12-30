@@ -54,13 +54,16 @@ async function drawElementsOnCanvas(
 
     if (el.kind === 'label') {
       const text = (el.label || '').toUpperCase();
-      ctx.font = `bold ${Math.round(20 * sc)}px Arial, sans-serif`;
+      // Escalar dinámicamente las etiquetas según la dimensión mayor del plano (clave en planos verticales/altos)
+      const portraitBoost = Math.max(1, Math.max(W, H) / 1400);
+      const lFont = Math.round(28 * sc * portraitBoost);
+      ctx.font = `bold ${lFont}px Arial, sans-serif`;
       const tw = ctx.measureText(text).width;
-      const bw = tw + 24 * sc;
-      const bh = 34 * sc;
+      const bw = tw + Math.round(28 * sc * portraitBoost);
+      const bh = Math.round(lFont * 1.55);
       ctx.fillStyle = '#ffffff';
       ctx.strokeStyle = '#1d4ed8';
-      ctx.lineWidth = 3 * sc;
+      ctx.lineWidth = Math.max(2.5, 3.5 * sc * portraitBoost);
       ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
       ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
       ctx.fillStyle = '#0f294a';

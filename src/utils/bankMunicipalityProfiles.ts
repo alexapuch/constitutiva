@@ -78,6 +78,7 @@ export const BANK_MUNICIPALITY_CONTENT: Record<BankMunicipalityId, BankMunicipal
     legalMunicipality: 'Benito Juárez',
     state: 'Quintana Roo',
     addresseeLines: [
+      'C. JOHAN ALEJANDRO HENDRICKS INTERIÁN',
       'TITULAR DE LA DIRECCIÓN GENERAL DE PROTECCIÓN CIVIL',
       'MUNICIPIO DE BENITO JUÁREZ, QUINTANA ROO',
       'PRESENTE'

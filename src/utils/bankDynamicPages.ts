@@ -1020,8 +1020,9 @@ export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Prom
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Carta de responsabilidad', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(ref.page, fonts, 'CARTA DE RESPONSABILIDAD', ref.y);
 
+  const mContent = getMunicipalityContent(data.municipalityId);
   const fechaUpper = cleanPdfText(data.fechaElaboracion || '').toUpperCase();
-  const dateLine = `MÉRIDA, YUCATÁN, A ${fechaUpper}`;
+  const dateLine = `${cleanPdfText(mContent.displayName).toUpperCase()}, ${cleanPdfText(mContent.state).toUpperCase()}, A ${fechaUpper}`;
   const dw = fonts.bold.widthOfTextAtSize(dateLine, 9.5);
   ref.page.drawText(dateLine, {
     x: 568 - dw,
@@ -1032,8 +1033,7 @@ export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Prom
   });
   ref.y -= 32;
 
-  // Destinatario (Mérida intacto; Playa del Carmen / Cancún usan autoridad municipal correspondiente)
-  const mContent = getMunicipalityContent(data.municipalityId);
+  // Destinatario (Mérida intacto; Cancún incluye C. Johan Alejandro Hendricks Interián; Playa del Carmen usa autoridad municipal correspondiente)
   const addresseeLines = mContent.addresseeLines;
   for (const ln of addresseeLines) {
     ref.page.drawText(ln, {
