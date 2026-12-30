@@ -1809,6 +1809,14 @@ export function syncInventoriesFromPlanElements(
         linkedPlanElementId: el.id
       };
     });
+    // Agrupar extintores de la misma zona juntos y renumerar consecutivamente (EXT-01, EXT-02...)
+    nextExtinguishers.sort((a, b) =>
+      (a.area || '').localeCompare(b.area || '', 'es', { sensitivity: 'base' })
+    );
+    nextExtinguishers = nextExtinguishers.map((x, idx) => ({
+      ...x,
+      code: `EXT-${String(idx + 1).padStart(2, '0')}`
+    }));
   }
 
   // Sincronizar detectores de humo colocados en el croquis (ya deduplicados por coordenada en signalEls entre todas las capas)
