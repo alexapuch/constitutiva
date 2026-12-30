@@ -31,8 +31,10 @@ import {
   DEFAULT_BANK_EXIT_DOORS,
   FireSolidsBreakdown,
   MUNICIPALITY_PROFILES,
+  SimulacroScheduleEntry,
   computeBankCapacities,
   computeBankFireRiskEvaluation,
+  getEffectiveSimulacroSchedule,
   computeBankFireRiskFromM2,
   computeBankSolidsEstimate,
   computeBankSolidsGlobalEstimate,
@@ -2304,6 +2306,192 @@ export default function BankPIPCModalSection({
                 ))}
               </select>
             </div>
+            {/* Programación manual de simulacros (fuente única para Cronograma de actividades y Calendario de simulacros) */}
+            {(() => {
+              const mShort = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+              const mFull = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+              const sched = getEffectiveSimulacroSchedule(data);
+              const updateSched = (next: Partial<typeof sched>) => {
+                patch({
+                  simulacroSchedule: {
+                    brigadasMonths: next.brigadasMonths ?? sched.brigadasMonths,
+                    gabineteMonths: next.gabineteMonths ?? sched.gabineteMonths,
+                    generalMonths: next.generalMonths ?? sched.generalMonths,
+                    entries: next.entries ?? sched.entries
+                  }
+                });
+              };
+              const toggleMonth = (key: 'brigadasMonths' | 'gabineteMonths' | 'generalMonths', idx: number) => {
+                const cur = sched[key];
+                const has = cur.includes(idx);
+                const updated = has ? cur.filter((x) => x !== idx) : [...cur, idx].sort((a, b) => a - b);
+                updateSched({ [key]: updated });
+              };
+              const fireStatus = computeBankFireRiskEvaluation(data).status;
+              const minFireDrills = fireStatus === 'Alto' ? 2 : 1;
+              const isQRooMun = (data.estado || '').toLowerCase().includes('quintana') || ['cancun', 'playa_del_carmen', 'tulum'].includes(data.municipalityId || '');
+              const totalGeneralCount = sched.generalMonths.length;
+              const showPeriodWarning = isQRooMun ? totalGeneralCount < 2 : totalGeneralCount < minFireDrills;
+              return (
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/60 border border-slate-200 dark:border-gray-700 space-y-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-extrabold text-slate-800 dark:text-gray-100 uppercase tracking-wide">
+                        Programación de simulacros
+                      </div>
+                      <div className="text-[10px] text-slate-500 dark:text-gray-400">
+                        Fuente única para Cronograma de actividades y Calendario de simulacros. Independiente de las cédulas y evidencias anexadas.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const newEntry: SimulacroScheduleEntry = {
+                          id: `sim_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                          month: 2,
+                          type: 'interno',
+                          modality: 'general',
+                          label: ''
+                        };
+                        updateSched({ entries: [...sched.entries, newEntry] });
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-[#004650] text-white text-[10px] font-bold flex items-center gap-1 hover:opacity-90"
+                    >
+                      <Plus className="w-3 h-3" /> Agregar fecha
+                    </button>
+                  </div>
+
+                  {([
+                    { key: 'brigadasMonths' as const, label: 'Actualización de brigadas' },
+                    { key: 'gabineteMonths' as const, label: 'Simulacro de gabinete' },
+                    { key: 'generalMonths' as const, label: 'Simulacro general' }
+                  ]).map((row) => (
+                    <div key={row.key} className="space-y-1">
+                      <div className="text-[10px] font-bold text-slate-700 dark:text-gray-200">{row.label}</div>
+                      <div className="grid grid-cols-6 sm:grid-cols-12 gap-1">
+                        {mShort.map((mn, idx) => {
+                          const active = sched[row.key].includes(idx);
+                          return (
+                            <button
+                              key={mn}
+                              type="button"
+                              onClick={() => toggleMonth(row.key, idx)}
+                              className={`py-1 rounded text-[10px] font-bold border transition ${
+                                active
+                                  ? 'bg-[#004650] text-white border-[#004650]'
+                                  : 'bg-white dark:bg-gray-900 text-slate-500 border-slate-200 dark:border-gray-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              {mn}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+
+                  {sched.entries.length > 0 && (
+                    <div className="space-y-1.5 pt-1 border-t border-slate-200 dark:border-gray-700">
+                      <div className="text-[10px] font-bold text-slate-600 dark:text-gray-300">
+                        Simulacros detallados (opcional: fecha exacta, tipo y modalidad)
+                      </div>
+                      {sched.entries.map((entry) => (
+                        <div key={entry.id} className="flex flex-wrap items-center gap-1.5 p-2 rounded-lg bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700">
+                          <select
+                            value={entry.month}
+                            onChange={(e) => {
+                              const mIdx = Number(e.target.value);
+                              updateSched({
+                                entries: sched.entries.map((it) => (it.id === entry.id ? { ...it, month: mIdx } : it))
+                              });
+                            }}
+                            className="px-2 py-1 rounded border border-slate-200 dark:border-gray-700 text-[10px] font-semibold bg-white dark:bg-gray-800"
+                          >
+                            {mFull.map((mf, i) => (
+                              <option key={mf} value={i}>{mf}</option>
+                            ))}
+                          </select>
+                          <input
+                            type="date"
+                            value={entry.date || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              const derivedMonth = val ? Number(val.split('-')[1]) - 1 : entry.month;
+                              updateSched({
+                                entries: sched.entries.map((it) =>
+                                  it.id === entry.id
+                                    ? { ...it, date: val, month: Number.isInteger(derivedMonth) && derivedMonth >= 0 && derivedMonth <= 11 ? derivedMonth : it.month }
+                                    : it
+                                )
+                              });
+                            }}
+                            className="px-2 py-1 rounded border border-slate-200 dark:border-gray-700 text-[10px] bg-white dark:bg-gray-800"
+                          />
+                          <select
+                            value={entry.type}
+                            onChange={(e) => {
+                              const val = e.target.value as 'interno' | 'autoridad';
+                              updateSched({
+                                entries: sched.entries.map((it) => (it.id === entry.id ? { ...it, type: val } : it))
+                              });
+                            }}
+                            className="px-2 py-1 rounded border border-slate-200 dark:border-gray-700 text-[10px] bg-white dark:bg-gray-800"
+                          >
+                            <option value="interno">Interno</option>
+                            <option value="autoridad">Convocado por autoridad</option>
+                          </select>
+                          <select
+                            value={entry.modality}
+                            onChange={(e) => {
+                              const val = e.target.value as 'gabinete' | 'general';
+                              updateSched({
+                                entries: sched.entries.map((it) => (it.id === entry.id ? { ...it, modality: val } : it))
+                              });
+                            }}
+                            className="px-2 py-1 rounded border border-slate-200 dark:border-gray-700 text-[10px] bg-white dark:bg-gray-800"
+                          >
+                            <option value="general">General</option>
+                            <option value="gabinete">Gabinete</option>
+                          </select>
+                          <input
+                            type="text"
+                            placeholder="Hipótesis / nota (opcional)"
+                            value={entry.label || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              updateSched({
+                                entries: sched.entries.map((it) => (it.id === entry.id ? { ...it, label: val } : it))
+                              });
+                            }}
+                            className="flex-1 min-w-[120px] px-2 py-1 rounded border border-slate-200 dark:border-gray-700 text-[10px] bg-white dark:bg-gray-800"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => updateSched({ entries: sched.entries.filter((it) => it.id !== entry.id) })}
+                            className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                            title="Eliminar simulacro"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {showPeriodWarning && (
+                    <div className="flex items-start gap-1.5 p-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-[10px] text-amber-800 dark:text-amber-200">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>
+                        Aviso informativo: tienes {totalGeneralCount} simulacro(s) general(es) programado(s).
+                        {isQRooMun
+                          ? ' La normativa aplicable (Art. 73 Ley PC Quintana Roo y Art. 64 Reglamento Benito Juárez cuando corresponda) recomienda al menos 2 simulacros al año.'
+                          : ` Con clasificación de riesgo de incendio ${fireStatus || 'no definida'} (NOM-002-STPS-2010, numeral 5.7), se recomienda al menos ${minFireDrills} simulacro(s) de incendio al año.`}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             {/* Jefe de Inmueble / Titular UIPC y Suplente */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/20 border border-teal-200 dark:border-teal-800">
               <div>

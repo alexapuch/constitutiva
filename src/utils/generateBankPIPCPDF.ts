@@ -93,6 +93,18 @@ import {
   renderVistaSatelital,
   renderZonasPrincipalesP17
 } from './bankDynamicPages';
+import { normalizeFullAddress, resolveMunicipalityId } from './bankMunicipalityProfiles';
+import {
+  renderCalendarioSimulacrosTerritorialPage,
+  renderDirectorioEmergenciasTerritorialPage,
+  renderHuracanPreparacionTerritorialPage,
+  renderMarcoJuridicoTerritorialPage,
+  renderOrganizacionPCTerritorialPage,
+  renderRiesgosGeologicosQuimicosTerritorialPage,
+  renderRiesgosHidrometeorologicosTerritorialPage,
+  renderSiatCtAcercamientoTerritorialPage,
+  renderSiatCtAlejamientoTerritorialPage
+} from './bankTerritorialPages';
 
 export interface BankPDFResult {
   blobUrl?: string;
@@ -350,18 +362,21 @@ export async function generateBankPIPCPDF(
   const sirhClean = cleanPdfText(data.sirh) || '0000';
   const ejercicioClean = cleanPdfText(data.ejercicio) || '2026';
   const commercialName = profile.commercialNameFormat(sucursalClean, sirhClean);
-  const domicilioFull = [data.domicilio, data.municipio, data.estado].filter(Boolean).join(', ');
+  const domicilioFull = normalizeFullAddress(data.domicilio, data.municipio, data.estado);
 
   report('Preparando páginas permanentes y renderizadores dinámicos...', 15);
   const srcPageCount = srcDoc.getPageCount();
   if (activeDiagnostics) activeDiagnostics.v15PagesAvailable = srcPageCount;
-  // Pág. 2 (índice 1) contiene el logo oficial Banamex (/Im1) y las franjas roja/azul del encabezado
-  const v15HeaderEmbed = await outDoc.embedPage(srcDoc.getPage(1), {
-    left: 0,
-    bottom: 722,
-    right: 612,
-    top: 792
-  });
+  // Para BBVA/HSBC (isCustomBrand) el encabezado ya se dibuja 100% vectorial en la etapa final con su propio logo;
+  // NO incrustar la página 2 del machote (evita texto residual oculto de "Paginación del machote" / Índice V15).
+  const v15HeaderEmbed = isCustomBrand
+    ? undefined
+    : await outDoc.embedPage(srcDoc.getPage(1), {
+        left: 0,
+        bottom: 722,
+        right: 612,
+        top: 792
+      });
 
   // Detectar dinámicamente:
   //  1) la página exacta de "Amenaza de bomba u objeto sospechoso" dentro de Auxilio (págs. 98–115)
@@ -676,6 +691,8 @@ export async function generateBankPIPCPDF(
   };
 
   // Copia selectiva de páginas V15: únicamente se copian las páginas estáticas que realmente se incluirán en outDoc
+  const resolvedMunicipalityId = resolveMunicipalityId(data);
+  const isMeridaMunicipality = resolvedMunicipalityId === 'merida';
   const dynamicOrReplacedV15 = new Set<number>([
     2, 3, 4, 5, 6, 7,
     8, 10, 11, 13, 14, 15, 16, 17, 18,
@@ -684,6 +701,16 @@ export async function generateBankPIPCPDF(
     65, 66, 71, 72, 74, 75, 76, 78, 79,
     83, 123, 125, 126, 127, 128, 130, 132
   ]);
+  if (isCustomBrand) {
+    // Portada 100% vectorial propia para HSBC/BBVA (elimina razón social residual de Banamex en el stream de la portada)
+    dynamicOrReplacedV15.add(1);
+  }
+  if (!isMeridaMunicipality) {
+    // Páginas territoriales regeneradas dinámicamente para municipios fuera de Mérida (cero texto residual de Mérida/Yucatán)
+    for (const tp of [22, 25, 39, 42, 43, 93, 110, 111, 112]) {
+      dynamicOrReplacedV15.add(tp);
+    }
+  }
   const staticV15Indices: number[] = [];
   for (let i = 0; i < srcPageCount; i++) {
     const pNum = i + 1;
@@ -829,6 +856,89 @@ export async function generateBankPIPCPDF(
     if (pNum >= 2 && pNum <= 7) continue;
 
     // Páginas reconstruidas dinámicamente (sin parches con fondo blanco sobre el machote)
+    if (pNum === 1 && isCustomBrand) {
+      const cov = outDoc.addPage([612, 792]);
+      cov.drawRectangle({ x: 0, y: 310, width: 612, height: 482, color: brandPrimary });
+      cov.drawRectangle({ x: 0, y: 302, width: 612, height: 8, color: brandAccent });
+      cov.drawRectangle({ x: 0, y: 0, width: 612, height: 302, color: rgb(1, 1, 1) });
+      // Recuadro blanco sutil para que el logo corporativo resalte con nitidez
+      if (brandLogoImg) {
+        cov.drawRectangle({ x: 40, y: 696, width: 170, height: 56, color: rgb(1, 1, 1) });
+        drawImageFitted(cov, brandLogoImg, 48, 704, 154, 40);
+      } else {
+        cov.drawText(profile.name, { x: 44, y: 716, size: 28, font: fontBold, color: rgb(1, 1, 1) });
+      }
+      cov.drawText(`DOCUMENTO TÉCNICO / EJERCICIO ${ejercicioClean}`, {
+        x: 44,
+        y: 636,
+        size: 11,
+        font: fontBold,
+        color: rgb(0.95, 0.96, 0.98)
+      });
+      cov.drawText('PROGRAMA INTERNO DE', { x: 44, y: 560, size: 24, font: fontBold, color: rgb(1, 1, 1) });
+      cov.drawText('PROTECCIÓN CIVIL', { x: 44, y: 529, size: 24, font: fontBold, color: rgb(1, 1, 1) });
+      cov.drawRectangle({ x: 44, y: 513, width: 88, height: 3.5, color: brandAccent });
+      const sucLines = wrapTextLines(sucursalClean, fontBold, 20, 520);
+      let sy = 468;
+      for (const ln of sucLines.slice(0, 2)) {
+        cov.drawText(ln, { x: 44, y: sy, size: 20, font: fontBold, color: rgb(1, 1, 1) });
+        sy -= 25;
+      }
+      cov.drawText(`${codeLabel} ${sirhClean}`, {
+        x: 44,
+        y: sy - 4,
+        size: 16,
+        font: fontBold,
+        color: rgb(0.95, 0.96, 0.98)
+      });
+      cov.drawText(cleanPdfText(data.razonSocial || profile.name).toUpperCase(), {
+        x: 44,
+        y: 332,
+        size: 9.2,
+        font: fontBold,
+        color: rgb(0.95, 0.96, 0.98)
+      });
+      cov.drawRectangle({
+        x: 44,
+        y: 168,
+        width: 524,
+        height: 102,
+        color: getThemeCardBg(),
+        borderColor: brandPrimary,
+        borderWidth: 1
+      });
+      cov.drawRectangle({ x: 44, y: 168, width: 5, height: 102, color: brandAccent });
+      cov.drawText('UBICACIÓN DEL ESTABLECIMIENTO', {
+        x: 58,
+        y: 248,
+        size: 9,
+        font: fontBold,
+        color: brandPrimary
+      });
+      const domLines = wrapTextLines(domicilioFull || 'Domicilio por confirmar', fontBold, 10.2, 494);
+      let dy = 224;
+      for (const ln of domLines.slice(0, 3)) {
+        cov.drawText(ln, { x: 58, y: dy, size: 10.2, font: fontBold, color: BANAMEX_DARK_TEXT });
+        dy -= 15;
+      }
+      cov.drawText(`Tel. institucional: ${data.telefonoInstitucional || '—'}`, {
+        x: 44,
+        y: 72,
+        size: 9,
+        font: fontRegular,
+        color: BANAMEX_MUTED
+      });
+      cov.drawText(`Elaboración: ${cleanPdfText(data.fechaElaboracion)}`, {
+        x: 44,
+        y: 56,
+        size: 9,
+        font: fontRegular,
+        color: BANAMEX_MUTED
+      });
+      v15ToFinalPage.set(1, finalPagesMeta.length + 1);
+      finalPagesMeta.push({ page: cov, isStaticV15: false, skipFrame: true, v15Num: 1 });
+      continue;
+    }
     if (pNum === 8) {
       pushDynamicPages(8, renderDatosGeneralesYAreas(ctx));
       continue;
@@ -869,8 +979,16 @@ export async function generateBankPIPCPDF(
       pushDynamicPages(21, renderPresentacionP21(ctx));
       continue;
     }
+    if (pNum === 22 && !isMeridaMunicipality) {
+      pushDynamicPages(22, renderMarcoJuridicoTerritorialPage(ctx));
+      continue;
+    }
     if (pNum === 24) {
       pushDynamicPages(24, renderOrganigramaP24(ctx));
+      continue;
+    }
+    if (pNum === 25 && !isMeridaMunicipality) {
+      pushDynamicPages(25, renderOrganizacionPCTerritorialPage(ctx));
       continue;
     }
     if (pNum === 34) {
@@ -885,12 +1003,43 @@ export async function generateBankPIPCPDF(
       pushDynamicPages(37, renderRecursosMaterialesP37(ctx));
       continue;
     }
+    if (pNum === 39 && !isMeridaMunicipality) {
+      pushDynamicPages(39, renderDirectorioEmergenciasTerritorialPage(ctx));
+      continue;
+    }
     if (pNum === 41) {
       pushDynamicPages(41, await renderCartografiaP41(ctx));
       // Solo BBVA y HSBC: insertar Agentes Perturbadores y Método Mosler inmediatamente después de P41 (Banamex intacto)
       if (data.bankId === 'bbva' || data.bankId === 'hsbc') {
         pushDynamicPages(4801, renderAgentesPerturbadoresMoslerPages(ctx));
       }
+      continue;
+    }
+    if (pNum === 42 && !isMeridaMunicipality) {
+      pushDynamicPages(42, renderRiesgosHidrometeorologicosTerritorialPage(ctx));
+      continue;
+    }
+    if (pNum === 43 && !isMeridaMunicipality) {
+      pushDynamicPages(43, renderRiesgosGeologicosQuimicosTerritorialPage(ctx));
+      continue;
+    }
+    if (pNum === 93 && !isMeridaMunicipality) {
+      if (data.bankId === 'bbva' || data.bankId === 'hsbc') {
+        pushDynamicPages(9201, renderEjerciciosSimulacrosPages(ctx));
+      }
+      pushDynamicPages(93, renderCalendarioSimulacrosTerritorialPage(ctx));
+      continue;
+    }
+    if (pNum === 110 && !isMeridaMunicipality) {
+      pushDynamicPages(110, renderHuracanPreparacionTerritorialPage(ctx));
+      continue;
+    }
+    if (pNum === 111 && !isMeridaMunicipality) {
+      pushDynamicPages(111, renderSiatCtAcercamientoTerritorialPage(ctx));
+      continue;
+    }
+    if (pNum === 112 && !isMeridaMunicipality) {
+      pushDynamicPages(112, renderSiatCtAlejamientoTerritorialPage(ctx));
       continue;
     }
     if (pNum === 45) {
@@ -918,11 +1067,10 @@ export async function generateBankPIPCPDF(
       continue;
     }
     if (pNum === 65) {
-      // Criterios normativos de señalización (NOM-026-STPS-2008) al inicio de la sección, antes de inventario y croquis
-      pushDynamicPages(65, [
-        ...renderNormativaSenalizacionPage(ctx),
-        ...(await renderSenalizacionP65(ctx))
-      ]);
+      // Criterios normativos de señalización (NOM-026-STPS-2008) con ancla propia;
+      // el ancla 65 ("Inventario de señalización") apunta directamente al inicio REAL del inventario.
+      pushDynamicPages(6401, renderNormativaSenalizacionPage(ctx));
+      pushDynamicPages(65, await renderSenalizacionP65(ctx));
       continue;
     }
     if (pNum === 66) {
@@ -1236,8 +1384,8 @@ export async function generateBankPIPCPDF(
       drawMaskedText(page, ejercicioClean, 44, 622.9, 260, 22, fontBold, 18, rgb(1, 1, 1), -4, undefined, getThemePrimary());
       drawMaskedText(page, sucursalClean, 44, 430.3, 520, 24, fontBold, 19, rgb(1, 1, 1), -4, undefined, getThemePrimary());
       drawMaskedText(page, `${codeLabel} ${sirhClean}`, 44, 398.3, 300, 22, fontBold, 16, rgb(1, 1, 1), -4, undefined, getThemePrimary());
-      drawMaskedText(page, data.domicilio || '', 57, 269, 490, 14, fontRegular, 10, BANAMEX_DARK_TEXT, -3, 490, getThemeCardBg());
-      drawMaskedText(page, `${data.municipio}, ${data.estado}`, 57, 256.3, 420, 13, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, getThemeCardBg());
+      drawMaskedText(page, domicilioFull, 57, 269, 490, 14, fontRegular, 9.6, BANAMEX_DARK_TEXT, -3, 490, getThemeCardBg());
+      drawMaskedText(page, '', 57, 256.3, 420, 13, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, getThemeCardBg());
     } else if (new Set([19, 20, 33, 35, 40, 61, 67, 69, 82, 85, 90, 92, 98, 116, 120, 124, 129]).has(pNum)) {
       drawMaskedText(page, `${sucursalClean} · ${codeLabel} ${sirhClean} · ${ejercicioClean}`, 66, 212, 430, 16, fontRegular, 10, BANAMEX_DARK_TEXT, -3, undefined, getThemeCardBg());
     } else if (pNum === 34) {
@@ -1553,7 +1701,7 @@ export async function generateBankPIPCPDF(
         thickness: 0.8,
         color: brandAccent
       });
-    } else if (meta.isStaticV15) {
+    } else if (meta.isStaticV15 && v15HeaderEmbed) {
       // Unificar encabezado con logo oficial Banamex (/Im1) y franjas roja/azul en todas las páginas
       pg.drawRectangle({ x: 0, y: 722, width: pw, height: 70, color: rgb(1, 1, 1) });
       pg.drawPage(v15HeaderEmbed, { x: 0, y: 722 });

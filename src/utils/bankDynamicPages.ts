@@ -10,13 +10,14 @@ import {
   buildColindanciaDescription,
   computeBankFireRiskEvaluation,
   getEffectiveLayerElements,
+  getEffectiveSimulacroSchedule,
   getRegisteredFixedPopulation,
   inferColindanciaRisk,
   syncInventoriesFromPlanElements,
   translatePlaceToSpanishCategory
 } from './pipcBankTypes';
 import { migrateLegacyBotiquinRecord } from './pipcBotiquines';
-import { getMunicipalityContent } from './bankMunicipalityProfiles';
+import { getMunicipalityContent, resolveMunicipalityId } from './bankMunicipalityProfiles';
 import {
   BANK_ACTIVITIES_INSTITUTIONAL_TEXT,
   resolveMeetingPointHasSignage
@@ -1020,7 +1021,7 @@ export async function renderCartaResponsabilidadP18(ctx: DynamicRenderCtx): Prom
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Carta de responsabilidad', sucursalClean, ejercicioClean, v15HeaderEmbed);
   ref.y = drawSectionHeading(ref.page, fonts, 'CARTA DE RESPONSABILIDAD', ref.y);
 
-  const mContent = getMunicipalityContent(data.municipalityId);
+  const mContent = getMunicipalityContent(resolveMunicipalityId(data));
   const fechaUpper = cleanPdfText(data.fechaElaboracion || '').toUpperCase();
   const dateLine = `${cleanPdfText(mContent.displayName).toUpperCase()}, ${cleanPdfText(mContent.state).toUpperCase()}, A ${fechaUpper}`;
   const dw = fonts.bold.widthOfTextAtSize(dateLine, 9.5);
@@ -1216,11 +1217,12 @@ export function renderCronogramaP34(ctx: DynamicRenderCtx): PDFPage[] {
     evacuacionBusquedaRescate: [capMonth],
     platicasSeguridadPC: [capMonth]
   };
-  const SIMULACRO_GENERAL_P93_MONTHS = [2, 4, 5, 8]; // Marzo, Mayo, Junio, Septiembre (V15 P93)
+  const simulacroSched = getEffectiveSimulacroSchedule(data);
+  const SIMULACRO_GENERAL_P93_MONTHS = simulacroSched.unionSimulacroMonths;
 
   const rows: { activity: string; active: number[]; evidence: string }[] = [
     { activity: 'INTEGRACIÓN DEL COMITÉ INTERNO DE PROTECCIÓN CIVIL', active: [4], evidence: 'REPORTE' },
-    { activity: 'REVISIÓN DEL PROGRAMA INTERNO DE PROTECCIÓN CIVIL (CADA EJERCICIO DE SIMULACRO)', active: [4], evidence: 'REPORTE' },
+    { activity: 'REVISIÓN DEL PROGRAMA INTERNO DE PROTECCIÓN CIVIL (CADA EJERCICIO DE SIMULACRO)', active: SIMULACRO_GENERAL_P93_MONTHS, evidence: 'REPORTE' },
     { activity: 'PLÁTICAS Y ACCIONES DE DIFUSIÓN REFERENTES A LA PROTECCIÓN CIVIL', active: bimonthly, evidence: 'EVIDENCIA FOTOGRÁFICA' },
     { activity: 'REVISIÓN DE LA INTEGRIDAD DEL INMUEBLE (1 VEZ AL AÑO)', active: [4], evidence: 'REPORTE' },
     { activity: 'REVISIÓN DE LA INSTALACIÓN ELÉCTRICA, INCLUYENDO LUCES DE EMERGENCIA (MENSUAL)', active: allMonths, evidence: 'REPORTE' },
@@ -3962,8 +3964,8 @@ async function fetchMapImageWithFallback(
 /** Pág. 41 — Análisis de riesgos internos/externos y Localización (Cartografía de referencia por municipio) */
 export async function renderCartografiaP41(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
   const { outDoc, fonts, data, commercialName, sucursalClean, sirhClean, ejercicioClean, domicilioFull, v15HeaderEmbed, mapsApiKey } = ctx;
-  const isMerida = !data.municipalityId || data.municipalityId === 'merida';
-  const mContent = getMunicipalityContent(data.municipalityId);
+  const isMerida = resolveMunicipalityId(data) === 'merida';
+  const mContent = getMunicipalityContent(resolveMunicipalityId(data));
   const codeLabel = (BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex).branchCodeLabel || 'SIRH';
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Análisis de riesgos y localización', sucursalClean, ejercicioClean, v15HeaderEmbed);
 
@@ -4005,7 +4007,9 @@ export async function renderCartografiaP41(ctx: DynamicRenderCtx): Promise<PDFPa
   ref.y -= 13;
   ref.y = drawJustifiedBlock(
     ref.page,
-    'Se estudian los fenómenos naturales y antropogénicos de la región, las actividades de los predios colindantes, la circulación vehicular y peatonal y los establecimientos que pueden constituir amenazas o recursos de apoyo. El análisis del entorno inmediato comprende un radio mínimo de 200 metros conforme al esquema municipal.',
+    isMerida
+      ? 'Se estudian los fenómenos naturales y antropogénicos de la región, las actividades de los predios colindantes, la circulación vehicular y peatonal y los establecimientos que pueden constituir amenazas o recursos de apoyo. El análisis del entorno inmediato comprende un radio mínimo de 200 metros conforme al esquema municipal.'
+      : 'Se estudian los fenómenos naturales y antropogénicos de la región, las actividades de los predios colindantes, la circulación vehicular y peatonal y los establecimientos que pueden constituir amenazas o recursos de apoyo. El análisis del entorno inmediato comprende un radio mínimo de 200 metros como criterio técnico preventivo de evaluación.',
     44,
     ref.y,
     524,
@@ -4066,8 +4070,8 @@ export async function renderCartografiaP41(ctx: DynamicRenderCtx): Promise<PDFPa
 /** Pág. 47 — Identificación de agentes perturbadores y Cartografía regional (Península de Yucatán / Quintana Roo) */
 export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
   const { outDoc, fonts, data, commercialName, sucursalClean, sirhClean, ejercicioClean, domicilioFull, v15HeaderEmbed, mapsApiKey } = ctx;
-  const isMerida = !data.municipalityId || data.municipalityId === 'merida';
-  const mContent = getMunicipalityContent(data.municipalityId);
+  const isMerida = resolveMunicipalityId(data) === 'merida';
+  const mContent = getMunicipalityContent(resolveMunicipalityId(data));
   const codeLabel = (BANK_PROFILES[data.bankId] || BANK_PROFILES.banamex).branchCodeLabel || 'SIRH';
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Cartografía regional', sucursalClean, ejercicioClean, v15HeaderEmbed);
 
@@ -4325,7 +4329,7 @@ export async function renderCartografiaRegionalP47(ctx: DynamicRenderCtx): Promi
 
     pCal.y = drawJustifiedBlock(
       pCal.page,
-      'Las temperaturas extremas propias de la península de Yucatán y Quintana Roo incrementan la demanda energética en sistemas de climatización y pueden provocar agotamiento térmico, deshidratación o golpe de calor en personal y usuarios, particularmente durante cortes de energía eléctrica. Es indispensable asegurar agua potable, ventilación adecuada y comunicación de síntomas de alarma.',
+      `En ${mContent.displayName}, ${mContent.state}, las temperaturas extremas propias del clima cálido-húmedo incrementan la demanda energética en sistemas de climatización y pueden provocar agotamiento térmico, deshidratación o golpe de calor en personal y usuarios, particularmente durante cortes de energía eléctrica. Es indispensable asegurar agua potable, ventilación adecuada y comunicación de síntomas de alarma.`,
       44,
       pCal.y,
       524,

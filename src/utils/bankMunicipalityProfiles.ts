@@ -127,6 +127,141 @@ export const BANK_MUNICIPALITY_CONTENT: Record<BankMunicipalityId, BankMunicipal
   }
 };
 
+export interface MunicipalityResolutionResult {
+  id: BankMunicipalityId | null;
+  reason?: 'missing' | 'unsupported' | 'conflict';
+  message?: string;
+}
+
+function detectMunicipalityFromText(municipio?: string): BankMunicipalityId | null {
+  const mText = (municipio || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+  if (!mText) return null;
+  if (mText.includes('cancun') || mText.includes('benito juarez')) return 'cancun';
+  if (mText.includes('playa del carmen') || mText.includes('solidaridad')) return 'playa_del_carmen';
+  if (mText.includes('tulum')) return 'tulum';
+  if (mText.includes('merida')) return 'merida';
+  return null;
+}
+
+/**
+ * Resuelve el municipio de manera estricta:
+ * - No asigna todo Yucatán a Mérida ni todo Quintana Roo a Cancún.
+ * - Detecta conflictos entre municipalityId y el texto de municipio.
+ * - Nunca cae silenciosamente a Mérida cuando el municipio es desconocido o no está configurado.
+ */
+export function validateMunicipalityResolution(input?: {
+  municipalityId?: BankMunicipalityId;
+  municipio?: string;
+  estado?: string;
+}): MunicipalityResolutionResult {
+  const explicitId =
+    input?.municipalityId && BANK_MUNICIPALITY_CONTENT[input.municipalityId]
+      ? input.municipalityId
+      : null;
+  const textId = detectMunicipalityFromText(input?.municipio);
+
+  if (explicitId && textId && explicitId !== textId) {
+    return {
+      id: null,
+      reason: 'conflict',
+      message: `Información territorial contradictoria: el perfil seleccionado (${BANK_MUNICIPALITY_CONTENT[explicitId].displayName}) no coincide con el municipio capturado ("${input?.municipio || ''}"). Confirma el municipio antes de generar el PIPC.`
+    };
+  }
+
+  if (explicitId) return { id: explicitId };
+  if (textId) return { id: textId };
+
+  const rawMun = (input?.municipio || '').trim();
+  if (rawMun) {
+    return {
+      id: null,
+      reason: 'unsupported',
+      message: `El municipio "${rawMun}" aún no cuenta con un perfil territorial configurado. Selecciona o confirma un municipio con perfil disponible antes de generar el PIPC (no se aplicará Mérida ni Cancún automáticamente).`
+    };
+  }
+
+  return {
+    id: null,
+    reason: 'missing',
+    message:
+      'No se ha seleccionado ni identificado de manera inequívoca el municipio de la sucursal. Confirma el municipio antes de generar el PIPC.'
+  };
+}
+
+export function resolveMunicipalityId(input?: {
+  municipalityId?: BankMunicipalityId;
+  municipio?: string;
+  estado?: string;
+}): BankMunicipalityId {
+  const res = validateMunicipalityResolution(input);
+  if (res.id) return res.id;
+  throw new Error(res.message || 'Municipio no identificado.');
+}
+
+function normCmp(s: string): string {
+  return (s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Comprueba si el domicilio ya incluye un término (ciudad/municipio/estado) como componente final
+ * o separado por comas/espacios (evita falsos positivos con calles o colonias como "Calle Mérida").
+ */
+function hasTrailingPlaceToken(domicilio: string, token: string): boolean {
+  const d = normCmp(domicilio);
+  const t = normCmp(token);
+  if (!d || !t) return false;
+  // Revisar únicamente la parte final (después del último C.P. o los últimos 2 segmentos separados por coma)
+  const segments = d.split(',').map((s) => s.trim()).filter(Boolean);
+  const tail = segments.length >= 2 ? segments.slice(-3).join(', ') : d;
+  const re = new RegExp(`(?:^|[,\\s])${escapeRegExp(t)}(?:$|[,\\s])`, 'i');
+  return re.test(tail);
+}
+
+/**
+ * Normaliza el domicilio completo evitando duplicar ciudad, municipio o estado cuando el usuario
+ * ya los capturó dentro de `domicilio`. No modifica los registros almacenados en Supabase.
+ */
+export function normalizeFullAddress(domicilio?: string, municipio?: string, estado?: string): string {
+  const rawDom = (domicilio || '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*,\s*/g, ', ')
+    .replace(/(,\s*)+$/g, '')
+    .trim();
+  const mun = (municipio || '').replace(/\s+/g, ' ').trim();
+  const est = (estado || '').replace(/\s+/g, ' ').trim();
+
+  const parts: string[] = [];
+  if (rawDom) parts.push(rawDom);
+
+  if (mun) {
+    const munAlready =
+      hasTrailingPlaceToken(rawDom, mun) ||
+      (normCmp(mun) === 'benito juarez' && hasTrailingPlaceToken(rawDom, 'cancun')) ||
+      (normCmp(mun) === 'solidaridad' && hasTrailingPlaceToken(rawDom, 'playa del carmen'));
+    if (!munAlready) parts.push(mun);
+  }
+
+  if (est) {
+    const estAlready = hasTrailingPlaceToken(rawDom, est);
+    if (!estAlready) parts.push(est);
+  }
+
+  return parts.join(', ').replace(/\s*,\s*/g, ', ').replace(/(,\s*)+/g, ', ').trim();
+}
+
 export function getMunicipalityContent(id?: BankMunicipalityId): BankMunicipalityContent {
   return BANK_MUNICIPALITY_CONTENT[id || 'merida'] || BANK_MUNICIPALITY_CONTENT.merida;
 }

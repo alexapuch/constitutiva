@@ -504,6 +504,83 @@ export interface BankInternalRiskItem {
   description: string;
 }
 
+export interface SimulacroScheduleEntry {
+  id: string;
+  /** Mes (0 = Enero .. 11 = Diciembre) */
+  month: number;
+  /** Fecha exacta opcional (YYYY-MM-DD) */
+  date?: string;
+  /** Tipo de simulacro */
+  type: 'interno' | 'autoridad';
+  /** Modalidad del ejercicio */
+  modality: 'gabinete' | 'general';
+  /** Etiqueta o hipótesis opcional */
+  label?: string;
+}
+
+export interface SimulacroScheduleConfig {
+  brigadasMonths: number[];
+  gabineteMonths: number[];
+  generalMonths: number[];
+  entries?: SimulacroScheduleEntry[];
+}
+
+export interface EffectiveSimulacroSchedule {
+  brigadasMonths: number[];
+  gabineteMonths: number[];
+  generalMonths: number[];
+  /** Unión sin duplicados de simulacros de gabinete y generales (para filas agrupadas en Cronograma de actividades). */
+  unionSimulacroMonths: number[];
+  entries: SimulacroScheduleEntry[];
+  isCustom: boolean;
+}
+
+const DEFAULT_SIMULACRO_MONTHS = [2, 5, 8, 11]; // Mar, Jun, Sep, Dic (referencia inicial editable)
+
+function normalizeMonthList(arr?: number[]): number[] {
+  if (!Array.isArray(arr)) return [];
+  return Array.from(
+    new Set(arr.filter((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 11))
+  ).sort((a, b) => a - b);
+}
+
+/**
+ * Fuente única de verdad para la programación manual de simulacros.
+ * Nunca lee fechas de cédulas, constancias ni fotografías anexadas.
+ */
+export function getEffectiveSimulacroSchedule(data: {
+  simulacroSchedule?: SimulacroScheduleConfig;
+}): EffectiveSimulacroSchedule {
+  const cfg = data.simulacroSchedule;
+  if (!cfg) {
+    return {
+      brigadasMonths: [...DEFAULT_SIMULACRO_MONTHS],
+      gabineteMonths: [...DEFAULT_SIMULACRO_MONTHS],
+      generalMonths: [...DEFAULT_SIMULACRO_MONTHS],
+      unionSimulacroMonths: [...DEFAULT_SIMULACRO_MONTHS],
+      entries: [],
+      isCustom: false
+    };
+  }
+  const entries = Array.isArray(cfg.entries) ? cfg.entries : [];
+  const entryGabinete = entries.filter((e) => e.modality === 'gabinete').map((e) => e.month);
+  const entryGeneral = entries.filter((e) => e.modality === 'general').map((e) => e.month);
+
+  const brigadasMonths = normalizeMonthList(cfg.brigadasMonths);
+  const gabineteMonths = normalizeMonthList([...(cfg.gabineteMonths || []), ...entryGabinete]);
+  const generalMonths = normalizeMonthList([...(cfg.generalMonths || []), ...entryGeneral]);
+  const unionSimulacroMonths = normalizeMonthList([...gabineteMonths, ...generalMonths]);
+
+  return {
+    brigadasMonths,
+    gabineteMonths,
+    generalMonths,
+    unionSimulacroMonths,
+    entries,
+    isCustom: true
+  };
+}
+
 export interface BankPIPCData {
   bankId: BankInstitutionId;
   municipalityId: BankMunicipalityId;
@@ -525,6 +602,8 @@ export interface BankPIPCData {
   horario: string;
   /** Mes programado para capacitación (0 = Enero .. 11 = Diciembre; por defecto 4 = Mayo). */
   capacitacionMonth?: number;
+  /** Programación manual de simulacros (fuente única de verdad para P34 y P93, independiente de evidencias anexas). */
+  simulacroSchedule?: SimulacroScheduleConfig;
 
   // Areas P9
   areas: { id: string; name: string; description: string; active: boolean }[];
