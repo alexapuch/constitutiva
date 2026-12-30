@@ -3128,14 +3128,29 @@ export default function BankPIPCModalSection({
                 </div>
               )}
 
-              <div className="pt-1">
-                <BankImagePasteGrid
-                  title="Fotografías del equipo de identificación (Pág. 83)"
-                  subtitle="Pega (Ctrl+V) o sube fotografías de chalecos, silbatos, gafetes, brazaletes u otros distintivos de la UIPC."
-                  images={data.idEquipmentPhotos || []}
-                  onChange={(idEquipmentPhotos) => patch({ idEquipmentPhotos })}
-                  onCompressFile={onCompressFile}
-                />
+              <div className="pt-1 space-y-2">
+                <label className="inline-flex items-center gap-2 text-[11px] font-bold text-slate-700 dark:text-gray-200 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={data.includeIdEquipmentPhotos !== false}
+                    onChange={(e) => patch({ includeIdEquipmentPhotos: e.target.checked })}
+                    className="rounded border-slate-300 text-[#004650] focus:ring-[#004650]"
+                  />
+                  <span>Incluir fotografías del equipo de identificación en el PDF</span>
+                </label>
+                {data.includeIdEquipmentPhotos !== false ? (
+                  <BankImagePasteGrid
+                    title="Fotografías del equipo de identificación (Pág. 83)"
+                    subtitle="Pega (Ctrl+V) o sube fotografías de chalecos, silbatos, gafetes, brazaletes u otros distintivos de la UIPC."
+                    images={data.idEquipmentPhotos || []}
+                    onChange={(idEquipmentPhotos) => patch({ idEquipmentPhotos })}
+                    onCompressFile={onCompressFile}
+                  />
+                ) : (
+                  <p className="text-[11px] text-slate-500 dark:text-gray-400 italic px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-gray-800/60 border border-dashed border-slate-300 dark:border-gray-700">
+                    Se omitirá la evidencia fotográfica en el PDF; únicamente aparecerá la ubicación de resguardo y el inventario registrado.
+                  </p>
+                )}
               </div>
             </div>
 

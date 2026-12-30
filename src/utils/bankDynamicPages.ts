@@ -3085,10 +3085,16 @@ export async function renderBotiquinesP76(ctx: DynamicRenderCtx): Promise<PDFPag
 export async function renderEquipoIdentificacionP83(ctx: DynamicRenderCtx): Promise<PDFPage[]> {
   const { outDoc, fonts, data, sucursalClean, ejercicioClean, v15HeaderEmbed, embedImage } = ctx;
   const ref = makeRef(outDoc, fonts, 'PREVENCIÓN | Equipo de identificación', sucursalClean, ejercicioClean, v15HeaderEmbed);
+  const showPhotos =
+    data.includeIdEquipmentPhotos !== false &&
+    Array.isArray(data.idEquipmentPhotos) &&
+    data.idEquipmentPhotos.length > 0;
   ref.y = drawSectionHeading(
     ref.page,
     fonts,
-    'UBICACIÓN, INVENTARIO Y EVIDENCIA DEL EQUIPO DE IDENTIFICACIÓN',
+    showPhotos
+      ? 'UBICACIÓN, INVENTARIO Y EVIDENCIA DEL EQUIPO DE IDENTIFICACIÓN'
+      : 'UBICACIÓN E INVENTARIO DEL EQUIPO DE IDENTIFICACIÓN',
     ref.y,
     'Chalecos, brazaletes, silbatos o distintivos de los integrantes de la Unidad Interna de Protección Civil.'
   );
@@ -3122,7 +3128,7 @@ export async function renderEquipoIdentificacionP83(ctx: DynamicRenderCtx): Prom
     );
   }
 
-  if (data.idEquipmentPhotos && data.idEquipmentPhotos.length > 0) {
+  if (showPhotos) {
     await drawTwoColumnPhotoEvidenceTable(
       outDoc,
       ref,

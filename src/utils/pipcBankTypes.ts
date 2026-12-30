@@ -653,6 +653,8 @@ export interface BankPIPCData {
   idEquipmentLocation: string;
   idEquipmentItems?: { id: string; item: string; quantity: string; status?: string }[];
   idEquipmentPhotos: PastedEvidenceImage[];
+  /** Permite omitir la evidencia fotográfica del equipo de identificación en el PDF conservando la ubicación de resguardo. */
+  includeIdEquipmentPhotos?: boolean;
 
   // Matrices y riesgo incendio (P45-46, P54-55, P60)
   naturalMatrices: BankRiskMatrixRow[];
