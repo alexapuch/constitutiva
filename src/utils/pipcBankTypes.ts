@@ -1867,13 +1867,14 @@ export function syncInventoriesFromPlanElements(
     const syncedItems: BotiquinRecord[] = botEls.map((el, idx) => {
       const found =
         existingItems.find((b) => b.sourceItemId === el.id) || existingItems[idx];
-      const areaTxt = (el.area || '').trim() || found?.ubicacion || 'Por asignar';
+      const elArea = (el.area || '').trim();
+      const areaTxt = elArea || found?.ubicacion || 'Por asignar';
       if (found) {
         const cat = found.category || 'fijo';
         return {
           ...found,
           sourceItemId: found.sourceItemId || el.id,
-          ubicacion: !found.ubicacion || found.ubicacion === 'Por asignar' ? areaTxt : found.ubicacion,
+          ubicacion: elArea || found.ubicacion || 'Por asignar',
           materials:
             found.materials && found.materials.length > 0
               ? found.materials
