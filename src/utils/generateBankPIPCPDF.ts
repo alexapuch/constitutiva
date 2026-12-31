@@ -1,4 +1,4 @@
-import { PDFDocument, PDFPage, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PDFPage, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { encryptPDF } from '@pdfsmaller/pdf-encrypt-lite';
 import {
   BANK_DOCUMENT_SLOTS,
@@ -806,19 +806,35 @@ export async function generateBankPIPCPDF(
           if (srcPages.length === 0) {
             throw new Error(`El archivo PDF "${item.fileName}" no contiene páginas.`);
           }
-          // Incrustación por lote para compartir recursos internos (fuentes, logotipos, imágenes) entre páginas del mismo documento
+          // Incrustación por lote para compartir recursos internos (fuentes, logotipos, imágenes) entre páginas del mismo documento.
+          // Respetar el metadato /Rotate de cada página origen (muy común en escaneos dúplex con reverso a 180° o 90°/270°).
           const embeddedPages = await outDoc.embedPages(srcPages);
-          for (const emb of embeddedPages) {
+          for (let pIdx = 0; pIdx < embeddedPages.length; pIdx++) {
+            const emb = embeddedPages[pIdx];
+            const rawRot = srcPages[pIdx].getRotation()?.angle ?? 0;
+            const cwRot = ((rawRot % 360) + 360) % 360;
+            const isQuarterTurn = cwRot === 90 || cwRot === 270;
+            const visualW = isQuarterTurn ? emb.height : emb.width;
+            const visualH = isQuarterTurn ? emb.width : emb.height;
+
             const { pg, boxX, boxY, boxW, boxH } = addPageWithOptionalHeading();
-            const scale = Math.min(boxW / emb.width, boxH / emb.height);
+            const scale = Math.min(boxW / visualW, boxH / visualH);
             const dw = emb.width * scale;
             const dh = emb.height * scale;
-            pg.drawPage(emb, {
-              x: boxX + (boxW - dw) / 2,
-              y: boxY + (boxH - dh) / 2,
-              width: dw,
-              height: dh
-            });
+            const vw = visualW * scale;
+            const vh = visualH * scale;
+            const ox = boxX + (boxW - vw) / 2;
+            const oy = boxY + (boxH - vh) / 2;
+
+            if (cwRot === 180) {
+              pg.drawPage(emb, { x: ox + dw, y: oy + dh, width: dw, height: dh, rotate: degrees(180) });
+            } else if (cwRot === 90) {
+              pg.drawPage(emb, { x: ox, y: oy + dw, width: dw, height: dh, rotate: degrees(-90) });
+            } else if (cwRot === 270) {
+              pg.drawPage(emb, { x: ox + dh, y: oy, width: dw, height: dh, rotate: degrees(90) });
+            } else {
+              pg.drawPage(emb, { x: ox, y: oy, width: dw, height: dh });
+            }
             finalPagesMeta.push({ page: pg, isStaticV15: false, skipFrame: false, v15Num: ownerV15Num });
           }
         } catch (err) {
