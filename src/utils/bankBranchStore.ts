@@ -79,18 +79,56 @@ export function restoreBranchFromTrash(branch: BankBranchRecord): BankBranchReco
 
 const BRANCHES_STORAGE_KEY = 'pipc_bank_branches_v1';
 const BRANCHES_SUMMARY_CACHE_KEY = 'pipc_bank_branches_summary_v1';
+export const LOCAL_ONLY_MODE_KEY = 'pipc_local_only_mode';
+
+export function isLocalOnlyMode(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(LOCAL_ONLY_MODE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setLocalOnlyMode(enabled: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(LOCAL_ONLY_MODE_KEY, enabled ? '1' : '0');
+    }
+  } catch {
+    // ignore storage quota/privacy errors
+  }
+}
 
 // Caché en memoria de archivos binarios pesados (PDFs/ZIPs) por sucursal durante la sesión actual
 const sessionDocFiles = new Map<string, Map<string, string>>();
 // Registro de huellas de imágenes ya sincronizadas con la nube para evitar resubidas repetidas
 const uploadedCloudMediaSig = new Map<string, string>();
+// Registro de la última huella JSON enviada por PUT /api/bank-branches/:id (evita envíos idénticos)
+const lastSyncedJsonSig = new Map<string, string>();
 
 function mediaSignature(dataUrl: string): string {
   return `${dataUrl.length}:${dataUrl.slice(0, 32)}:${dataUrl.slice(-24)}`;
 }
 
+function dataUrlToBlob(dataUrl: string): { blob: Blob; contentType: string } | null {
+  const match = dataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
+  if (!match) return null;
+  const contentType = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const binary = atob(match[2]);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return { blob: new Blob([bytes], { type: contentType }), contentType };
+}
+
 let cloudUploadChain: Promise<void> = Promise.resolve();
-function queueCloudMediaUpload(branchId: string, entries: [string, string][]) {
+function queueCloudMediaUpload(
+  branchId: string,
+  entries: [string, string][],
+  options?: { force?: boolean }
+) {
+  if (isLocalOnlyMode() && !options?.force) return;
   const toUpload = entries.filter(([key, val]) => {
     if (!val || !val.startsWith('data:image/')) return false;
     const fullKey = `${branchId}::${key}`;
@@ -102,10 +140,50 @@ function queueCloudMediaUpload(branchId: string, entries: [string, string][]) {
   cloudUploadChain = cloudUploadChain
     .then(async () => {
       for (const [key, dataUrl] of toUpload) {
+        if (isLocalOnlyMode() && !options?.force) break;
         const fullKey = `${branchId}::${key}`;
         const sig = mediaSignature(dataUrl);
         if (uploadedCloudMediaSig.get(fullKey) === sig) continue;
         try {
+          const parsed = dataUrlToBlob(dataUrl);
+          if (parsed) {
+            // 1) Pedir URL firmada de subida (payload JSON diminuto a Vercel)
+            const signRes = await fetch(
+              `/api/bank-branches/${encodeURIComponent(branchId)}/media/upload-url`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ key, contentType: parsed.contentType })
+              }
+            );
+            if (signRes.ok) {
+              const signJson = await signRes.json().catch(() => null);
+              if (signJson?.success && signJson.signedUrl) {
+                // 2) Subir binario directo a Supabase Storage (0 bytes de imagen por Vercel)
+                const putRes = await fetch(signJson.signedUrl, {
+                  method: 'PUT',
+                  headers: { 'Content-Type': parsed.contentType },
+                  body: parsed.blob
+                });
+                if (putRes.ok) {
+                  uploadedCloudMediaSig.set(fullKey, sig);
+                  continue;
+                }
+                console.warn(
+                  `[BankMedia] Falló PUT directo a Supabase signedUrl (${putRes.status}) para "${key}". Usando fallback POST /media.`
+                );
+              } else {
+                console.warn(
+                  `[BankMedia] Endpoint /media/upload-url no devolvió signedUrl válida para "${key}". Usando fallback POST /media.`
+                );
+              }
+            } else {
+              console.warn(
+                `[BankMedia] Falló POST /media/upload-url (${signRes.status}) para "${key}". Usando fallback POST /media.`
+              );
+            }
+          }
+          // 3) Fallback al endpoint anterior solo si la URL firmada directa falla
           const res = await fetch(`/api/bank-branches/${encodeURIComponent(branchId)}/media`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -157,7 +235,8 @@ export function clearSessionDocumentBinaries(docIds?: string[]) {
 export function stripHeavyDocBinaries(
   branchId: string,
   data: BankPIPCData,
-  maxBytes = 2_400_000
+  _maxBytes = 2_400_000,
+  options?: { alwaysStripImages?: boolean; forceCloudUpload?: boolean; skipCloudUpload?: boolean }
 ): BankPIPCData {
   if (!sessionDocFiles.has(branchId)) {
     sessionDocFiles.set(branchId, new Map());
@@ -213,8 +292,10 @@ export function stripHeavyDocBinaries(
   if (idbEntries.length > 0) {
     // Persistir imágenes y planos en IndexedDB (sobrevive recargas y nuevos deploys)
     void idbSaveBranchMediaBatch(branchId, idbEntries);
-    // Respaldar imágenes en segundo plano en Supabase Storage (sincroniza PC <-> iPhone sin borrar nada local)
-    queueCloudMediaUpload(branchId, idbEntries);
+    // Respaldar imágenes directo a Supabase Storage (salvo que esté activo Modo Local)
+    if (!options?.skipCloudUpload) {
+      queueCloudMediaUpload(branchId, idbEntries, { force: options?.forceCloudUpload });
+    }
   }
 
   let candidate: BankPIPCData = {
@@ -225,17 +306,17 @@ export function stripHeavyDocBinaries(
     }))
   };
 
-  if (JSON.stringify(candidate).length <= maxBytes) return candidate;
+  // Siempre limpiar dataUrl / base64 de imágenes, planos y capas para el payload JSON hacia Vercel
+  // (las imágenes viven en IndexedDB + sessionDocFiles + Supabase Storage).
+  const shouldStripImages = options?.alwaysStripImages !== false;
+  if (!shouldStripImages && JSON.stringify(candidate).length <= _maxBytes) return candidate;
 
-  // Nivel 1: omitir exportedLayerImages (se regeneran automáticamente desde planLevels + planElements)
-  candidate = { ...candidate, exportedLayerImages: {} };
-  if (JSON.stringify(candidate).length <= maxBytes) return candidate;
-
-  // Nivel 2: omitir dataUrl de galerías de evidencias pesadas (conservando metadatos)
   const stripImgs = <T extends { dataUrl?: string }>(arr: T[]): T[] =>
     arr.map((it) => ({ ...it, dataUrl: undefined }));
+
   candidate = {
     ...candidate,
+    exportedLayerImages: {},
     pastedEvidenceP38: stripImgs(candidate.pastedEvidenceP38 || []),
     generalEvidenceImages: stripImgs(candidate.generalEvidenceImages || []),
     instructivosImages: stripImgs(candidate.instructivosImages || []),
@@ -259,24 +340,19 @@ export function stripHeavyDocBinaries(
             recoveredPhotoDataUrl: undefined
           }))
         }
-      : candidate.botiquines
+      : candidate.botiquines,
+    sateliteMapDataUrl: candidate.sateliteMapDataUrl?.startsWith('data:') ? undefined : candidate.sateliteMapDataUrl,
+    accessibilitySateliteExportUrl: candidate.accessibilitySateliteExportUrl?.startsWith('data:') ? undefined : candidate.accessibilitySateliteExportUrl,
+    facadePhotoDataUrl: candidate.facadePhotoDataUrl?.startsWith('data:') ? undefined : candidate.facadePhotoDataUrl,
+    surroundingsPhotoDataUrl: candidate.surroundingsPhotoDataUrl?.startsWith('data:') ? undefined : candidate.surroundingsPhotoDataUrl,
+    croquis200mDataUrl: candidate.croquis200mDataUrl?.startsWith('data:') ? undefined : candidate.croquis200mDataUrl,
+    planLevels: (candidate.planLevels || []).map((lvl) => ({
+      ...lvl,
+      imageDataUrl: lvl.imageDataUrl?.startsWith('data:') ? '' : lvl.imageDataUrl
+    }))
   };
-  if (JSON.stringify(candidate).length <= maxBytes) return candidate;
 
-  // Nivel 3: omitir mapas/croquis regenerables, conservando el plano arquitectónico (planLevels)
-  candidate = {
-    ...candidate,
-    sateliteMapDataUrl: undefined,
-    accessibilitySateliteExportUrl: undefined,
-    croquis200mDataUrl: undefined
-  };
-  if (JSON.stringify(candidate).length <= maxBytes) return candidate;
-
-  // Nivel 4 (último recurso): omitir imágenes de planos manteniendo las coordenadas de elementos
-  return {
-    ...candidate,
-    planLevels: (candidate.planLevels || []).map((lvl) => ({ ...lvl, imageDataUrl: '' }))
-  };
+  return candidate;
 }
 
 export function hydrateSessionDocBinaries(branchId: string, data: BankPIPCData): BankPIPCData {
@@ -729,35 +805,62 @@ export async function fetchBranchByIdFromServer(id: string): Promise<BankBranchR
 }
 
 export async function syncBranchToServer(
-  record: BankBranchRecord
+  record: BankBranchRecord,
+  options?: { force?: boolean }
 ): Promise<'saved' | 'local_only' | 'error'> {
-  const postPayload = async (maxBytes: number) => {
-    const slimRecord: BankBranchRecord = {
-      ...record,
-      data: stripHeavyDocBinaries(record.id, record.data, maxBytes)
-    };
-    const body = JSON.stringify({ record: slimRecord });
-    return fetch(`/api/bank-branches/${encodeURIComponent(record.id)}`, {
+  if (isLocalOnlyMode() && !options?.force) {
+    return 'local_only';
+  }
+  const slimRecord: BankBranchRecord = {
+    ...record,
+    data: stripHeavyDocBinaries(record.id, record.data, 2_400_000, {
+      alwaysStripImages: true,
+      forceCloudUpload: options?.force
+    })
+  };
+  const body = JSON.stringify({ record: slimRecord });
+
+  // Si el JSON limpio (sin base64) no cambió desde el último envío exitoso, evitar el PUT
+  if (!options?.force && lastSyncedJsonSig.get(record.id) === body) {
+    return 'saved';
+  }
+
+  try {
+    const res = await fetch(`/api/bank-branches/${encodeURIComponent(record.id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       // keepalive en navegadores falla si el body supera 64 KB
       keepalive: body.length <= 60_000,
       body
     });
-  };
-
-  try {
-    let res = await postPayload(2_400_000);
-    if (res.status === 413) {
-      res = await postPayload(800_000);
-    }
     if (!res.ok) return 'error';
     const json = await res.json();
     if (json?.missingTable) return 'local_only';
-    return json?.success ? 'saved' : 'error';
+    if (json?.success) {
+      lastSyncedJsonSig.set(record.id, body);
+      return 'saved';
+    }
+    return 'error';
   } catch {
     return 'error';
   }
+}
+
+export async function syncBranchNow(
+  record: BankBranchRecord
+): Promise<'saved' | 'local_only' | 'error'> {
+  // Asegurar que también se suban fotos guardadas en sessionDocFiles durante Modo Local
+  const branchFiles = sessionDocFiles.get(record.id);
+  if (branchFiles) {
+    const imgEntries: [string, string][] = [];
+    for (const [k, v] of branchFiles.entries()) {
+      if (v && v.startsWith('data:image/')) imgEntries.push([k, v]);
+    }
+    if (imgEntries.length > 0) {
+      queueCloudMediaUpload(record.id, imgEntries, { force: true });
+    }
+  }
+  return syncBranchToServer(record, { force: true });
 }
 
 export async function deleteBranchFromServer(id: string): Promise<void> {

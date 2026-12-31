@@ -44,11 +44,14 @@ import {
   hydrateBranchMediaFromIDB,
   hydrateSessionDocBinaries,
   isBranchExpiredInTrash,
+  isLocalOnlyMode,
   loadBranchesLocal,
   loadSummaryCacheLocal,
   moveBranchToTrash,
   restoreBranchFromTrash,
   saveBranchLocal,
+  setLocalOnlyMode,
+  syncBranchNow,
   syncBranchToServer
 } from '../../utils/bankBranchStore';
 import BankBranchesDashboard from './BankBranchesDashboard';
@@ -197,12 +200,53 @@ export default function BankPIPCModal({
   const [showSplitModal, setShowSplitModal] = useState<boolean>(false);
   const [mobileFullscreen, setMobileFullscreen] = useState<boolean>(false);
 
-  // Estado real de guardado
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'local_only' | 'error'>('idle');
+  // Estado real de guardado y Modo Local
+  const [localOnlyMode, setLocalOnlyModeState] = useState<boolean>(() => isLocalOnlyMode());
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'local_only' | 'error'>(() =>
+    isLocalOnlyMode() ? 'local_only' : 'idle'
+  );
   const saveTimerRef = useRef<number | null>(null);
   const pendingSyncRef = useRef<BankBranchRecord | null>(null);
   const activeBranchIdRef = useRef<string | null>(null);
   activeBranchIdRef.current = activeBranchId;
+
+  const toggleLocalOnlyMode = () => {
+    const next = !localOnlyMode;
+    setLocalOnlyMode(next);
+    setLocalOnlyModeState(next);
+    if (next) {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      setSaveState('local_only');
+    } else {
+      setSaveState('idle');
+    }
+  };
+
+  const handleSyncNow = async () => {
+    const branchId = activeBranchIdRef.current;
+    if (!branchId || !bankData) return;
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const existing = branches.find((b) => b.id === branchId);
+    const rec: BankBranchRecord = {
+      id: branchId,
+      commercialName: bankData.sucursal,
+      progressPercent: 0,
+      archived: existing?.archived || false,
+      updatedAt: new Date().toISOString(),
+      data: bankData
+    };
+    pendingSyncRef.current = null;
+    setSaveState('saving');
+    saveBranchLocal(rec);
+    const res = await syncBranchNow(rec);
+    setSaveState(res);
+  };
 
   const flushPendingSync = () => {
     if (saveTimerRef.current) {
@@ -213,6 +257,10 @@ export default function BankPIPCModal({
     if (pending) {
       pendingSyncRef.current = null;
       saveBranchLocal(pending);
+      if (isLocalOnlyMode()) {
+        setSaveState('local_only');
+        return;
+      }
       syncBranchToServer(pending).then((res) => setSaveState(res)).catch(() => {});
     }
   };
@@ -478,11 +526,16 @@ export default function BankPIPCModal({
       const savedRec = updatedList.find((r) => r.id === branchId) || recordToSave;
       pendingSyncRef.current = savedRec;
 
+      if (isLocalOnlyMode()) {
+        setSaveState('local_only');
+        return;
+      }
+
       saveTimerRef.current = window.setTimeout(async () => {
         pendingSyncRef.current = null;
         const res = await syncBranchToServer(savedRec);
         setSaveState(res);
-      }, 900);
+      }, 2500);
     } catch {
       setSaveState('error');
     }
@@ -648,28 +701,63 @@ export default function BankPIPCModal({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {/* Interruptor Modo Local (sin envío automático a Vercel/Supabase) */}
+            <button
+              type="button"
+              onClick={toggleLocalOnlyMode}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold border transition touch-manipulation ${
+                localOnlyMode
+                  ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-700'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700'
+              }`}
+              title={
+                localOnlyMode
+                  ? 'Modo Local activo — sin envío al servidor'
+                  : 'Activar Modo Local (guarda solo en este dispositivo hasta sincronizar)'
+              }
+            >
+              <span>{localOnlyMode ? 'Modo Local: ON' : 'Modo Local'}</span>
+            </button>
+
+            {/* Botón Sincronizar ahora (sube texto limpio por PUT y fotos directo a Supabase por signed URL) */}
+            {activeBranchId && bankData && (
+              <button
+                type="button"
+                onClick={handleSyncNow}
+                disabled={saveState === 'saving'}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold bg-[#004650] hover:bg-[#00353d] text-white disabled:opacity-50 transition touch-manipulation"
+                title="Subir cambios pendientes (texto/metadatos y fotos nuevas directo a Supabase Storage)"
+              >
+                <span>Sincronizar ahora</span>
+              </button>
+            )}
+
             {/* Indicador real de guardado */}
             {activeBranchId && (
               <span
                 className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium ${
-                  saveState === 'saving'
-                    ? 'text-blue-700 bg-blue-50 dark:bg-blue-950/30 dark:text-blue-300'
-                    : saveState === 'error'
-                      ? 'text-red-700 bg-red-50 dark:bg-red-950/30 dark:text-red-300'
-                      : saveState === 'local_only'
-                        ? 'text-amber-700 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300'
-                        : 'text-slate-500 bg-slate-100 dark:bg-gray-800 dark:text-gray-400'
+                  localOnlyMode
+                    ? 'text-amber-800 bg-amber-50 border border-amber-200 dark:bg-amber-950/30 dark:text-amber-200 dark:border-amber-800'
+                    : saveState === 'saving'
+                      ? 'text-blue-700 bg-blue-50 dark:bg-blue-950/30 dark:text-blue-300'
+                      : saveState === 'error'
+                        ? 'text-red-700 bg-red-50 dark:bg-red-950/30 dark:text-red-300'
+                        : saveState === 'local_only'
+                          ? 'text-amber-700 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300'
+                          : 'text-slate-500 bg-slate-100 dark:bg-gray-800 dark:text-gray-400'
                 }`}
               >
-                {saveState === 'saving'
-                  ? 'Guardando...'
-                  : saveState === 'error'
-                    ? 'Error de guardado'
-                    : saveState === 'local_only'
-                      ? 'Guardado local'
-                      : saveState === 'saved'
-                        ? 'Cambios guardados'
-                        : 'Listo'}
+                {localOnlyMode
+                  ? 'Modo Local activo — sin envío al servidor'
+                  : saveState === 'saving'
+                    ? 'Guardando...'
+                    : saveState === 'error'
+                      ? 'Error de guardado'
+                      : saveState === 'local_only'
+                        ? 'Guardado local'
+                        : saveState === 'saved'
+                          ? 'Cambios guardados'
+                          : 'Listo'}
               </span>
             )}
 

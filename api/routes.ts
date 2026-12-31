@@ -525,6 +525,37 @@ router.get('/bank-branches/:id/media', async (req, res) => {
     }
 });
 
+router.post('/bank-branches/:id/media/upload-url', async (req, res) => {
+    const id = String(req.params.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+    const rawKey = String(req.body?.key || '').trim();
+    const rawMime = String(req.body?.contentType || 'image/jpeg').toLowerCase().trim();
+    if (!id || !rawKey) {
+        return res.status(400).json({ error: 'Missing branch id or media key' });
+    }
+    const ok = await ensureBankMediaBucket();
+    if (!ok) return res.json({ success: false, unavailable: true });
+    const mime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
+        return res.status(400).json({ error: 'Unsupported image format' });
+    }
+    const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+    const path = `${id}/${encodeMediaKey(rawKey)}.${ext}`;
+    const { data, error } = await supabase.storage
+        .from(BANK_MEDIA_BUCKET)
+        .createSignedUploadUrl(path, { upsert: true });
+    if (error || !data?.signedUrl) {
+        return res.status(500).json({ error: error?.message || 'Could not create signed upload URL' });
+    }
+    return res.json({
+        success: true,
+        signedUrl: data.signedUrl,
+        token: data.token,
+        path: data.path || path,
+        contentType: mime
+    });
+});
+
+// Respaldo (fallback) si falla la signed upload URL directa a Supabase Storage
 router.post('/bank-branches/:id/media', async (req, res) => {
     const id = String(req.params.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
     const rawKey = String(req.body?.key || '').trim();
