@@ -564,9 +564,33 @@ export function saveBranchLocal(record: BankBranchRecord): BankBranchRecord[] {
 export function deleteBranchLocal(branchId: string): BankBranchRecord[] {
   const list = loadBranchesLocal().filter((r) => r.id !== branchId);
   sessionDocFiles.delete(branchId);
+  lastSyncedJsonSig.delete(branchId);
+  for (const k of Array.from(uploadedCloudMediaSig.keys())) {
+    if (k.startsWith(`${branchId}::`)) uploadedCloudMediaSig.delete(k);
+  }
   void idbDeleteBranchMedia(branchId);
   writeBranchesLocal(list);
   return list;
+}
+
+/**
+ * Reemplaza la caché local (sucursales + summaryCache) con la lista autoritativa
+ * sincronizada desde Supabase, limpiando sucursales fantasma eliminadas en otro dispositivo.
+ */
+export function replaceBranchesLocal(branches: BankBranchRecord[]): void {
+  const localIds = new Set(branches.map((b) => b.id));
+  for (const existing of loadBranchesLocal()) {
+    if (!localIds.has(existing.id)) {
+      sessionDocFiles.delete(existing.id);
+      lastSyncedJsonSig.delete(existing.id);
+      for (const k of Array.from(uploadedCloudMediaSig.keys())) {
+        if (k.startsWith(`${existing.id}::`)) uploadedCloudMediaSig.delete(k);
+      }
+      void idbDeleteBranchMedia(existing.id);
+    }
+  }
+  saveSummaryCacheLocal(branches);
+  writeBranchesLocal(branches.filter((b) => !b.summaryOnly));
 }
 
 export function createNewBankBranch(params: {
@@ -864,6 +888,10 @@ export async function syncBranchNow(
 }
 
 export async function deleteBranchFromServer(id: string): Promise<void> {
+  lastSyncedJsonSig.delete(id);
+  for (const k of Array.from(uploadedCloudMediaSig.keys())) {
+    if (k.startsWith(`${id}::`)) uploadedCloudMediaSig.delete(k);
+  }
   try {
     await fetch(`/api/bank-branches/${encodeURIComponent(id)}`, { method: 'DELETE' });
   } catch {

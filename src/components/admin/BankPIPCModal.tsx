@@ -48,6 +48,7 @@ import {
   loadBranchesLocal,
   loadSummaryCacheLocal,
   moveBranchToTrash,
+  replaceBranchesLocal,
   restoreBranchFromTrash,
   saveBranchLocal,
   setLocalOnlyMode,
@@ -281,27 +282,49 @@ export default function BankPIPCModal({
   const refreshCloudBranches = (baseLocal?: BankBranchRecord[]) => {
     setLoadingCloud(true);
     fetchBranchesFromServer()
-      .then(({ branches: cloudList }) => {
-        if (cloudList.length === 0) return;
+      .then(({ branches: cloudList, missingTable }) => {
+        if (missingTable) return;
+        // En Modo Local no sobrescribimos ni purgamos copias locales pendientes
+        if (isLocalOnlyMode()) return;
         setBranches((prev) => {
           const seed = baseLocal ?? prev;
+          const seedMap = new Map<string, BankBranchRecord>();
+          for (const l of seed) seedMap.set(l.id, l);
+
+          const pendingId = pendingSyncRef.current?.id;
           const mergedMap = new Map<string, BankBranchRecord>();
-          for (const l of seed) mergedMap.set(l.id, l);
+
+          // La nube (Supabase) es la fuente de verdad: si una sucursal se eliminó en otro dispositivo
+          // (ej. iPhone), ya NO aparece en cloudList y se limpia de localStorage/summaryCache.
           for (const c of cloudList) {
-            const existing = mergedMap.get(c.id);
-            if (!existing) {
+            const localCopy = seedMap.get(c.id);
+            if (!localCopy) {
               mergedMap.set(c.id, c);
-            } else if (new Date(c.updatedAt).getTime() > new Date(existing.updatedAt).getTime()) {
+            } else if (c.id === pendingId) {
+              mergedMap.set(c.id, localCopy);
+            } else if (localCopy.deletedAt && !c.deletedAt && new Date(localCopy.updatedAt).getTime() >= new Date(c.updatedAt).getTime()) {
+              // No resucitar una copia recién mandada a papelera localmente
+              mergedMap.set(c.id, localCopy);
+            } else if (new Date(c.updatedAt).getTime() >= new Date(localCopy.updatedAt).getTime() || (localCopy.summaryOnly && !c.summaryOnly)) {
               mergedMap.set(c.id, c);
-            } else if (existing.summaryOnly && !c.summaryOnly) {
-              mergedMap.set(c.id, c);
+            } else {
+              mergedMap.set(c.id, localCopy);
             }
           }
-          return purgeExpired(
+
+          // Conservar únicamente una sucursal que esté pendiente de sincronizar ahora mismo
+          if (pendingId && !mergedMap.has(pendingId)) {
+            const pendingLocal = seedMap.get(pendingId);
+            if (pendingLocal) mergedMap.set(pendingId, pendingLocal);
+          }
+
+          const next = purgeExpired(
             Array.from(mergedMap.values()).sort(
               (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
             )
           );
+          replaceBranchesLocal(next);
+          return next;
         });
       })
       .finally(() => setLoadingCloud(false));

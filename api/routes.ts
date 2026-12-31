@@ -434,7 +434,28 @@ router.delete('/bank-branches/:id', async (req, res) => {
         }
         return res.status(500).json({ error: error.message });
     }
-    return res.json({ success: true });
+    // También borrar todas las fotos y planos de esa sucursal en Supabase Storage para liberar espacio
+    let deletedStorageFiles = 0;
+    try {
+        const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '');
+        if (safeId) {
+            const { data: files } = await supabase.storage
+                .from(BANK_MEDIA_BUCKET)
+                .list(safeId, { limit: 1000 });
+            if (Array.isArray(files) && files.length > 0) {
+                const paths = files.map((f: any) => `${safeId}/${f.name}`).filter(Boolean);
+                if (paths.length > 0) {
+                    const { error: rmErr } = await supabase.storage
+                        .from(BANK_MEDIA_BUCKET)
+                        .remove(paths);
+                    if (!rmErr) deletedStorageFiles = paths.length;
+                }
+            }
+        }
+    } catch {
+        // La fila en BD ya se eliminó; no fallar si la carpeta de Storage no existe
+    }
+    return res.json({ success: true, deletedStorageFiles });
 });
 
 // Cloud sync for Banamex PIPC survey photos & plans (private bucket, no generated PDFs/ZIPs)
